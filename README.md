@@ -210,7 +210,7 @@ To view the available options, run the help command:
 simplex -h
 ```
 
-### Example
+### Examples
 
 Check out the complete example projects to learn more: [`examples/elements`](examples/elements) for Elements and [`examples/bitcoin`](examples/bitcoin) for Bitcoin.
 

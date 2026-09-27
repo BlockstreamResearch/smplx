@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
-exclude = ["examples/elements", "examples/bitcoin", "fixtures/elements", "fixtures/bitcoin"]
+exclude = ["examples/elements", "examples/bitcoin", "examples/last_will", "fixtures/elements", "fixtures/bitcoin"]
 
 [workspace.package]
 license = "MIT"
