@@ -65,6 +65,7 @@ impl TestConfig {
             esplora_port: None,
             rpc_user: None,
             rpc_password: None,
+            ..RegtestConfig::default()
         }
     }
 

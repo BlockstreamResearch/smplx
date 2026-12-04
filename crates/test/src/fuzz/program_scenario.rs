@@ -10,9 +10,9 @@ use simplicityhl::{Arguments, ResolvedType, TemplateProgramWitness, WitnessValue
 use smplx_sdk::program::Program;
 use smplx_sdk::transaction::FinalTransaction;
 
+use crate::execution::SetupError;
 use crate::fuzz::case::FuzzCase;
 use crate::fuzz::mutations::UtxoMap;
-use crate::fuzz::outcome::SetupError;
 use crate::fuzz::program::{FuzzProgram, FuzzProgramTrait};
 use crate::fuzz::program_strategy::{FuzzProgramSchema, FuzzProgramStrategy, FuzzProgramValues};
 use crate::fuzz::witness_path::WitnessPath;

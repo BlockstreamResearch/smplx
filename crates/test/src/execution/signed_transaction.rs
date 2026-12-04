@@ -7,7 +7,7 @@ use smplx_sdk::provider::SimplicityNetwork;
 use smplx_sdk::signer::Signer;
 use smplx_sdk::transaction::FinalTransaction;
 
-use crate::fuzz::outcome::{Outcome, SetupError};
+use super::outcome::{Outcome, SetupError};
 
 /// A transaction signed by one signer, ready to run its program inputs.
 pub(crate) struct SignedTransaction<'a> {
@@ -36,7 +36,7 @@ impl<'a> SignedTransaction<'a> {
     /// Runs the program of input `index`.
     ///
     /// # Errors
-    /// Returns a [`SetupError`] when the failure comes from the fuzz setup rather than the program.
+    /// Returns a [`SetupError`] when the failure comes from the test setup rather than the program.
     ///
     /// # Panics
     /// Panics when input `index` runs no program.
@@ -53,7 +53,7 @@ impl<'a> SignedTransaction<'a> {
     /// Runs every program input, in order.
     ///
     /// # Errors
-    /// Returns a [`SetupError`] when a failure comes from the fuzz setup rather than a program.
+    /// Returns a [`SetupError`] when a failure comes from the test setup rather than a program.
     pub(crate) fn run_all(&self) -> Result<Vec<(usize, Outcome)>, SetupError> {
         self.program_inputs()
             .map(|index| Ok((index, self.run(index)?)))
@@ -63,7 +63,7 @@ impl<'a> SignedTransaction<'a> {
     /// Whether every program input accepts, stopping at the first that rejects.
     ///
     /// # Errors
-    /// Returns a [`SetupError`] when a failure comes from the fuzz setup rather than a program.
+    /// Returns a [`SetupError`] when a failure comes from the test setup rather than a program.
     pub(crate) fn accepts_all(&self) -> Result<bool, SetupError> {
         for index in self.program_inputs() {
             if !self.run(index)?.is_accepted() {

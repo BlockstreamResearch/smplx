@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use smplx_regtest::Regtest as RegtestRunner;
-use smplx_regtest::RegtestConfig;
+use smplx_regtest::{Miner, RegtestConfig};
 
 use crate::commands::error::CommandError;
 
@@ -19,6 +19,13 @@ impl Regtest {
     pub fn run(config: &RegtestConfig) -> Result<(), CommandError> {
         // The client will be killed automatically via the Drop trait implementation
         let (client, signer) = RegtestRunner::from_config(config)?;
+
+        // Declared after the client, so the miner stops before the nodes do
+        let _miner = if config.auto_mine || config.block_time.is_some() {
+            Some(Miner::start(&client, config.auto_mine, config.block_time)?)
+        } else {
+            None
+        };
 
         let running = Arc::new(AtomicBool::new(true));
         let r = running.clone();
@@ -41,6 +48,15 @@ impl Regtest {
         println!("User: {:?}, Password: {:?}", auth.0.unwrap(), auth.1.unwrap());
         println!();
         println!("Signer: {:?}", signer.get_address());
+
+        if config.auto_mine {
+            println!("Mining: as soon as transactions arrive");
+        }
+
+        if let Some(block_time) = config.block_time {
+            println!("Mining: every {block_time} seconds without a block");
+        }
+
         println!("======================================");
 
         while running.load(Ordering::SeqCst) {

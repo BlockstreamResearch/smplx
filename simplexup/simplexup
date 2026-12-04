@@ -3,7 +3,7 @@ set -eo pipefail
 
 # NOTE: if you make modifications to this script, please increment the version number.
 # WARNING: the SemVer pattern: major.minor.patch must be followed as we use it to determine if the script is up to date.
-SIMPLEXUP_INSTALLER_VERSION="0.0.9"
+SIMPLEXUP_INSTALLER_VERSION="0.0.10"
 
 BASE_DIR=${XDG_CONFIG_HOME:-$HOME}
 SIMPLEX_DIR=${SIMPLEX_DIR:-"$BASE_DIR/.simplex"}
@@ -119,15 +119,35 @@ use() {
   check_bins_in_use "${ALL_BINS[@]}"
   ensure mkdir -p "$SIMPLEX_BIN_DIR"
 
+  # Copies next to bin/ first, so a failed copy leaves the active binaries untouched
+  local staging="$SIMPLEX_DIR/.bin-staging.$$"
+  rm -rf "${staging:?}"
+  ensure mkdir -p "$staging"
+
+  for bin in "${ALL_BINS[@]}"; do
+    if [ -f "$dir/$bin" ] && ! cp "$dir/$bin" "$staging/$bin"; then
+      rm -rf "${staging:?}"
+      err "failed to copy $bin of version $name, the active binaries are unchanged"
+    fi
+  done
+
+  # Renames within one filesystem don't fail halfway
   for bin in "${ALL_BINS[@]}"; do
     local bin_path="$SIMPLEX_BIN_DIR/$bin"
 
-    if [ ! -f "$dir/$bin" ]; then
+    if [ -f "$staging/$bin" ]; then
+      ensure mv -f "$staging/$bin" "$bin_path"
+    else
       rm -f "${bin_path:?}"
-      continue
     fi
+  done
 
-    ensure cp "$dir/$bin" "$bin_path"
+  rm -rf "${staging:?}"
+
+  for bin in "${ALL_BINS[@]}"; do
+    local bin_path="$SIMPLEX_BIN_DIR/$bin"
+
+    [ -f "$bin_path" ] || continue
 
     if [ "$bin" = "$SMPLX_BIN_NAME" ]; then
       say "- $(ensure "$bin_path" -V)"
