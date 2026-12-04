@@ -47,6 +47,10 @@ pub struct FuzzMode {
     proptest_config: ProptestConfig,
 }
 
+/// Runs programs locally for unit tests, without a node.
+///
+/// The default signer comes from the config's mnemonic and has no provider. Programs always run on
+/// regtest.
 pub struct UnitMode {
     signer: Signer,
 }
@@ -96,6 +100,8 @@ impl TestContext<InitMode> {
         })
     }
 
+    /// Switches to [`UnitMode`]; no node is started.
+    #[must_use]
     pub fn unit(self) -> TestContext<UnitMode> {
         let signer = Signer::from_mnemonic(self.config.mnemonic.as_str(), SimplicityNetwork::default_regtest());
 

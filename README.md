@@ -15,7 +15,7 @@ Simplex is a Rust-based, comprehensive development framework for [SimplicityHL](
 
 - CLI for managing Simplicity-based projects.
 - SDK with essential SimplicityHL utilities.
-- SimplicityHL contracts unit and fuzz testing suite.
+- SimplicityHL contracts unit, integration, and fuzz testing suite.
 - Liquid regtest for local integration testing.
 - Extensive framework configuration.
 
@@ -136,7 +136,7 @@ Simplex CLI provides the following commands:
 - `simplex install <dep>` - Installs SimplicityHL dependencies. Without a `<dep>` provided, installs everything listed in the `[dependencies]` config section. With one or more `<dep>` arguments, appends new entries to the config and then installs everything. The bare name `std` pins the latest `SimplicityHL` [standard library](https://github.com/BlockstreamResearch/simplicityhl-std) release.
 - `simplex build` - Generates simplicity artifacts.
 - `simplex regtest` - Spins up local Electrs + Elements nodes. Without `auto_mine` or `block_time` (or the `--auto-mine` and `--block-time` flags), only transactions sent through Simplex get mined.
-- `simplex test` - Runs Simplex tests. Provide a `--fuzz` flag to run Simplex fuzz tests.
+- `simplex test` - Runs Simplex unit, integration, and fuzz tests. Provide a `--unit` flag to run only unit tests, or a `--fuzz` flag to run fuzz tests.
 - `simplex clean` - Cleans up generated artifacts. Add `--all` to also remove installed dependencies.
 - `simplex fmt` - Formats SimplicityHL files according to the specified `simfmt.toml` or default [configuration](https://github.com/BlockstreamResearch/simfmt/blob/master/simfmt.toml).  
 
