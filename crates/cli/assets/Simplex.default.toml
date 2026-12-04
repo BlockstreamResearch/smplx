@@ -19,6 +19,8 @@
 # esplora_port = 3000
 # rpc_user = "user"
 # rpc_password = "password"
+# auto_mine = true # mine as soon as transactions arrive
+# block_time = 60  # mine when 60 seconds pass without a block
 
 # [test]
 # mnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"

@@ -10,7 +10,10 @@ pub enum Command {
     /// Prints current Simplex config in use.
     Config,
     /// Spins up local Electrs + Elements regtest.
-    Regtest,
+    Regtest {
+        #[command(flatten)]
+        flags: RegtestFlags,
+    },
     /// Runs Simplex tests.
     Test {
         #[command(flatten)]
@@ -39,6 +42,16 @@ pub enum Command {
         #[command(flatten)]
         opts: FormatOpts,
     },
+}
+
+#[derive(Debug, Args, Clone)]
+pub struct RegtestFlags {
+    /// Mine a block as soon as transactions arrive in the mempool.
+    #[arg(long = "auto-mine")]
+    pub auto_mine: bool,
+    /// Mine a block when this many seconds pass since the last mined one.
+    #[arg(long = "block-time", value_name = "SECONDS")]
+    pub block_time: Option<std::num::NonZeroU64>,
 }
 
 #[allow(clippy::struct_excessive_bools)]
