@@ -8,10 +8,10 @@ use smplx_sdk::program::Program;
 use smplx_sdk::signer::Signer;
 use smplx_sdk::transaction::{FinalTransaction, PartialInput, ProgramInput};
 
+use crate::execution::SetupError;
 use crate::fuzz::FuzzProgramTrait;
 use crate::fuzz::case::FuzzCase;
 use crate::fuzz::mutations::{Mutation, Mutations, UtxoMap};
-use crate::fuzz::outcome::SetupError;
 use crate::fuzz::program_scenario::{FuzzProgramScenario, FuzzProgramScenarioBuilder};
 use crate::fuzz::program_strategy::FuzzProgramValues;
 use crate::fuzz::requirement::{RequiredValue, Requirements};

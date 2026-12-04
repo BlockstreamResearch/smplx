@@ -11,6 +11,8 @@ pub use smplx_test::config::TestConfig;
 #[cfg(feature = "test")]
 pub use smplx_test::context::{ContextMode, FuzzMode, InitMode, RegularMode, TestContext};
 #[cfg(feature = "test")]
+pub use smplx_test::execution::{Outcome, Rejection};
+#[cfg(feature = "test")]
 pub use smplx_test::fuzz;
 
 pub use smplx_macros;

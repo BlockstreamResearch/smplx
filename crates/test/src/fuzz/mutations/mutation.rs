@@ -4,7 +4,7 @@ use simplicityhl::elements::{AssetId, LockTime, OutPoint, Script, Sequence, Txid
 
 use smplx_sdk::transaction::{FinalTransaction, PartialInput, PartialOutput, UTXO};
 
-use crate::fuzz::outcome::SetupError;
+use crate::execution::SetupError;
 
 /// One change to the assembled transaction.
 #[derive(Clone, Debug, PartialEq, Eq)]

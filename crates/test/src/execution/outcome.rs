@@ -6,13 +6,14 @@ use smplx_sdk::program::ProgramError;
 
 /// Result of executing one program input.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Outcome {
+pub enum Outcome {
     Accepted,
     Rejected(Rejection),
 }
 
+/// Why a program rejected its input.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum Rejection {
+pub enum Rejection {
     /// A jet failed, e.g. `assert!`.
     Assertion,
     /// `panic!`.
@@ -25,7 +26,7 @@ pub(crate) enum Rejection {
     Budget,
 }
 
-/// A broken fuzz setup. Not a statement about the contract.
+/// A broken test setup. Not a statement about the contract.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum SetupError {
     Scenario(String),
@@ -45,7 +46,7 @@ impl Rejection {
 
 impl Outcome {
     /// # Errors
-    /// Returns a [`SetupError`] when the error comes from the fuzz setup rather than the contract.
+    /// Returns a [`SetupError`] when the error comes from the test setup rather than the contract.
     pub(crate) fn classify<T>(result: Result<T, ProgramError>) -> Result<Self, SetupError> {
         let Err(error) = result else {
             return Ok(Self::Accepted);

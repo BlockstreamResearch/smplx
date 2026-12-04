@@ -3,9 +3,9 @@ use std::fmt::{Display, Formatter, Result as FmtResult};
 
 use proptest::test_runner::RngSeed;
 
+use crate::execution::{Outcome, Rejection};
 use crate::fuzz::case::Expect;
 use crate::fuzz::mutations::Mutation;
-use crate::fuzz::outcome::{Outcome, Rejection};
 
 /// A fuzz run summary, printed when the run ends.
 pub(crate) struct RunSummary {
