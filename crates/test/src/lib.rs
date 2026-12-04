@@ -7,7 +7,7 @@ pub mod macros;
 pub mod network_utils;
 
 pub use config::{RpcConfig, TEST_ENV_NAME, TestConfig};
-pub use context::{ContextMode, FuzzMode, InitMode, RegularMode, TestContext};
+pub use context::{ContextMode, FuzzMode, InitMode, RegularMode, TestContext, UnitMode};
 pub use execution::{Outcome, Rejection};
 pub use macros::core::SMPLX_TEST_MARKER;
 pub use network_utils::NetworkUtils;

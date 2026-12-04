@@ -9,7 +9,7 @@ pub use smplx_sdk::*;
 #[cfg(feature = "test")]
 pub use smplx_test::config::TestConfig;
 #[cfg(feature = "test")]
-pub use smplx_test::context::{ContextMode, FuzzMode, InitMode, RegularMode, TestContext};
+pub use smplx_test::context::{ContextMode, FuzzMode, InitMode, RegularMode, TestContext, UnitMode};
 #[cfg(feature = "test")]
 pub use smplx_test::execution::{Outcome, Rejection};
 #[cfg(feature = "test")]

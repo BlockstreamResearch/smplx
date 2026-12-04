@@ -80,7 +80,7 @@ impl Outcome {
     }
 
     #[must_use]
-    pub(crate) fn is_accepted(&self) -> bool {
+    pub fn is_accepted(&self) -> bool {
         matches!(self, Self::Accepted)
     }
 }
