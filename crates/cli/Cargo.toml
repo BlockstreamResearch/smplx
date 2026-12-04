@@ -25,6 +25,9 @@ serde = { workspace = true }
 toml = { workspace = true }
 toml_edit = { workspace = true }
 minreq = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+tempfile = "3.27.0"
 
 anyhow = "1.0.104"
 dotenvy = "0.15.7"

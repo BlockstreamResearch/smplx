@@ -11,6 +11,7 @@ use crate::commands::fmt::Format;
 use crate::commands::init::Init;
 use crate::commands::install::Install;
 use crate::commands::regtest::Regtest;
+use crate::commands::skill::Skill;
 use crate::commands::test::Test;
 use crate::config::error::ConfigError;
 use crate::config::{CONFIG_FILENAME, Config};
@@ -32,6 +33,7 @@ impl Cli {
     /// or if there are file system I/O errors (for example, attempting to initialize over an existing project directory).
     pub fn run(&self) -> Result<(), CliError> {
         match &self.command {
+            Command::Skill => Ok(Skill::run()?),
             Command::Init { name } => {
                 let simplex_conf_path = match name {
                     Some(name) => {
