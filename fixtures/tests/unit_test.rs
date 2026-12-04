@@ -1,12 +1,14 @@
 use simplex::simplicityhl::WitnessValues;
 use simplex::simplicityhl::elements::OutPoint;
 use simplex::transaction::{FinalTransaction, PartialInput, ProgramInput, ProgramSignature, UTXO};
-use simplex::{Outcome, Rejection, TestConfig, TestContext, UnitMode};
+use simplex::{Outcome, Rejection, TestContext, UnitMode};
 
 use simplex_fixtures::artifacts::dummy_accept::DummyAcceptProgram;
 use simplex_fixtures::artifacts::dummy_accept::derived_dummy_accept::{DummyAcceptArguments, DummyAcceptWitness};
 use simplex_fixtures::artifacts::failure_test::FailureTestProgram;
 use simplex_fixtures::artifacts::failure_test::derived_failure_test::{FailureTestArguments, FailureTestWitness};
+use simplex_fixtures::artifacts::mocks::safe_add::SafeAddProgram;
+use simplex_fixtures::artifacts::mocks::safe_add::derived_safe_add::{SafeAddArguments, SafeAddWitness};
 use simplex_fixtures::artifacts::p2pk::P2pkProgram;
 use simplex_fixtures::artifacts::p2pk::derived_p2pk::{P2pkArguments, P2pkWitness};
 use simplex_fixtures::artifacts::requires_input::RequiresInputProgram;
@@ -15,10 +17,6 @@ use simplex_fixtures::artifacts::requires_input::derived_requires_input::{
 };
 
 const FAILURE_VALUE: [u8; 32] = [7; 32];
-
-fn context() -> TestContext<UnitMode> {
-    TestContext::from_config(TestConfig::default()).unwrap().unit()
-}
 
 fn failure_test() -> FailureTestProgram {
     FailureTestProgram::new(FailureTestArguments {
@@ -46,10 +44,31 @@ fn p2pk_spend(context: &TestContext<UnitMode>, public_key: [u8; 32]) -> FinalTra
     transaction
 }
 
-#[test]
-fn checks_match_outcomes() {
-    let context = context();
+#[simplex::unit]
+fn safe_add_sums(context: TestContext<UnitMode>) {
+    let safe_add = SafeAddProgram::new(SafeAddArguments::default());
 
+    context.accepts(&safe_add, SafeAddWitness { a: 1, b: 2, sum: 3 });
+    context.rejects_with(&safe_add, SafeAddWitness { a: 1, b: 2, sum: 4 }, Rejection::Assertion);
+}
+
+#[simplex::unit]
+fn safe_add_rejects_overflow(context: TestContext<UnitMode>) {
+    let safe_add = SafeAddProgram::new(SafeAddArguments::default());
+
+    context.rejects_with(
+        &safe_add,
+        SafeAddWitness {
+            a: u32::MAX,
+            b: 1,
+            sum: 0,
+        },
+        Rejection::Assertion,
+    );
+}
+
+#[simplex::unit]
+fn checks_match_outcomes(context: TestContext<UnitMode>) {
     context.accepts(
         DummyAcceptProgram::new(DummyAcceptArguments::default()),
         DummyAcceptWitness::default(),
@@ -61,13 +80,6 @@ fn checks_match_outcomes() {
             cmp_value: FAILURE_VALUE,
         },
     );
-    context.rejects_with(
-        failure_test(),
-        FailureTestWitness {
-            cmp_value: FAILURE_VALUE,
-        },
-        Rejection::Assertion,
-    );
     // The default spend has no second input to read
     context.rejects_with(
         RequiresInputProgram::new(RequiresInputArguments::default()),
@@ -76,19 +88,19 @@ fn checks_match_outcomes() {
     );
 }
 
-#[test]
+#[simplex::unit]
 #[should_panic(expected = "expected rejected, got accepted")]
-fn rejects_panics_on_acceptance() {
-    context().rejects(
+fn rejects_panics_on_acceptance(context: TestContext<UnitMode>) {
+    context.rejects(
         DummyAcceptProgram::new(DummyAcceptArguments::default()),
         DummyAcceptWitness::default(),
     );
 }
 
-#[test]
+#[simplex::unit]
 #[should_panic(expected = "expected rejected (unwrap), got rejected (assertion)")]
-fn rejects_with_panics_on_another_reason() {
-    context().rejects_with(
+fn rejects_with_panics_on_another_reason(context: TestContext<UnitMode>) {
+    context.rejects_with(
         failure_test(),
         FailureTestWitness {
             cmp_value: FAILURE_VALUE,
@@ -97,16 +109,15 @@ fn rejects_with_panics_on_another_reason() {
     );
 }
 
-#[test]
-fn missing_witness_is_a_setup_error() {
-    let error = context().run(failure_test(), WitnessValues::default()).unwrap_err();
+#[simplex::unit]
+fn missing_witness_is_a_setup_error(context: TestContext<UnitMode>) {
+    let error = context.run(failure_test(), WitnessValues::default()).unwrap_err();
 
     assert!(error.to_string().starts_with("The test setup is broken"), "got {error}");
 }
 
-#[test]
-fn run_in_signs_with_the_default_signer() {
-    let context = context();
+#[simplex::unit]
+fn run_in_signs_with_the_default_signer(context: TestContext<UnitMode>) {
     let public_key = context.get_default_signer().get_schnorr_public_key().serialize();
 
     assert_eq!(
@@ -115,9 +126,8 @@ fn run_in_signs_with_the_default_signer() {
     );
 }
 
-#[test]
-fn run_in_signed_by_signs_with_a_custom_signer() {
-    let context = context();
+#[simplex::unit]
+fn run_in_signed_by_signs_with_a_custom_signer(context: TestContext<UnitMode>) {
     let signer = context.random_signer();
     let transaction = p2pk_spend(&context, signer.get_schnorr_public_key().serialize());
 

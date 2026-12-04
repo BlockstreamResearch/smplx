@@ -10,6 +10,7 @@ use super::error::CommandError;
 /// Nextest filter expression that selects only Simplex tests.
 const SMPLX_NEXTEST_DSL_TEST_MARKER: &str = concat!("test(/", smplx_test_marker!(), "$/)");
 const SMPLX_NEXTEST_FUZZ_DSL_TEST_MARKER: &str = concat!("test(/", smplx_test_marker!(fuzz), "$/)");
+const SMPLX_NEXTEST_UNIT_DSL_TEST_MARKER: &str = concat!("test(/", smplx_test_marker!(unit), "$/)");
 const DEFAULT_THREADS_NUMBER: usize = 1;
 
 pub struct Test {}
@@ -92,11 +93,15 @@ impl Test {
         cargo_nextest_args.push("--filterset".into());
 
         let dsl_marker = if flags.no_simplex {
-            format!("not {SMPLX_NEXTEST_DSL_TEST_MARKER} and not {SMPLX_NEXTEST_FUZZ_DSL_TEST_MARKER}")
+            format!(
+                "not {SMPLX_NEXTEST_DSL_TEST_MARKER} and not {SMPLX_NEXTEST_FUZZ_DSL_TEST_MARKER} and not {SMPLX_NEXTEST_UNIT_DSL_TEST_MARKER}"
+            )
         } else if flags.fuzz {
             SMPLX_NEXTEST_FUZZ_DSL_TEST_MARKER.into()
+        } else if flags.unit {
+            SMPLX_NEXTEST_UNIT_DSL_TEST_MARKER.into()
         } else {
-            SMPLX_NEXTEST_DSL_TEST_MARKER.into()
+            format!("({SMPLX_NEXTEST_DSL_TEST_MARKER} or {SMPLX_NEXTEST_UNIT_DSL_TEST_MARKER})")
         };
 
         if let Some(target) = &args.target {
@@ -178,7 +183,9 @@ mod tests {
 
     use clap::Parser;
 
-    use super::{SMPLX_NEXTEST_DSL_TEST_MARKER, SMPLX_NEXTEST_FUZZ_DSL_TEST_MARKER, Test};
+    use super::{
+        SMPLX_NEXTEST_DSL_TEST_MARKER, SMPLX_NEXTEST_FUZZ_DSL_TEST_MARKER, SMPLX_NEXTEST_UNIT_DSL_TEST_MARKER, Test,
+    };
     use crate::Cli;
     use crate::commands::core::{TestArguments, TestFlags};
     use crate::commands::error::CommandError;
@@ -200,20 +207,44 @@ mod tests {
             quiet: false,
             no_simplex: false,
             fuzz: false,
+            unit: false,
         }
     }
 
+    fn filter(args: &TestArguments, flags: &TestFlags) -> String {
+        let args = Test::build_cargo_nextest_args(args, flags);
+        let filter_index = args.iter().position(|arg| arg == "--filterset").unwrap() + 1;
+
+        args[filter_index].clone()
+    }
+
     #[test]
-    fn no_simplex_filter_excludes_regular_and_fuzz_tests() {
+    fn default_filter_selects_regular_and_unit_tests() {
+        let mut args = test_arguments();
+
+        assert_eq!(
+            filter(&args, &test_flags()),
+            format!("({SMPLX_NEXTEST_DSL_TEST_MARKER} or {SMPLX_NEXTEST_UNIT_DSL_TEST_MARKER})")
+        );
+
+        args.target = Some("basic".into());
+
+        assert_eq!(
+            filter(&args, &test_flags()),
+            format!("binary(basic) and ({SMPLX_NEXTEST_DSL_TEST_MARKER} or {SMPLX_NEXTEST_UNIT_DSL_TEST_MARKER})")
+        );
+    }
+
+    #[test]
+    fn no_simplex_filter_excludes_all_simplex_tests() {
         let mut flags = test_flags();
         flags.no_simplex = true;
 
-        let args = Test::build_cargo_nextest_args(&test_arguments(), &flags);
-        let filter_index = args.iter().position(|arg| arg == "--filterset").unwrap() + 1;
-
         assert_eq!(
-            args[filter_index],
-            format!("not {SMPLX_NEXTEST_DSL_TEST_MARKER} and not {SMPLX_NEXTEST_FUZZ_DSL_TEST_MARKER}")
+            filter(&test_arguments(), &flags),
+            format!(
+                "not {SMPLX_NEXTEST_DSL_TEST_MARKER} and not {SMPLX_NEXTEST_FUZZ_DSL_TEST_MARKER} and not {SMPLX_NEXTEST_UNIT_DSL_TEST_MARKER}"
+            )
         );
     }
 
@@ -222,17 +253,28 @@ mod tests {
         let mut flags = test_flags();
         flags.fuzz = true;
 
-        let args = Test::build_cargo_nextest_args(&test_arguments(), &flags);
-        let filter_index = args.iter().position(|arg| arg == "--filterset").unwrap() + 1;
-
-        assert_eq!(args[filter_index], SMPLX_NEXTEST_FUZZ_DSL_TEST_MARKER);
+        assert_eq!(filter(&test_arguments(), &flags), SMPLX_NEXTEST_FUZZ_DSL_TEST_MARKER);
     }
 
     #[test]
-    fn no_simplex_conflicts_with_fuzz() {
-        let error = Cli::try_parse_from(["simplex", "test", "--no-simplex", "--fuzz"]).unwrap_err();
+    fn unit_filter_selects_only_unit_tests() {
+        let mut flags = test_flags();
+        flags.unit = true;
 
-        assert_eq!(error.kind(), clap::error::ErrorKind::ArgumentConflict);
+        assert_eq!(filter(&test_arguments(), &flags), SMPLX_NEXTEST_UNIT_DSL_TEST_MARKER);
+    }
+
+    #[test]
+    fn selection_flags_conflict() {
+        for pair in [
+            ["--no-simplex", "--fuzz"],
+            ["--no-simplex", "--unit"],
+            ["--fuzz", "--unit"],
+        ] {
+            let error = Cli::try_parse_from(["simplex", "test", pair[0], pair[1]]).unwrap_err();
+
+            assert_eq!(error.kind(), clap::error::ErrorKind::ArgumentConflict, "{pair:?}");
+        }
     }
 
     #[test]

@@ -86,12 +86,15 @@ pub struct TestFlags {
     /// Do not print cargo log messages.
     #[arg(short = 'q', long)]
     pub quiet: bool,
-    /// Run non-simplex tests (may be used for running Rust unit tests).
-    #[arg(long = "no-simplex", conflicts_with = "fuzz")]
+    /// Run non-simplex tests (may be used for running plain Rust tests).
+    #[arg(long = "no-simplex", conflicts_with_all = ["fuzz", "unit"])]
     pub no_simplex: bool,
     /// Run Simplex fuzz tests.
-    #[arg(long = "fuzz")]
+    #[arg(long = "fuzz", conflicts_with = "unit")]
     pub fuzz: bool,
+    /// Run only Simplex unit tests, without a node.
+    #[arg(long = "unit")]
+    pub unit: bool,
 }
 
 #[allow(clippy::struct_excessive_bools)]
