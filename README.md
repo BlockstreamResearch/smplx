@@ -131,12 +131,37 @@ Simplex CLI provides the following commands:
 - `simplex test` - Runs Simplex tests. Provide a `--fuzz` flag to run Simplex fuzz tests.
 - `simplex clean` - Cleans up generated artifacts and installed dependencies.
 - `simplex fmt` - Formats SimplicityHL files according to the specified `simfmt.toml` or default [configuration](https://github.com/BlockstreamResearch/simfmt/blob/master/simfmt.toml).  
+- `simplex skill` - Prints the absolute directory of the bundled agent skill, including its references. Works without a Simplex project or network access.
 
 To view the available options, run the help command:
 
 ```bash
 simplex -h
 ```
+
+### Agent skill
+
+Ask your coding agent to run `simplex skill` and read `SKILL.md` in the
+returned directory. References are relative to that directory.
+
+The CLI embeds `SKILL.md` and its references from the root [`skills/`](skills/)
+directory at compile time using an explicit resource list in
+[`skill.rs`](crates/cli/src/commands/skill.rs). Unlisted files, including local
+caches and generated output, are excluded.
+
+On first use, it extracts the bundle to `~/.simplex/skills/<content-hash>/` and
+prints only the directory path. Later calls reuse the same files. The location
+follows `simplexup`: `SIMPLEX_DIR` overrides `~/.simplex`, and otherwise
+`XDG_CONFIG_HOME`, when set, replaces the home directory. Different bundled
+contents use different directories, so changing the active CLI version also
+selects its bundled skill. The command does not install the skill into an
+agent's configuration.
+
+Edit files in the root `skills/` directory and rebuild to update the bundle;
+there is no second source copy to maintain. When adding a resource, add it to
+the explicit list as well. If an extracted file is missing or
+modified, the command reports the affected bundle directory. Remove that
+directory and rerun `simplex skill` to restore the packaged files.
 
 ### Example
 
