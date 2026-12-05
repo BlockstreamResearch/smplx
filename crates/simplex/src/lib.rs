@@ -1,3 +1,19 @@
+//! The library that Simplex projects depend on, imported as `simplex`.
+//!
+//! `simplex init` adds it to a new project as `smplx-std`. Its library name is `simplex`, so code
+//! refers to its items as `simplex::...`. It gathers the other Simplex crates in one place:
+//!
+//! | Items | From | What they're for |
+//! | --- | --- | --- |
+//! | `program`, `provider`, `signer`, `transaction` and the other SDK modules | `smplx-sdk` | Building, signing and broadcasting transactions that spend from contracts |
+//! | [`include_simf!`] | `smplx-macros` | The Rust bindings that `simplex build` generates in `src/artifacts` |
+//! | [`TestContext`], [`TestConfig`], the [`fuzz`](mod@fuzz) module, `#[simplex::test]`, `#[simplex::fuzz]` | `smplx-test`, `smplx-macros` | Integration and fuzz tests that `simplex test` runs |
+//! | [`either`], [`simplicityhl`], [`serde`], [`rand`], [`rand_core`] | Their own crates | Types that appear in the APIs above, such as `simplex::either::Either` for an `Either` witness |
+//!
+//! The test items need the `test` feature, which is on by default. An application that doesn't
+//! use the test framework, such as one built for WebAssembly, can depend on `smplx-sdk` alone.
+#![warn(missing_docs)]
+
 pub use either;
 pub use rand;
 pub use rand_core;

@@ -10,18 +10,45 @@ use crate::execution::SetupError;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Mutation {
     /// Transfers `amount` from output `from` to output `to`, which hold the same asset.
-    TransferValue { from: usize, to: usize, amount: u64 },
+    TransferValue {
+        /// The index of the output that loses `amount`.
+        from: usize,
+        /// The index of the output that gains `amount`.
+        to: usize,
+        /// The amount moved, in the asset's base units (sats for LBTC).
+        amount: u64,
+    },
     /// Pays output `output` in `asset`. An attacker input of `asset` and an attacker output
     /// taking the leftover amount are appended, so the transaction stays balanced.
-    SwapAsset { output: usize, asset: AssetId },
+    SwapAsset {
+        /// The index of the output whose asset changes.
+        output: usize,
+        /// The asset the output pays instead.
+        asset: AssetId,
+    },
     /// Sets the locktime of the transaction and of every input.
     SetLocktime(LockTime),
     /// Sets the sequence of input `input`.
-    SetSequence { input: usize, sequence: Sequence },
+    SetSequence {
+        /// The index of the input whose sequence changes.
+        input: usize,
+        /// The new sequence.
+        sequence: Sequence,
+    },
     /// Appends an attacker output with `amount` taken from output `from`.
-    AddOutput { from: usize, amount: u64 },
+    AddOutput {
+        /// The index of the output the amount is taken from.
+        from: usize,
+        /// The amount of the new output, in the asset's base units.
+        amount: u64,
+    },
     /// Appends an attacker input of `amount` of `asset` and an attacker output paying it out.
-    AddInput { asset: AssetId, amount: u64 },
+    AddInput {
+        /// The asset of the new input and output.
+        asset: AssetId,
+        /// The amount of the new input and output, in the asset's base units.
+        amount: u64,
+    },
     /// Swaps two inputs.
     SwapInputs(usize, usize),
     /// Swaps two outputs.

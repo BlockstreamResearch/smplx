@@ -3,6 +3,13 @@ use syn::parse::Parser;
 
 use crate::TEST_ENV_NAME;
 
+/// Expands to the suffix that `#[simplex::test]` adds to a test's name, or with `fuzz`, the one
+/// `#[simplex::fuzz]` adds.
+///
+/// The attribute joins the function name and the suffix with `_`, so `fn owner_spends` runs
+/// as `owner_spends__smplx_test`, the name that test output and test filters show.
+/// `simplex test` uses the suffix to select tests: plain `simplex test` runs the `_smplx_test`
+/// tests, `--fuzz` the `_smplx_fuzz` tests, and `--no-simplex` only tests that have neither.
 #[macro_export]
 macro_rules! smplx_test_marker {
     () => {
@@ -16,12 +23,24 @@ macro_rules! smplx_test_marker {
     };
 }
 
+/// The name suffix of `#[simplex::test]` tests. See [`smplx_test_marker!`].
 pub const SMPLX_TEST_MARKER: &str = smplx_test_marker!();
+/// The name suffix of `#[simplex::fuzz]` tests. See [`smplx_test_marker!`].
 pub const SMPLX_FUZZ_MARKER: &str = smplx_test_marker!(fuzz);
 pub const SMPLX_UNIT_MARKER: &str = smplx_test_marker!(unit);
 
 type AttributeArgs = syn::punctuated::Punctuated<syn::Meta, syn::Token![,]>;
 
+/// Expands `#[simplex::test]` on `input`. `smplx-macros` calls this; test code uses the attribute.
+///
+/// The expansion is a `#[test]` function, named with [`SMPLX_TEST_MARKER`], that builds a
+/// [`TestContext`](crate::TestContext) in [`RegularMode`](crate::RegularMode) from the file named
+/// in [`TEST_ENV_NAME`] and passes it to the original function. The attribute takes no arguments
+/// yet; any given are parsed and ignored.
+///
+/// # Errors
+///
+/// Returns an error if `args` isn't a comma-separated list of attribute arguments.
 pub fn expand_test(args: TokenStream, input: syn::ItemFn) -> syn::Result<TokenStream> {
     let parser = AttributeArgs::parse_terminated;
     let args = parser.parse2(args)?;
@@ -29,6 +48,14 @@ pub fn expand_test(args: TokenStream, input: syn::ItemFn) -> syn::Result<TokenSt
     expand_inner(&input, args)
 }
 
+/// Expands `#[simplex::fuzz]` on `input`. `smplx-macros` calls this; test code uses the attribute.
+///
+/// Like [`expand_test`], but the test is named with [`SMPLX_FUZZ_MARKER`] and receives a
+/// [`TestContext`](crate::TestContext) in [`FuzzMode`](crate::FuzzMode).
+///
+/// # Errors
+///
+/// Returns an error if `args` isn't a comma-separated list of attribute arguments.
 pub fn expand_fuzz(args: TokenStream, input: syn::ItemFn) -> syn::Result<TokenStream> {
     let parser = AttributeArgs::parse_terminated;
     let args = parser.parse2(args)?;

@@ -11,43 +11,98 @@ use smplx_sdk::global::Verbosity;
 
 use super::error::TestError;
 
+/// The environment variable that `simplex test` sets to the path of the test configuration file
+/// it writes. `#[simplex::test]` and `#[simplex::fuzz]` tests read it, and panic with
+/// ``Failed to run this test, required to use `simplex test` `` when it isn't set, as under
+/// plain `cargo test`.
 pub const TEST_ENV_NAME: &str = "SIMPLEX_TEST_ENV";
+
+/// The default signer's mnemonic when `[test] mnemonic` isn't set: the widely published BIP 39
+/// test mnemonic. Anyone can spend funds sent to its addresses, so use it only on regtest.
 pub const DEFAULT_TEST_MNEMONIC: &str =
     "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+
+/// The default for `[test] bitcoins`, in whole bitcoins, not sats.
 pub const DEFAULT_BITCOINS: u64 = 10_000_000;
 
+/// The `[test]` section of `Simplex.toml`.
+///
+/// `simplex test` writes it to a temporary file and passes the file's path to the tests in
+/// [`TEST_ENV_NAME`]. Every field is optional in the file.
+///
+/// Where a test runs depends on [`esplora`](Self::esplora) and [`rpc`](Self::rpc):
+///
+/// | `[test.esplora]` | `[test.rpc]` | Network |
+/// | --- | --- | --- |
+/// | not set | ignored | A new regtest node that Simplex starts for each test and stops afterward |
+/// | set | set | The regtest node at `[test.rpc] url`, indexed by the Esplora at `[test.esplora] url` |
+/// | set | not set | The Esplora at `[test.esplora] url`, on `[test.esplora] network`, with no node RPC |
+///
+/// Only the first case can mine blocks with
+/// [`TestContext::get_network_utils`](crate::TestContext::get_network_utils).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TestConfig {
+    /// The mnemonic of the default signer, which
+    /// [`TestContext::get_default_signer`](crate::TestContext::get_default_signer) returns.
+    /// Defaults to [`DEFAULT_TEST_MNEMONIC`].
     pub mnemonic: String,
+    /// How much the default signer receives, in whole bitcoins, on a regtest node that Simplex
+    /// starts. Defaults to [`DEFAULT_BITCOINS`]. Not used with an external network.
     pub bitcoins: u64,
+    /// An external Esplora to use instead of starting a regtest node. See [`TestConfig`] for how
+    /// it combines with [`rpc`](Self::rpc).
     pub esplora: Option<EsploraConfig>,
+    /// The RPC interface of an external regtest node. Used only together with
+    /// [`esplora`](Self::esplora).
     pub rpc: Option<RpcConfig>,
+    /// Settings for `#[simplex::fuzz]` tests.
     pub fuzz: Option<FuzzConfig>,
+    /// How much the tests log about program execution. `simplex test -v` raises it.
     pub verbosity: Verbosity,
 }
 
+/// The `[test.esplora]` section of `Simplex.toml`: an external Esplora for the tests.
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct EsploraConfig {
+    /// The Esplora API's base URL, such as `http://localhost:3000`.
     pub url: String,
+    /// The network the Esplora indexes: `Liquid`, `LiquidTestnet` or `ElementsRegtest`. Ignored
+    /// when `[test.rpc]` is also set, which always means regtest.
     pub network: String,
 }
 
+/// The `[test.rpc]` section of `Simplex.toml`: the RPC interface of an external regtest node.
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct RpcConfig {
+    /// The node's RPC URL, such as `http://localhost:18443`.
     pub url: String,
+    /// The RPC user name.
     pub username: String,
+    /// The RPC password.
     pub password: String,
 }
 
+/// The `[test.fuzz]` section of `Simplex.toml`: settings for `#[simplex::fuzz]` tests.
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct FuzzConfig {
+    /// How many cases each fuzz test generates. Defaults to proptest's default.
     pub cases: Option<u32>,
+    /// A fixed seed, to make runs repeatable. Random by default.
     pub seed: Option<u64>,
+    /// The network whose parameters the fuzz test's transactions use: `Liquid`, `LiquidTestnet`
+    /// or `ElementsRegtest`. Defaults to `ElementsRegtest`. Fuzz tests don't connect to any
+    /// network.
     pub network: Option<String>,
 }
 
 impl TestConfig {
+    /// Reads a test configuration from a TOML file, such as the one `simplex test` writes.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TestError::Io`] if the file can't be read, and [`TestError::ConfigDeserialize`]
+    /// if it isn't a valid test configuration.
     pub fn from_file(path: impl AsRef<Path>) -> Result<Self, TestError> {
         let mut content = String::new();
         let mut file = OpenOptions::new().read(true).open(path)?;
@@ -57,6 +112,9 @@ impl TestConfig {
         Ok(toml::from_str(&content)?)
     }
 
+    /// Returns the settings for a regtest node that Simplex starts for a test: this
+    /// configuration's mnemonic and amount, with ports assigned automatically and the node's
+    /// cookie used for authentication.
     pub fn to_regtest_config(&self) -> RegtestConfig {
         RegtestConfig {
             mnemonic: self.mnemonic.clone(),
@@ -69,6 +127,12 @@ impl TestConfig {
         }
     }
 
+    /// Writes this configuration to `path` as TOML, creating any missing parent directories and
+    /// replacing an existing file.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TestError::Io`] if a directory or the file can't be created or written.
     pub fn to_file(&self, path: &impl AsRef<Path>) -> Result<(), TestError> {
         if let Some(parent_dir) = path.as_ref().parent() {
             fs::create_dir_all(parent_dir)?;

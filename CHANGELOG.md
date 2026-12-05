@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- Documented the test framework (`smplx-test`), the macros and `smplx-std` in rustdoc, and required doc comments in those crates.
+
 ## [0.3.1]
 
 - Bumped `simplicityhl` to `0.10.0`, which fixes pruning bug "Trailing bytes after final byte of witness".
