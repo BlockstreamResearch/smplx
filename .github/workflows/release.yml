@@ -69,7 +69,7 @@ jobs:
 
       - name: Download nextest, simfmt, elementsd and electrs
         env:
-          NEXTEST_VERSION: "0.9.137"
+          NEXTEST_VERSION: "0.9.152"
           ELEMENTSD_VERSION: "23.3.1"
           SIMFMT_VERSION: "0.0.3"
           ELEMENTSD_TARGET: ${{ matrix.elementsd_target }}
