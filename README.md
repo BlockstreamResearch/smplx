@@ -110,7 +110,7 @@ Where:
   - `esplora_port` - Optional fixed Electrs HTTP port. A port is assigned automatically when omitted.
   - `rpc_user` and `rpc_password` - Optional Elements RPC credentials. Set both to use username/password authentication instead of the node's cookie.
   - `auto_mine` - Mines a block as soon as transactions arrive in the mempool. Off by default.
-  - `block_time` - Optional number of seconds after which a block is mined.
+  - `block_time` - Optional number of seconds from the tip, after which a new block is mined.
 - `test` (`simplex test` config)
   - `mnemonic` - The signer's mnemonic internal regtest will send initial funds to.
   - `bitcoins` - Initial coins available to the signer.

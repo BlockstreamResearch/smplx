@@ -49,7 +49,7 @@ pub struct RegtestFlags {
     /// Mine a block as soon as transactions arrive in the mempool.
     #[arg(long = "auto-mine")]
     pub auto_mine: bool,
-    /// Mine a block when this many seconds pass since the last mined one.
+    /// Mine a block when this many seconds pass from the tip.
     #[arg(long = "block-time", value_name = "SECONDS")]
     pub block_time: Option<std::num::NonZeroU64>,
 }
