@@ -50,9 +50,7 @@
 mod case;
 mod common;
 mod core;
-mod execution;
 mod mutations;
-mod outcome;
 mod program;
 mod program_scenario;
 mod program_strategy;

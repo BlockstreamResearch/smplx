@@ -10,10 +10,10 @@ use proptest::test_runner::{Config as ProptestConfig, FailurePersistence, Persis
 
 use smplx_sdk::signer::Signer;
 
+use crate::execution::SignedTransaction;
+use crate::execution::{Outcome, SetupError};
 use crate::fuzz::case::{Expect, FuzzCase};
-use crate::fuzz::execution::SignedTransaction;
 use crate::fuzz::mutations::Mutations;
-use crate::fuzz::outcome::{Outcome, SetupError};
 use crate::fuzz::requirement::RequiredValue;
 use crate::fuzz::scenario::Scenario;
 use crate::fuzz::scenario_strategy::CaseValues;

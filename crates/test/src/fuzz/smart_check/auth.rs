@@ -8,8 +8,8 @@ use simplicityhl::{Value, WitnessNameToValueMap, WitnessValues};
 use smplx_sdk::signer::Signer;
 use smplx_sdk::transaction::{FinalTransaction, RequiredSignature, SigMessage};
 
-use crate::fuzz::execution::SignedTransaction;
-use crate::fuzz::outcome::SetupError;
+use crate::execution::SetupError;
+use crate::execution::SignedTransaction;
 
 /// Checks that an accepted spend depends on its signatures.
 pub(crate) struct AuthCheck<'a> {

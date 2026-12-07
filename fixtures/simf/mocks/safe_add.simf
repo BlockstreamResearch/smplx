@@ -1,0 +1,6 @@
+use crate::math::safe_add;
+
+fn main() {
+    let sum: u32 = safe_add(witness::A, witness::B);
+    assert!(jet::eq_32(sum, witness::SUM));
+}

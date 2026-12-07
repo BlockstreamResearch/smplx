@@ -7,9 +7,9 @@ use rand::RngExt;
 
 use smplx_sdk::transaction::FinalTransaction;
 
+use crate::execution::SetupError;
 use crate::fuzz::common::FixedValueTree;
 use crate::fuzz::mutations::{Mutations, Mutator};
-use crate::fuzz::outcome::SetupError;
 use crate::fuzz::program_scenario::FuzzProgramScenario;
 use crate::fuzz::program_strategy::{
     FuzzProgramSchema, FuzzProgramStrategy, FuzzProgramValues, GuidedCase, RandomCase,

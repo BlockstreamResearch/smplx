@@ -3,8 +3,8 @@ use simplicityhl::elements::Script;
 use smplx_sdk::signer::Signer;
 use smplx_sdk::transaction::FinalTransaction;
 
-use crate::fuzz::execution::SignedTransaction;
-use crate::fuzz::outcome::SetupError;
+use crate::execution::SetupError;
+use crate::execution::SignedTransaction;
 
 /// Checks that an accepted spend depends on the outputs it locks.
 pub(crate) struct LockCheck<'a> {

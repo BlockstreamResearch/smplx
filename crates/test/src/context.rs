@@ -5,18 +5,24 @@ use proptest::test_runner::{Config as ProptestConfig, FileFailurePersistence, Rn
 
 use electrsd::bitcoind::bitcoincore_rpc::Auth;
 
+use simplicityhl::WitnessValues;
+use simplicityhl::elements::OutPoint;
+
 use smplx_regtest::Regtest;
 use smplx_regtest::client::RegtestClient;
 use smplx_sdk::global::GlobalConfig;
+use smplx_sdk::program::Program;
 use smplx_sdk::program::logger::ProgramLogger;
 use smplx_sdk::provider::{
     ElementsRpc, EsploraProvider, ProviderInfo, ProviderTrait, SimplexProvider, SimplicityNetwork,
 };
 use smplx_sdk::signer::Signer;
+use smplx_sdk::transaction::{FinalTransaction, PartialInput, ProgramInput, UTXO};
 use smplx_sdk::utils::random_mnemonic;
 
 use crate::config::TestConfig;
 use crate::error::TestError;
+use crate::execution::{Outcome, Rejection, SignedTransaction};
 use crate::network_utils::NetworkUtils;
 
 use crate::fuzz::{Scenario, SimplexFuzzEngine};
@@ -41,9 +47,18 @@ pub struct FuzzMode {
     proptest_config: ProptestConfig,
 }
 
+/// Runs programs locally for unit tests, without a node.
+///
+/// The default signer comes from the config's mnemonic and has no provider. Programs always run on
+/// regtest.
+pub struct UnitMode {
+    signer: Signer,
+}
+
 impl ContextMode for InitMode {}
 impl ContextMode for RegularMode {}
 impl ContextMode for FuzzMode {}
+impl ContextMode for UnitMode {}
 
 pub struct TestContext<Mode: ContextMode = RegularMode> {
     config: TestConfig,
@@ -83,6 +98,17 @@ impl TestContext<InitMode> {
             config: self.config,
             mode,
         })
+    }
+
+    /// Switches to [`UnitMode`]; no node is started.
+    #[must_use]
+    pub fn unit(self) -> TestContext<UnitMode> {
+        let signer = Signer::from_mnemonic(self.config.mnemonic.as_str(), SimplicityNetwork::default_regtest());
+
+        TestContext::<UnitMode> {
+            config: self.config,
+            mode: UnitMode { signer },
+        }
     }
 }
 
@@ -286,6 +312,121 @@ impl TestContext<FuzzMode> {
             self.create_signer(self.config.mnemonic.as_str()),
             scenario,
         )
+    }
+}
+
+impl TestContext<UnitMode> {
+    pub fn create_signer(&self, mnemonic: &str) -> Signer {
+        Signer::from_mnemonic(mnemonic, *self.get_network())
+    }
+
+    /// Creates a random signer from a random mnemonic.
+    pub fn random_signer(&self) -> Signer {
+        self.create_signer(random_mnemonic().as_str())
+    }
+
+    /// Returns the default signer, created from the config.
+    pub fn get_default_signer(&self) -> &Signer {
+        &self.mode.signer
+    }
+
+    /// Returns the network programs run on, always regtest.
+    pub fn get_network(&self) -> &SimplicityNetwork {
+        self.mode.signer.get_network()
+    }
+
+    /// Runs `program` with `witness`, spending one fake UTXO locked to the program in a
+    /// transaction with no other inputs or outputs.
+    ///
+    /// # Errors
+    /// Returns [`TestError::Setup`] when the failure comes from the test setup rather than the
+    /// program, e.g. when the witness does not fit the program.
+    pub fn run(&self, program: impl AsRef<Program>, witness: impl Into<WitnessValues>) -> Result<Outcome, TestError> {
+        let program = program.as_ref();
+        let utxo = UTXO::explicit(
+            OutPoint::default(),
+            program.get_script_pubkey(self.get_network()),
+            0,
+            self.get_network().policy_asset(),
+        );
+
+        let mut transaction = FinalTransaction::new();
+        transaction.add_program_input(
+            PartialInput::new(utxo),
+            ProgramInput::new(Box::new(program.clone()), witness),
+            None,
+        );
+
+        self.run_in(&transaction, 0)
+    }
+
+    /// Signs `transaction` with the default signer and runs the program of input `index`.
+    ///
+    /// # Errors
+    /// Returns [`TestError::Setup`] when the failure comes from the test setup rather than the
+    /// program, e.g. when signing fails.
+    ///
+    /// # Panics
+    /// Panics when input `index` does not exist or runs no program.
+    pub fn run_in(&self, transaction: &FinalTransaction, index: usize) -> Result<Outcome, TestError> {
+        self.run_in_signed_by(transaction, index, self.get_default_signer())
+    }
+
+    /// Signs `transaction` with `signer` and runs the program of input `index`.
+    ///
+    /// # Errors
+    /// Returns [`TestError::Setup`] when the failure comes from the test setup rather than the
+    /// program, e.g. when signing fails.
+    ///
+    /// # Panics
+    /// Panics when input `index` does not exist or runs no program.
+    pub fn run_in_signed_by(
+        &self,
+        transaction: &FinalTransaction,
+        index: usize,
+        signer: &Signer,
+    ) -> Result<Outcome, TestError> {
+        let outcome = SignedTransaction::new(signer, transaction).and_then(|signed| signed.run(index));
+
+        ProgramLogger::flush_logs();
+
+        outcome.map_err(|error| TestError::Setup(error.to_string()))
+    }
+
+    /// # Panics
+    /// Panics unless `program` accepts `witness`.
+    #[track_caller]
+    pub fn accepts(&self, program: impl AsRef<Program>, witness: impl Into<WitnessValues>) {
+        let outcome = self.expect_run(program, witness);
+
+        assert!(outcome.is_accepted(), "expected accepted, got {outcome}");
+    }
+
+    /// # Panics
+    /// Panics unless `program` rejects `witness`, for any reason.
+    #[track_caller]
+    pub fn rejects(&self, program: impl AsRef<Program>, witness: impl Into<WitnessValues>) {
+        let outcome = self.expect_run(program, witness);
+
+        assert!(!outcome.is_accepted(), "expected rejected, got {outcome}");
+    }
+
+    /// # Panics
+    /// Panics unless `program` rejects `witness` for `rejection`.
+    #[track_caller]
+    pub fn rejects_with(&self, program: impl AsRef<Program>, witness: impl Into<WitnessValues>, rejection: Rejection) {
+        let outcome = self.expect_run(program, witness);
+
+        assert_eq!(
+            outcome,
+            Outcome::Rejected(rejection),
+            "expected rejected ({rejection}), got {outcome}"
+        );
+    }
+
+    #[track_caller]
+    fn expect_run(&self, program: impl AsRef<Program>, witness: impl Into<WitnessValues>) -> Outcome {
+        self.run(program, witness).unwrap_or_else(|error| panic!("{error}"))
     }
 }
 
