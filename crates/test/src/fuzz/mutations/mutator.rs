@@ -6,8 +6,8 @@ use simplicityhl::elements::{AssetId, LockTime, Sequence};
 
 use smplx_sdk::transaction::FinalTransaction;
 
+use crate::execution::SetupError;
 use crate::fuzz::mutations::{Mutation, Mutations, UtxoMap};
-use crate::fuzz::outcome::SetupError;
 use crate::fuzz::program_scenario::FuzzProgramScenario;
 use crate::fuzz::program_strategy::Word;
 

@@ -150,6 +150,20 @@ impl ElementsRpc {
         Ok(())
     }
 
+    /// The number of transactions waiting in the node's mempool.
+    ///
+    /// # Errors
+    /// Returns an `RpcError` if the `getmempoolinfo` call fails or its result has no `size`.
+    pub fn mempool_size(&self) -> Result<u64, RpcError> {
+        const METHOD: &str = "getmempoolinfo";
+
+        self.inner
+            .call::<Value>(METHOD, &[])?
+            .get("size")
+            .and_then(Value::as_u64)
+            .ok_or_else(|| RpcError::ElementsRpcUnexpectedReturn(METHOD.into()))
+    }
+
     /// Retrieves the current block chain tip height.
     ///
     /// # Errors

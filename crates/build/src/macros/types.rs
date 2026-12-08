@@ -67,39 +67,6 @@ impl RustTypeContext {
 }
 
 impl RustType {
-    pub fn get_default_value(&self) -> proc_macro2::TokenStream {
-        match self {
-            RustType::Bool => quote! { Default::default() },
-            RustType::U1 => quote! { Default::default() },
-            RustType::U2 => quote! { Default::default() },
-            RustType::U4 => quote! { Default::default() },
-            RustType::U8 => quote! { Default::default() },
-            RustType::U16 => quote! { Default::default() },
-            RustType::U32 => quote! { Default::default() },
-            RustType::U64 => quote! { Default::default() },
-            RustType::U128 => quote! { Default::default() },
-            RustType::U256Array => quote! { [Default::default(); 32] },
-            RustType::Array(element, size) => {
-                let element_ty = element.get_default_value();
-                quote! { [#element_ty; #size] }
-            }
-            RustType::Tuple(elements) => {
-                let element_types: Vec<_> = elements.iter().map(RustType::get_default_value).collect();
-                quote! { (#(#element_types),*) }
-            }
-            RustType::Either(left, _) => {
-                let left_ty = left.get_default_value();
-                quote! { simplex::either::Either::Left(#left_ty) }
-            }
-            RustType::Option(_inner) => {
-                quote! { Default::default() }
-            }
-            RustType::List(_element, _size) => {
-                quote! { Default::default() }
-            }
-        }
-    }
-
     pub fn from_resolved_type(ty: &ResolvedType) -> syn::Result<Self> {
         use simplicityhl::types::{TypeInner, UIntType};
 
@@ -141,6 +108,39 @@ impl RustType {
                 proc_macro2::Span::call_site(),
                 "Unsupported type in macro conversions",
             )),
+        }
+    }
+
+    pub fn get_default_value(&self) -> proc_macro2::TokenStream {
+        match self {
+            RustType::Bool => quote! { Default::default() },
+            RustType::U1 => quote! { Default::default() },
+            RustType::U2 => quote! { Default::default() },
+            RustType::U4 => quote! { Default::default() },
+            RustType::U8 => quote! { Default::default() },
+            RustType::U16 => quote! { Default::default() },
+            RustType::U32 => quote! { Default::default() },
+            RustType::U64 => quote! { Default::default() },
+            RustType::U128 => quote! { Default::default() },
+            RustType::U256Array => quote! { [Default::default(); 32] },
+            RustType::Array(element, size) => {
+                let element_ty = element.get_default_value();
+                quote! { [#element_ty; #size] }
+            }
+            RustType::Tuple(elements) => {
+                let element_types: Vec<_> = elements.iter().map(RustType::get_default_value).collect();
+                quote! { (#(#element_types),*) }
+            }
+            RustType::Either(left, _) => {
+                let left_ty = left.get_default_value();
+                quote! { simplex::either::Either::Left(#left_ty) }
+            }
+            RustType::Option(_inner) => {
+                quote! { Default::default() }
+            }
+            RustType::List(_element, _size) => {
+                quote! { Default::default() }
+            }
         }
     }
 
@@ -187,6 +187,90 @@ impl RustType {
         alloc_type: AllocationType,
     ) -> proc_macro2::TokenStream {
         self.generate_to_simplicity_conversion_inner(value_expr, alloc_type, None)
+    }
+
+    pub fn generate_simplicity_type_construction(&self) -> proc_macro2::TokenStream {
+        match self {
+            RustType::Bool => {
+                quote! { ResolvedType::boolean() }
+            }
+            RustType::U1 => {
+                quote! { ResolvedType::u1() }
+            }
+            RustType::U2 => {
+                quote! { ResolvedType::u2() }
+            }
+            RustType::U4 => {
+                quote! { ResolvedType::u4() }
+            }
+            RustType::U8 => {
+                quote! { ResolvedType::u8() }
+            }
+            RustType::U16 => {
+                quote! { ResolvedType::u16() }
+            }
+            RustType::U32 => {
+                quote! { ResolvedType::u32() }
+            }
+            RustType::U64 => {
+                quote! { ResolvedType::u64() }
+            }
+            RustType::U128 => {
+                quote! { ResolvedType::u128() }
+            }
+            RustType::U256Array => {
+                quote! { ResolvedType::u256() }
+            }
+            RustType::Array(element, size) => {
+                let elem_ty = element.generate_simplicity_type_construction();
+                quote! { ResolvedType::array(#elem_ty, #size) }
+            }
+            RustType::Tuple(elements) => {
+                let elem_types: Vec<_> = elements
+                    .iter()
+                    .map(RustType::generate_simplicity_type_construction)
+                    .collect();
+                quote! { ResolvedType::tuple([#(#elem_types),*]) }
+            }
+            RustType::Either(left, right) => {
+                let left_ty = left.generate_simplicity_type_construction();
+                let right_ty = right.generate_simplicity_type_construction();
+                quote! { ResolvedType::either(#left_ty, #right_ty) }
+            }
+            RustType::Option(inner) => {
+                let inner_ty = inner.generate_simplicity_type_construction();
+                quote! { ResolvedType::option(#inner_ty) }
+            }
+            RustType::List(element, size) => {
+                let elem_ty = element.generate_simplicity_type_construction();
+                quote! { ResolvedType::list(#elem_ty, NonZeroPow2Usize::new(#size).ok_or_else(|| format!("Failed to create non zero pow2 length, got size: '{}'", #size)).unwrap()) }
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_lines)]
+    pub fn generate_from_value_extraction(
+        &self,
+        args_expr: &proc_macro2::Ident,
+        witness_name: &str,
+        key_constructor: &proc_macro2::Ident,
+    ) -> proc_macro2::TokenStream {
+        let initial_arg_name = quote! { value };
+        let get_witness_expr_tokens = quote! {
+            let witness_name = TemplateProgramWitness::#key_constructor(#witness_name);
+            let #initial_arg_name = #args_expr
+                .get(&witness_name)
+                .ok_or_else(|| format!("Missing witness: {}", #witness_name))?;
+        };
+        let expand_value_extraction =
+            self.generate_value_extraction_from_expr(&initial_arg_name, RustTypeContext::Root);
+
+        quote! {
+            {
+                #get_witness_expr_tokens
+                #expand_value_extraction
+            }
+        }
     }
 
     fn generate_to_simplicity_conversion_inner(
@@ -366,90 +450,6 @@ impl RustType {
                         Value::list(elements, #elem_ty_generation, non_zero_pow2_size)
                     }
                 }
-            }
-        }
-    }
-
-    pub fn generate_simplicity_type_construction(&self) -> proc_macro2::TokenStream {
-        match self {
-            RustType::Bool => {
-                quote! { ResolvedType::boolean() }
-            }
-            RustType::U1 => {
-                quote! { ResolvedType::u1() }
-            }
-            RustType::U2 => {
-                quote! { ResolvedType::u2() }
-            }
-            RustType::U4 => {
-                quote! { ResolvedType::u4() }
-            }
-            RustType::U8 => {
-                quote! { ResolvedType::u8() }
-            }
-            RustType::U16 => {
-                quote! { ResolvedType::u16() }
-            }
-            RustType::U32 => {
-                quote! { ResolvedType::u32() }
-            }
-            RustType::U64 => {
-                quote! { ResolvedType::u64() }
-            }
-            RustType::U128 => {
-                quote! { ResolvedType::u128() }
-            }
-            RustType::U256Array => {
-                quote! { ResolvedType::u256() }
-            }
-            RustType::Array(element, size) => {
-                let elem_ty = element.generate_simplicity_type_construction();
-                quote! { ResolvedType::array(#elem_ty, #size) }
-            }
-            RustType::Tuple(elements) => {
-                let elem_types: Vec<_> = elements
-                    .iter()
-                    .map(RustType::generate_simplicity_type_construction)
-                    .collect();
-                quote! { ResolvedType::tuple([#(#elem_types),*]) }
-            }
-            RustType::Either(left, right) => {
-                let left_ty = left.generate_simplicity_type_construction();
-                let right_ty = right.generate_simplicity_type_construction();
-                quote! { ResolvedType::either(#left_ty, #right_ty) }
-            }
-            RustType::Option(inner) => {
-                let inner_ty = inner.generate_simplicity_type_construction();
-                quote! { ResolvedType::option(#inner_ty) }
-            }
-            RustType::List(element, size) => {
-                let elem_ty = element.generate_simplicity_type_construction();
-                quote! { ResolvedType::list(#elem_ty, NonZeroPow2Usize::new(#size).ok_or_else(|| format!("Failed to create non zero pow2 length, got size: '{}'", #size)).unwrap()) }
-            }
-        }
-    }
-
-    #[allow(clippy::too_many_lines)]
-    pub fn generate_from_value_extraction(
-        &self,
-        args_expr: &proc_macro2::Ident,
-        witness_name: &str,
-        key_constructor: &proc_macro2::Ident,
-    ) -> proc_macro2::TokenStream {
-        let initial_arg_name = quote! { value };
-        let get_witness_expr_tokens = quote! {
-            let witness_name = TemplateProgramWitness::#key_constructor(#witness_name);
-            let #initial_arg_name = #args_expr
-                .get(&witness_name)
-                .ok_or_else(|| format!("Missing witness: {}", #witness_name))?;
-        };
-        let expand_value_extraction =
-            self.generate_value_extraction_from_expr(&initial_arg_name, RustTypeContext::Root);
-
-        quote! {
-            {
-                #get_witness_expr_tokens
-                #expand_value_extraction
             }
         }
     }

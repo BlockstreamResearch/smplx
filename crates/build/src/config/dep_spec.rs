@@ -55,6 +55,49 @@ impl DepSpec {
         Ok(DepSpec { alias, source })
     }
 
+    /// Renders the spec as the inline table written under `[dependencies]`.
+    #[must_use]
+    pub(super) fn to_inline(&self) -> InlineTable {
+        let mut inline = InlineTable::new();
+
+        match &self.source {
+            Source::Git { url, tag } => {
+                inline.insert("git", Value::from(url.as_str()));
+
+                if let Some(tag) = tag {
+                    inline.insert("tag", Value::from(tag.as_str()));
+                }
+            }
+            Source::Path(p) => {
+                inline.insert("path", Value::from(p.as_str()));
+            }
+        }
+
+        inline
+    }
+
+    /// Formats a batch of dependency specs as a bracketed, one-per-line list.
+    #[must_use]
+    pub(super) fn format_batch(specs: &[DepSpec]) -> String {
+        if specs.is_empty() {
+            return "[]".to_owned();
+        }
+
+        let mut out = String::from("[");
+
+        for (index, spec) in specs.iter().enumerate() {
+            if index > 0 {
+                out.push(',');
+            }
+
+            let _ = write!(out, "\n    {} = {}", spec.alias, spec.to_inline());
+        }
+
+        out.push_str("\n]");
+
+        out
+    }
+
     /// Builds the spec for the standard library, pinned to the newest tag currently
     /// published by [`STD_URL`].
     fn std_spec() -> Result<DepSpec, TomlEditError> {
@@ -100,49 +143,6 @@ impl DepSpec {
             .find(|tag| !tag.contains('-'))
             .map(str::to_owned)
             .ok_or_else(|| TomlEditError::NoTags(url.to_owned()))
-    }
-
-    /// Renders the spec as the inline table written under `[dependencies]`.
-    #[must_use]
-    pub(super) fn to_inline(&self) -> InlineTable {
-        let mut inline = InlineTable::new();
-
-        match &self.source {
-            Source::Git { url, tag } => {
-                inline.insert("git", Value::from(url.as_str()));
-
-                if let Some(tag) = tag {
-                    inline.insert("tag", Value::from(tag.as_str()));
-                }
-            }
-            Source::Path(p) => {
-                inline.insert("path", Value::from(p.as_str()));
-            }
-        }
-
-        inline
-    }
-
-    /// Formats a batch of dependency specs as a bracketed, one-per-line list.
-    #[must_use]
-    pub(super) fn format_batch(specs: &[DepSpec]) -> String {
-        if specs.is_empty() {
-            return "[]".to_owned();
-        }
-
-        let mut out = String::from("[");
-
-        for (index, spec) in specs.iter().enumerate() {
-            if index > 0 {
-                out.push(',');
-            }
-
-            let _ = write!(out, "\n    {} = {}", spec.alias, spec.to_inline());
-        }
-
-        out.push_str("\n]");
-
-        out
     }
 
     /// Derives a default alias from a source string by taking its last non-empty

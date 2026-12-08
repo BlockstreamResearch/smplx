@@ -23,6 +23,9 @@ pub enum TestError {
 
     #[error("Network utils failed: '{0}'")]
     NetworkUtilsExecution(#[from] NetworkUtilsError),
+
+    #[error("The test setup is broken: {0}")]
+    Setup(String),
 }
 
 #[derive(thiserror::Error, Debug)]

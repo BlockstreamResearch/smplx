@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.3.1]
+
+- Bumped `simplicityhl` to `0.10.0`, which fixes pruning bug "Trailing bytes after final byte of witness".
+- Added `simplex test --unit` and `#[simplex::unit]` to test library functions via mocks.
+- Added block mining on a timer or on incoming transactions to `simplex regtest`.
+
+### test
+
+- Added `TestContext<UnitMode>` with `run`, `run_in` and `run_in_signed_by`, and the `accepts`, `rejects` and `rejects_with` checks.
+
+### sdk
+
+- Added `ElementsRpc::mempool_size`.
+
+### regtest
+
+- Added `auto_mine` and `block_time` to `[regtest]`, and the `--auto-mine` and `--block-time` flags to mine blocks without Simplex sending transactions.
+
+### install
+
+- Lowered the Git version that tag and branch dependencies need from 2.49 to 2.35.
+
+### simplexup
+
+- Fixed a bug when binaries could be made stale if copying failed halfway.
+
 ## [0.3.0]
 
 - Bumped `simplicityhl` to `0.9.0`.

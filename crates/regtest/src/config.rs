@@ -1,5 +1,6 @@
 use std::fs::OpenOptions;
 use std::io::Read;
+use std::num::NonZeroU64;
 use std::path::Path;
 
 use serde::Deserialize;
@@ -19,6 +20,8 @@ pub struct RegtestConfig {
     pub esplora_port: Option<u16>,
     pub rpc_user: Option<String>,
     pub rpc_password: Option<String>,
+    pub auto_mine: bool,
+    pub block_time: Option<NonZeroU64>,
 }
 
 impl RegtestConfig {
@@ -45,6 +48,8 @@ impl Default for RegtestConfig {
             esplora_port: None,
             rpc_user: None,
             rpc_password: None,
+            auto_mine: false,
+            block_time: None,
         }
     }
 }
@@ -65,6 +70,8 @@ mod tests {
                 esplora_port = 3000
                 rpc_user = "user"
                 rpc_password = "password"
+                auto_mine = true
+                block_time = 60
             "#,
         )
         .expect("regtest config should be writable");
@@ -77,9 +84,18 @@ mod tests {
         assert_eq!(loaded.esplora_port, Some(3000));
         assert_eq!(loaded.rpc_user.as_deref(), Some("user"));
         assert_eq!(loaded.rpc_password.as_deref(), Some("password"));
+        assert!(loaded.auto_mine);
+        assert_eq!(loaded.block_time, NonZeroU64::new(60));
         assert!(defaults.rpc_port.is_none());
         assert!(defaults.esplora_port.is_none());
+        assert!(!defaults.auto_mine);
+        assert!(defaults.block_time.is_none());
 
         let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn zero_block_time_is_rejected() {
+        assert!(toml::from_str::<RegtestConfig>("block_time = 0").is_err());
     }
 }

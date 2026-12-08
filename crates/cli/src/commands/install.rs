@@ -163,7 +163,10 @@ impl Install {
                 .map_err(|err| InstallError::GitExecution(err, url.to_owned()))?;
 
             if !output.status.success() {
-                return Err(InstallError::GitCloneFailed(url.to_owned()));
+                return Err(InstallError::GitFailed(
+                    url.to_owned(),
+                    String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+                ));
             }
         }
 
@@ -202,52 +205,90 @@ impl Install {
     /// Builds the git commands, in execution order, that clone `url` into `target_dir`
     /// at `reference`, keeping only `package` when it is set.
     ///
-    /// 1. Clone the history without contents and any checks.
+    /// 1. Get the history without contents. A tag or branch is fetched by its full ref, so a
+    ///    branch can't stand in for a tag of the same name, nor a tag for a branch.
     /// 2. If `package` is set, restrict the checkout to that directory.
-    /// 3. Check out `rev` (or the cloned ref), downloading only the files it needs.
+    /// 3. Check out `rev` (or the fetched ref), downloading only the files it needs.
     fn git_commands(url: &str, reference: Option<&GitRef>, package: Option<&str>, target_dir: &Path) -> Vec<Command> {
-        let mut clone = Command::new("git");
-        clone.args(["clone", "--filter=blob:none", "--no-checkout"]);
-
-        let checkout_target = match reference {
-            Some(GitRef::Rev(rev)) => rev.as_ref(),
-            Some(GitRef::Tag(name)) => {
-                let qualified_name = format!("refs/tags/{name}");
-                clone.args(["--depth", "1", "--revision", &qualified_name]);
-                "HEAD"
-            }
-            Some(GitRef::Branch(name)) => {
-                let qualified_name = format!("refs/heads/{name}");
-                clone.args(["--depth", "1", "--revision", &qualified_name]);
-                "HEAD"
-            }
-            None => {
-                clone.args(["--depth", "1"]);
-                "HEAD"
-            }
+        let (mut commands, checkout_target) = match reference {
+            Some(GitRef::Tag(name)) => (
+                Self::fetch_ref(url, &format!("refs/tags/{name}"), target_dir),
+                "FETCH_HEAD",
+            ),
+            Some(GitRef::Branch(name)) => (
+                Self::fetch_ref(url, &format!("refs/heads/{name}"), target_dir),
+                "FETCH_HEAD",
+            ),
+            Some(GitRef::Rev(rev)) => (vec![Self::clone(url, false, target_dir)], rev.as_ref()),
+            None => (vec![Self::clone(url, true, target_dir)], "HEAD"),
         };
-        clone.arg("--").arg(url).arg(target_dir);
-
-        let mut commands = vec![clone];
 
         if let Some(package) = package {
-            let mut sparse = Command::new("git");
+            let mut sparse = Self::git_in(target_dir);
             sparse
-                .arg("-C")
-                .arg(target_dir)
                 .args(["sparse-checkout", "set", "--no-cone"])
                 .arg(format!("/{package}/"));
             commands.push(sparse);
         }
 
-        let mut checkout = Command::new("git");
-        checkout
-            .arg("-C")
-            .arg(target_dir)
-            .args(["checkout", "--detach", checkout_target, "--"]);
+        let mut checkout = Self::git_in(target_dir);
+        checkout.args(["checkout", "--detach", checkout_target, "--"]);
         commands.push(checkout);
 
         commands
+    }
+
+    /// Clones `url` into `target_dir` without contents, with only its latest commit if `shallow`.
+    fn clone(url: &str, shallow: bool, target_dir: &Path) -> Command {
+        let mut clone = Command::new("git");
+        clone.args(["clone", "--filter=blob:none", "--no-checkout"]);
+
+        if shallow {
+            clone.args(["--depth", "1"]);
+        }
+
+        clone.arg("--").arg(url).arg(target_dir);
+
+        clone
+    }
+
+    /// Fetches the commit `qualified_name` points to into a new repository at `target_dir`,
+    /// without contents, as a partial clone does.
+    ///
+    /// `git clone --revision` does the same in one command, but needs Git 2.49.
+    fn fetch_ref(url: &str, qualified_name: &str, target_dir: &Path) -> Vec<Command> {
+        let mut init = Command::new("git");
+        init.args(["init", "--quiet"]).arg(target_dir);
+
+        let mut remote = Self::git_in(target_dir);
+        remote.args(["remote", "add", "origin", "--", url]);
+
+        // A promisor remote serves the contents the checkout needs later
+        let mut promisor = Self::git_in(target_dir);
+        promisor.args(["config", "remote.origin.promisor", "true"]);
+
+        let mut filter = Self::git_in(target_dir);
+        filter.args(["config", "remote.origin.partialclonefilter", "blob:none"]);
+
+        let mut fetch = Self::git_in(target_dir);
+        fetch.args([
+            "fetch",
+            "--quiet",
+            "--depth",
+            "1",
+            "--filter=blob:none",
+            "origin",
+            qualified_name,
+        ]);
+
+        vec![init, remote, promisor, filter, fetch]
+    }
+
+    fn git_in(dir: &Path) -> Command {
+        let mut git = Command::new("git");
+        git.arg("-C").arg(dir);
+
+        git
     }
 }
 
@@ -338,25 +379,28 @@ mod tests {
         ] {
             let commands = Install::git_commands(URL, Some(&reference), None, Path::new(TARGET));
 
-            assert_eq!(commands.len(), 2);
-            let (clone, checkout) = (&commands[0], &commands[1]);
+            assert_eq!(commands.len(), 6);
 
+            assert_command(&commands[0], &["init", "--quiet", TARGET]);
+            assert_command(&commands[1], &["-C", TARGET, "remote", "add", "origin", "--", URL]);
             assert_command(
-                clone,
+                &commands[4],
                 &[
-                    "clone",
-                    "--filter=blob:none",
-                    "--no-checkout",
+                    "-C",
+                    TARGET,
+                    "fetch",
+                    "--quiet",
                     "--depth",
                     "1",
-                    "--revision",
+                    "--filter=blob:none",
+                    "origin",
                     qualified_name,
-                    "--",
-                    URL,
-                    TARGET,
                 ],
             );
-            assert_command(checkout, &["-C", TARGET, "checkout", "--detach", "HEAD", "--"]);
+            assert_command(
+                &commands[5],
+                &["-C", TARGET, "checkout", "--detach", "FETCH_HEAD", "--"],
+            );
         }
     }
 
@@ -410,6 +454,7 @@ mod tests {
             .arg("-C")
             .arg(dir)
             .args(["-c", "user.name=test", "-c", "user.email=test@example.com"])
+            .args(["-c", "commit.gpgSign=false", "-c", "tag.gpgSign=false"])
             .args(args)
             .status()
             .unwrap();
@@ -492,6 +537,38 @@ mod tests {
             Err(InstallError::MissingConfig(_))
         ));
         assert_eq!(fs::read_dir(&deps_dir).unwrap().count(), 0);
+
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn tag_and_branch_of_one_name_install_their_own_commits() {
+        let root = std::env::temp_dir().join(format!("smplx-install-refs-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+
+        let repo = root.join("a");
+        init_repo(&repo, "# tag\n");
+        git(&repo, &["tag", "release"]);
+        fs::write(repo.join(smplx_build::CONFIG_FILENAME), "# branch\n").unwrap();
+        git(&repo, &["commit", "--quiet", "-am", "branch"]);
+        git(&repo, &["branch", "release"]);
+
+        let url = format!("file://{}", repo.display());
+
+        for (kind, expected) in [("tag", "# tag\n"), ("branch", "# branch\n")] {
+            let deps = DependencyConfig::from_source(&format!(
+                "[dependencies]\na = {{ git = \"{url}\", {kind} = \"release\" }}\n"
+            ))
+            .unwrap();
+            let mut installed_repos = Vec::new();
+
+            Install::install_repos(&deps, &root.join("deps"), &mut installed_repos).unwrap();
+
+            assert_eq!(
+                fs::read_to_string(installed_repos[0].join(smplx_build::CONFIG_FILENAME)).unwrap(),
+                expected
+            );
+        }
 
         fs::remove_dir_all(root).unwrap();
     }

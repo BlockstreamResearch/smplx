@@ -113,8 +113,8 @@ pub enum InstallError {
     #[error("Failed to execute git process for '{1}': {0}")]
     GitExecution(std::io::Error, String),
 
-    #[error("Git clone command failed for repository: '{0}'")]
-    GitCloneFailed(String),
+    #[error("Git failed for repository '{0}': {1}")]
+    GitFailed(String, String),
 
     #[error("Package directory '{0}' not found in repository: '{1}'")]
     PackageNotFound(String, String),

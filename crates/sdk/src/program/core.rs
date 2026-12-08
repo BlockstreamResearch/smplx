@@ -286,6 +286,12 @@ impl<T: ProgramTrait + Sized> ProgramTrait for &T {
     }
 }
 
+impl AsRef<Program> for Program {
+    fn as_ref(&self) -> &Program {
+        self
+    }
+}
+
 impl Program {
     /// The width of a storage slot.
     pub const STORAGE_SLOT_BYTES: usize = 32;

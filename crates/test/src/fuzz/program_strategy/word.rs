@@ -28,17 +28,6 @@ impl Word {
         Self(bytes)
     }
 
-    fn pow2(power: usize) -> Self {
-        let mut bytes = [0; 32];
-        bytes[31 - power / 8] = 1 << (power % 8);
-
-        Self(bytes)
-    }
-
-    fn max(bits: usize) -> Self {
-        Self([0xff; 32]).masked(bits)
-    }
-
     pub(crate) fn random(bits: usize, rng: &mut TestRng) -> Self {
         Self(rng.random()).masked(bits)
     }
@@ -63,21 +52,6 @@ impl Word {
         words.dedup();
 
         words
-    }
-
-    /// Clears every bit at or above `bits`.
-    fn masked(mut self, bits: usize) -> Self {
-        for (index, byte) in self.0.iter_mut().rev().enumerate() {
-            let low = index * 8;
-
-            if low >= bits {
-                *byte = 0;
-            } else if bits - low < 8 {
-                *byte &= (1 << (bits - low)) - 1;
-            }
-        }
-
-        self
     }
 
     pub(crate) fn fits(&self, bits: usize) -> bool {
@@ -134,6 +108,32 @@ impl Word {
             UIntType::U128 => Value::u128(low),
             UIntType::U256 => Value::u256(U256::from_byte_array(self.0)),
         }
+    }
+
+    fn pow2(power: usize) -> Self {
+        let mut bytes = [0; 32];
+        bytes[31 - power / 8] = 1 << (power % 8);
+
+        Self(bytes)
+    }
+
+    fn max(bits: usize) -> Self {
+        Self([0xff; 32]).masked(bits)
+    }
+
+    /// Clears every bit at or above `bits`.
+    fn masked(mut self, bits: usize) -> Self {
+        for (index, byte) in self.0.iter_mut().rev().enumerate() {
+            let low = index * 8;
+
+            if low >= bits {
+                *byte = 0;
+            } else if bits - low < 8 {
+                *byte &= (1 << (bits - low)) - 1;
+            }
+        }
+
+        self
     }
 }
 
