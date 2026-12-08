@@ -59,7 +59,7 @@ impl Outcome {
                 ExecutionError::ReachedFailNode(_) => Rejection::Panic,
                 ExecutionError::ReachedPrunedBranch(_) => Rejection::Unwrap,
                 ExecutionError::LimitExceeded(_) => Rejection::Resource,
-                ExecutionError::InputWrongType(_) | ExecutionError::JetTypeMismatch => {
+                ExecutionError::InputWrongType(_) | ExecutionError::JetTypeMismatch | ExecutionError::PruningFailed => {
                     return Err(SetupError::Engine(error.to_string()));
                 }
             },

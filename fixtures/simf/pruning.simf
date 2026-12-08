@@ -1,0 +1,10 @@
+fn main() {
+    let a: u8 = witness::A;
+    let b: u8 = witness::B;
+
+    // Only the branch that pruning removes reads B (rust-simplicity#391)
+    match witness::IS_ZERO {
+        true => assert!(jet::is_zero_8(a)),
+        false => assert!(jet::eq_8(a, b)),
+    };
+}
