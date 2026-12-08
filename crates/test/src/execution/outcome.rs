@@ -45,6 +45,11 @@ impl Rejection {
 }
 
 impl Outcome {
+    #[must_use]
+    pub fn is_accepted(&self) -> bool {
+        matches!(self, Self::Accepted)
+    }
+
     /// # Errors
     /// Returns a [`SetupError`] when the error comes from the test setup rather than the contract.
     pub(crate) fn classify<T>(result: Result<T, ProgramError>) -> Result<Self, SetupError> {
@@ -77,11 +82,6 @@ impl Outcome {
         };
 
         Ok(Self::Rejected(rejection))
-    }
-
-    #[must_use]
-    pub fn is_accepted(&self) -> bool {
-        matches!(self, Self::Accepted)
     }
 }
 

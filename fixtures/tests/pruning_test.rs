@@ -12,7 +12,11 @@ fn node_accepts_a_spend_with_a_pruned_branch(context: simplex::TestContext) -> a
     signer.send(script.clone(), 50)?;
 
     let utxo = context.get_default_provider().fetch_scripthash_utxos(&script)?[0].clone();
-    let witness = PruningWitness { a: 0, b: 0, is_zero: true };
+    let witness = PruningWitness {
+        a: 0,
+        b: 0,
+        is_zero: true,
+    };
     let mut ft = FinalTransaction::new();
 
     ft.add_program_input(

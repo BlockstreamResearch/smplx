@@ -19,16 +19,6 @@ pub fn random_witness<P: ProgramSchema, R: Rng + ?Sized>(rng: &mut R) -> Witness
     WitnessValues::from_map(random_fields(&P::witness_types(), rng))
 }
 
-pub(crate) fn random_fields<R: Rng + ?Sized>(
-    types: &[(TemplateProgramWitness, ResolvedType)],
-    rng: &mut R,
-) -> HashMap<TemplateProgramWitness, Value> {
-    types
-        .iter()
-        .map(|(name, ty)| (name.clone(), generate_random_value_by_ty(ty, rng)))
-        .collect()
-}
-
 /// A random value of type `ty`.
 ///
 /// Integers and booleans are uniform. Each `Either` branch and each `Option` variant is picked
@@ -71,4 +61,14 @@ pub fn generate_random_value_by_ty<R: Rng + ?Sized>(ty: &ResolvedType, rng: &mut
         }
         _ => Value::unit(),
     }
+}
+
+pub(crate) fn random_fields<R: Rng + ?Sized>(
+    types: &[(TemplateProgramWitness, ResolvedType)],
+    rng: &mut R,
+) -> HashMap<TemplateProgramWitness, Value> {
+    types
+        .iter()
+        .map(|(name, ty)| (name.clone(), generate_random_value_by_ty(ty, rng)))
+        .collect()
 }
