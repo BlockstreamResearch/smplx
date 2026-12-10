@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Added `unstable_features` field in `[build]` section.
+
 ## [0.3.1]
 
 - Bumped `simplicityhl` to `0.10.0`, which fixes pruning bug "Trailing bytes after final byte of witness".
