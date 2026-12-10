@@ -1,9 +1,10 @@
 # DEFAULT CONFIG 
 
-# [build]
+[build]
 # src_dir = "./simf"
 # simf_files = ["*.simf"]
 # out_dir = "./src/artifacts"
+unstable_features = ["imports"]
 
 # [dependencies]
 # some_dep = { git = "<git url>", path = "<or relative path>", <tag | rev | branch> = "<tag name | commit | branch name>", package = "<dir path>" }
