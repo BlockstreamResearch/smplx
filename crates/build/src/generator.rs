@@ -9,12 +9,12 @@ use quote::{format_ident, quote};
 use serde::Serialize;
 
 use simplicityhl::TemplateAst;
-use simplicityhl::UnstableFeatures;
 use simplicityhl::ast::ElementsJetHinter;
 use simplicityhl::resolution::DependencyMap;
 use simplicityhl::resolution::ValidatedDeps;
 use simplicityhl::source::CanonPath;
 use simplicityhl::source::CanonSourceFile;
+use simplicityhl::{UnstableFeature, UnstableFeatures};
 
 use crate::contract_id::ContractId;
 use crate::macros::codegen::{
@@ -67,7 +67,9 @@ impl ArtifactsGenerator {
         base_dir: impl AsRef<Path>,
         simfs: &[impl AsRef<Path>],
         validated_deps: &ValidatedDeps,
+        unstable_features: &[UnstableFeature],
     ) -> Result<(), BuildError> {
+        let unstable_features = &UnstableFeatures::new(unstable_features.iter().copied());
         let out_dir = out_dir.as_ref();
         let base_dir = base_dir.as_ref();
 
@@ -88,7 +90,16 @@ impl ArtifactsGenerator {
 
         let artifacts = simfs
             .iter()
-            .map(|s| Self::process_simf(s.as_ref(), base_dir, validated_deps, &simf_out_dir, &mut metadata))
+            .map(|s| {
+                Self::process_simf(
+                    s.as_ref(),
+                    base_dir,
+                    validated_deps,
+                    unstable_features,
+                    &simf_out_dir,
+                    &mut metadata,
+                )
+            })
             .collect::<Result<Vec<_>, _>>()?;
 
         let file = std::fs::File::create(&json_metadata_file)?;
@@ -123,6 +134,7 @@ impl ArtifactsGenerator {
         source: &Path,
         base_dir: &Path,
         validated_deps: &ValidatedDeps,
+        unstable_features: &UnstableFeatures,
         simf_out_dir: &Path,
         metadata: &mut Metadata,
     ) -> Result<SimfArtifact, BuildError> {
@@ -137,7 +149,7 @@ impl ArtifactsGenerator {
             fs::create_dir_all(parent)?;
         }
 
-        let source_entry = Self::process_content(source, base_dir, validated_deps)?;
+        let source_entry = Self::process_content(source, base_dir, validated_deps, unstable_features)?;
         fs::write(&mirrored_path, &source_entry.content)?;
 
         let relative_path_str = relative_path.display().to_string();
@@ -159,6 +171,7 @@ impl ArtifactsGenerator {
         source: &Path,
         project_root: &Path,
         validated_deps: &ValidatedDeps,
+        unstable_features: &UnstableFeatures,
     ) -> Result<SourceEntry, BuildError> {
         let canon_source = CanonPath::canonicalize(source).map_err(BuildError::PathCanonicalization)?;
         let content = fs::read_to_string(source)?;
@@ -168,11 +181,11 @@ impl ArtifactsGenerator {
         let template = TemplateAst::new_with_dep(
             canon_source_file.clone(),
             &dependency_map,
-            &UnstableFeatures::all(),
+            unstable_features,
             Box::new(ElementsJetHinter),
         )
         .map_err(|diags| BuildError::DryRun(diags.to_string()))?;
-        let flattened = TemplateAst::flatten(canon_source_file, &dependency_map, &UnstableFeatures::all())
+        let flattened = TemplateAst::flatten(canon_source_file, &dependency_map, unstable_features)
             .map_err(|diags| BuildError::Flattening(diags.to_string()))?;
 
         Ok(SourceEntry {

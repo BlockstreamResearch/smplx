@@ -314,6 +314,7 @@ mod tests {
             simf_files: vec!["*.simf".into(), "**/*.simf".into()],
             src_dir: "simf".into(),
             out_dir: "None".into(),
+            unstable_features: Vec::new(),
         };
 
         let files = Format::resolve_files(&config, &project_root).expect("fixture files should resolve");
@@ -329,6 +330,7 @@ mod tests {
             simf_files: vec!["no-such-file-*.simf".into()],
             src_dir: "simf".into(),
             out_dir: "None".into(),
+            unstable_features: Vec::new(),
         };
 
         assert!(Format::resolve_files(&config, &project_root).is_err());
