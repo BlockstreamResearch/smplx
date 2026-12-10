@@ -27,6 +27,7 @@ impl Build {
             &src_dir,
             &files_to_build,
             &dependency_builder,
+            &config.unstable_features,
         )?)
     }
 }

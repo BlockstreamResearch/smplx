@@ -58,6 +58,7 @@ The example below keeps the default settings. Dependencies, regtest ports, fuzz 
 src_dir = "simf"
 simf_files = ["**/*.simf"]
 out_dir = "src/artifacts"
+unstable_features = [] # e.g. ["imports", "enums", "raw_hash"]
 
 [dependencies]
 # my_lib = { path = "../my_lib" }
