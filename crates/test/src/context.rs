@@ -32,13 +32,13 @@ pub use crate::context::sealed::ContextMode;
 #[allow(unreachable_pub)]
 mod sealed {
     /// The state a [`TestContext`](super::TestContext) is in: [`InitMode`](super::InitMode),
-    /// [`RegularMode`](super::RegularMode) or [`FuzzMode`](super::FuzzMode). It can't be
-    /// implemented outside this crate.
+    /// [`RegularMode`](super::RegularMode), [`FuzzMode`](super::FuzzMode) or
+    /// [`UnitMode`](super::UnitMode). It can't be implemented outside this crate.
     pub trait ContextMode {}
 }
 
 /// A [`TestContext`] that has read its configuration but isn't connected to a network. Call
-/// [`TestContext::regular`] or [`TestContext::fuzz`].
+/// [`TestContext::regular`], [`TestContext::fuzz`] or [`TestContext::unit`].
 pub struct InitMode;
 
 /// A [`TestContext`] for a `#[simplex::test]` test, connected to a network. On a regtest node that
@@ -57,8 +57,9 @@ pub struct FuzzMode {
 
 /// A [`TestContext`] for a `#[simplex::unit]` test. It runs programs locally, without a node.
 ///
-/// The default signer comes from the configured mnemonic and has no provider. Programs always run
-/// with regtest network parameters, whatever the configuration says.
+/// The default signer comes from the configured mnemonic and has no provider. The context's
+/// signers use regtest network parameters, whatever the configuration says, and a program runs
+/// with the network parameters of the signer that signs its transaction.
 pub struct UnitMode {
     signer: Signer,
 }

@@ -18,7 +18,8 @@
 pub mod config;
 /// [`TestContext`], what a test function receives, and its modes.
 pub mod context;
-/// Errors from setting up a test context and from [`NetworkUtils`].
+/// Errors from setting up a test context, from running a program in a unit test, and from
+/// [`NetworkUtils`].
 pub mod error;
 pub mod execution;
 pub mod fuzz;

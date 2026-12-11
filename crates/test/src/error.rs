@@ -4,8 +4,8 @@ use smplx_sdk::provider::{NetworkConvertError, ProviderError};
 
 use smplx_regtest::error::RegtestError;
 
-/// An error setting up a [`TestContext`](crate::TestContext) or reading or writing its
-/// configuration.
+/// An error setting up a [`TestContext`](crate::TestContext), reading or writing its
+/// configuration, or running a program in a unit test.
 #[derive(thiserror::Error, Debug)]
 pub enum TestError {
     /// Starting or funding the regtest node failed.
