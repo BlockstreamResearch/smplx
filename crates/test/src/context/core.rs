@@ -7,8 +7,8 @@ use smplx_regtest::client::RegtestClient;
 use smplx_sdk::global::GlobalConfig;
 use smplx_sdk::program::logger::ProgramLogger;
 use smplx_sdk::provider::{ProviderInfo, ProviderTrait};
-use smplx_sdk::signer::Signer;
 use smplx_sdk::target::Target;
+use smplx_sdk::wallet::Wallet;
 
 use crate::config::TestConfig;
 use crate::error::TestError;
@@ -20,7 +20,7 @@ mod sealed {
     use smplx_sdk::target::Target;
 
     pub trait ContextMode {
-        /// The target the mode's signer works on.
+        /// The target the mode's wallet works on.
         type Target: Target;
     }
 }
@@ -30,22 +30,22 @@ pub struct InitMode<T: Target> {
 }
 
 pub struct RegularMode<T: Target> {
-    pub(super) signer: Signer<T>,
+    pub(super) wallet: Wallet<T>,
     pub(super) _provider_info: ProviderInfo,
     pub(super) _client: Option<RegtestClient>,
 }
 
 pub struct FuzzMode<T: Target> {
-    pub(super) signer: Signer<T>,
+    pub(super) wallet: Wallet<T>,
     pub(super) proptest_config: ProptestConfig,
 }
 
 /// Runs programs locally for unit tests, without a node.
 ///
-/// The default signer comes from the config's mnemonic and has no provider. Programs always run on
+/// The default wallet comes from the config's mnemonic and has no provider. Programs always run on
 /// regtest.
 pub struct UnitMode<T: Target> {
-    pub(super) signer: Signer<T>,
+    pub(super) wallet: Wallet<T>,
 }
 
 impl<T: Target> ContextMode for InitMode<T> {
@@ -88,35 +88,35 @@ impl<T: Target> TestContext<InitMode<T>> {
 }
 
 impl<T: Target> TestContext<RegularMode<T>> {
-    pub fn get_default_signer(&self) -> &Signer<T> {
-        &self.mode.signer
+    pub fn get_default_wallet(&self) -> &Wallet<T> {
+        &self.mode.wallet
     }
 
     /// # Panics
-    /// Panics when the signer was built without a provider.
+    /// Panics when the wallet was built without a provider.
     pub fn get_default_provider(&self) -> &dyn ProviderTrait<T> {
         self.mode
-            .signer
+            .wallet
             .get_provider()
             .expect("a test context always has a provider")
     }
 
     /// # Panics
-    /// Panics when the signer was built without a provider.
+    /// Panics when the wallet was built without a provider.
     pub fn get_network(&self) -> &T::Network {
         self.get_default_provider().get_network()
     }
 }
 
 impl<T: Target> TestContext<FuzzMode<T>> {
-    /// Returns the default signer, created from the config.
-    pub fn get_default_signer(&self) -> &Signer<T> {
-        &self.mode.signer
+    /// Returns the default wallet, created from the config.
+    pub fn get_default_wallet(&self) -> &Wallet<T> {
+        &self.mode.wallet
     }
 
     /// Returns the current network configuration.
     pub fn get_network(&self) -> &T::Network {
-        self.mode.signer.get_network()
+        self.mode.wallet.get_network()
     }
 
     /// Returns the current proptest configuration.
@@ -126,14 +126,14 @@ impl<T: Target> TestContext<FuzzMode<T>> {
 }
 
 impl<T: Target> TestContext<UnitMode<T>> {
-    /// Returns the default signer, created from the config.
-    pub fn get_default_signer(&self) -> &Signer<T> {
-        &self.mode.signer
+    /// Returns the default wallet, created from the config.
+    pub fn get_default_wallet(&self) -> &Wallet<T> {
+        &self.mode.wallet
     }
 
     /// Returns the network programs run on, always regtest.
     pub fn get_network(&self) -> &T::Network {
-        self.mode.signer.get_network()
+        self.mode.wallet.get_network()
     }
 }
 

@@ -16,6 +16,8 @@ pub type TxReceipt<'a> = crate::transaction::TxReceipt<'a, Elements>;
 pub type Descriptor = crate::descriptor::Descriptor<Elements>;
 /// A [`Signer`](crate::signer::Signer) on Elements.
 pub type Signer = crate::signer::Signer<Elements>;
+/// A [`Wallet`](crate::wallet::Wallet) on Elements.
+pub type Wallet = crate::wallet::Wallet<Elements>;
 /// An [`EsploraProvider`](crate::provider::EsploraProvider) on Elements.
 #[cfg(feature = "provider")]
 pub type EsploraProvider = crate::provider::EsploraProvider<Elements>;

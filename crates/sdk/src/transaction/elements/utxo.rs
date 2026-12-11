@@ -122,7 +122,7 @@ mod tests {
     use simplicityhl::elements::confidential::{AssetBlindingFactor, ValueBlindingFactor};
     use simplicityhl::elements::secp256k1_zkp::Secp256k1;
 
-    use crate::elements::{ElementsNetwork, Signer};
+    use crate::elements::{ElementsNetwork, Wallet};
 
     use super::*;
 
@@ -163,12 +163,12 @@ mod tests {
         const MNEMONIC: &str =
             "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 
-        let signer = Signer::from_mnemonic(MNEMONIC, *network);
+        let wallet = Wallet::from_mnemonic(MNEMONIC, *network);
 
         UTXO {
             outpoint: OutPoint::new(Txid::from_byte_array(Default::default()), 0),
             txout: TxOut {
-                script_pubkey: signer.get_address().script_pubkey(),
+                script_pubkey: wallet.get_address().script_pubkey(),
                 ..TxOut::new_fee(amount, network.policy_asset())
             },
             secrets: None,

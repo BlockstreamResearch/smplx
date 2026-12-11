@@ -24,7 +24,7 @@ pub enum TargetKind {
 /// A chain the sdk builds, signs and broadcasts transactions for.
 ///
 /// Generic types such as [`Program`](crate::program::Program) and
-/// [`Signer`](crate::signer::Signer) take the target as a parameter. The per-target model types,
+/// [`Wallet`](crate::wallet::Wallet) take the target as a parameter. The per-target model types,
 /// such as [`elements::PartialOutput`](crate::elements::PartialOutput), are named through the
 /// associated types.
 pub trait Target: sealed::TargetHooks + Copy + Debug + Default + Send + Sync + 'static {
@@ -44,8 +44,8 @@ pub trait Target: sealed::TargetHooks + Copy + Debug + Default + Send + Sync + '
     /// replace-by-fee.
     const LOCKTIME_SEQUENCE: Self::Sequence;
 
-    /// The smallest surplus `Signer::finalize_strict` accepts, and on Elements the smallest
-    /// blinded change output the signer creates.
+    /// The smallest surplus `Wallet::finalize_strict` accepts, and on Elements the smallest
+    /// blinded change output the wallet creates.
     const MIN_FEE: u64;
     /// The smallest explicit output the chain relays by default. On Elements 22 sats, the limit
     /// for P2PKH and P2SH (14 for P2WPKH, 15 for P2TR). On Bitcoin 330 sats, the P2TR limit.
@@ -82,7 +82,7 @@ pub trait Target: sealed::TargetHooks + Copy + Debug + Default + Send + Sync + '
     type PartialInput: Clone + Debug + PartialInputHooks<Self>;
     /// An output under construction.
     type PartialOutput: Clone + Debug + PartialOutputHooks<Self>;
-    /// Where the signer sends the change.
+    /// Where the wallet sends the change.
     type ChangeOutput: Clone + Debug;
     /// An asset issuance carried by an input.
     type IssuanceInput: Clone + Debug;
@@ -96,7 +96,8 @@ pub(crate) mod sealed {
     use crate::program::hooks::ProgramHooks;
     use crate::signer::hooks::SignerHooks;
     use crate::transaction::hooks::TransactionHooks;
+    use crate::wallet::hooks::WalletHooks;
 
     #[doc(hidden)]
-    pub trait TargetHooks: ProgramHooks + TransactionHooks + DescriptorHooks + SignerHooks {}
+    pub trait TargetHooks: ProgramHooks + TransactionHooks + DescriptorHooks + SignerHooks + WalletHooks {}
 }

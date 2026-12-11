@@ -17,7 +17,7 @@ pub const DEFAULT_ESPLORA_TIMEOUT_SECS: u64 = 10;
 pub const DEFAULT_CONFIRMATION_ATTEMPTS: u32 = 9;
 
 /// The endpoints of a provider: an Esplora URL, and for a regtest node, its RPC URL and
-/// credentials. The test framework builds its signers' providers from these.
+/// credentials. The test framework builds its wallets' providers from these.
 #[cfg(feature = "provider")]
 #[derive(Debug, Clone)]
 pub struct ProviderInfo {
@@ -36,7 +36,7 @@ pub struct ProviderInfo {
 /// can still implement the trait.
 ///
 /// UTXOs come back as the chain has them: a confidential Elements output has `secrets: None`. A
-/// [`Signer`](crate::signer::Signer) unblinds its own outputs.
+/// [`Wallet`](crate::wallet::Wallet) unblinds its own outputs.
 pub trait ProviderTrait<T: Target>: Send + Sync {
     /// The network this provider talks to.
     fn get_network(&self) -> &T::Network;

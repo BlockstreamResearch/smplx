@@ -1,7 +1,7 @@
 use simplicityhl::elements::locktime::LOCK_TIME_THRESHOLD;
 use simplicityhl::elements::{AssetId, Sequence};
 
-use smplx_sdk::elements::{ElementsNetwork, FinalTransaction, Program, Signer};
+use smplx_sdk::elements::{ElementsNetwork, FinalTransaction, Program, Wallet};
 use smplx_sdk::utils::hash_script;
 
 use crate::fuzz::mutations::{Mutation, UtxoMap};
@@ -33,7 +33,7 @@ pub struct FuzzCase<'a> {
     transaction: &'a FinalTransaction,
     mutations: &'a [Mutation],
     map: UtxoMap,
-    signer: &'a Signer,
+    wallet: &'a Wallet,
 }
 
 impl<'a> FuzzCase<'a> {
@@ -42,7 +42,7 @@ impl<'a> FuzzCase<'a> {
         programs: &'a [Program],
         transaction: &'a FinalTransaction,
         mutations: &'a [Mutation],
-        signer: &'a Signer,
+        wallet: &'a Wallet,
     ) -> Self {
         Self {
             scenario,
@@ -50,7 +50,7 @@ impl<'a> FuzzCase<'a> {
             transaction,
             mutations,
             map: scenario.utxo_map(mutations),
-            signer,
+            wallet,
         }
     }
 
@@ -68,7 +68,7 @@ impl<'a> FuzzCase<'a> {
             program,
             program_scenario.witness_in(self.transaction, &self.map),
             &self.map,
-            self.signer.get_network(),
+            self.wallet.get_network(),
         )
     }
 
@@ -174,12 +174,12 @@ impl<'a> FuzzCase<'a> {
 
     /// The network the case is built for.
     pub fn network(&self) -> &ElementsNetwork {
-        self.signer.get_network()
+        self.wallet.get_network()
     }
 
-    /// The signer that signs the transaction.
-    pub fn signer(&self) -> &Signer {
-        self.signer
+    /// The wallet that signs the transaction.
+    pub fn wallet(&self) -> &Wallet {
+        self.wallet
     }
 
     /// The name of the program spending input `index`, `None` for a fixed or added input.

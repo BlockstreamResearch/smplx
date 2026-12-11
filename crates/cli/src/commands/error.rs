@@ -3,7 +3,7 @@ use std::path::PathBuf;
 #[derive(thiserror::Error, Debug)]
 pub enum CommandError {
     #[error(transparent)]
-    Signer(#[from] smplx_sdk::signer::SignerError),
+    Wallet(#[from] smplx_sdk::wallet::WalletError),
 
     #[error(transparent)]
     Regtest(#[from] smplx_regtest::error::RegtestError),

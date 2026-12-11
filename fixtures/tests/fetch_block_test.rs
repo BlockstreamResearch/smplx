@@ -1,10 +1,10 @@
 #[simplex::test]
 fn fetch_block_test(context: simplex::elements::TestContext) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let signer = context.get_default_signer();
+    let wallet = context.get_default_wallet();
 
     // The regtest provider mines a block for every broadcast, so the tip holds this transaction.
-    let txid = signer.send(signer.get_address().script_pubkey(), 1_000)?.txid();
+    let txid = wallet.send(wallet.get_address().script_pubkey(), 1_000)?.txid();
 
     let tip_hash = provider.fetch_tip_block_hash()?;
     let block = provider.fetch_block(&tip_hash)?;

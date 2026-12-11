@@ -104,16 +104,16 @@ Where:
   - The list of SimplicityHL dependencies to install. Each entry uses either `path` or `git` as its source.
     - A Git dependency can select one `tag`, `rev`, or `branch`. An optional `package` field selects the repository subdirectory containing `Simplex.toml`.
 - `regtest` (`simplex regtest` config)
-  - `mnemonic` - The signer's mnemonic regtest will send initial funds to.
-  - `bitcoins` - Initial coins available to the signer.
+  - `mnemonic` - The wallet's mnemonic regtest will send initial funds to.
+  - `bitcoins` - Initial coins available to the wallet.
   - `rpc_port` - Optional fixed Elements RPC port. A port is assigned automatically when omitted.
   - `esplora_port` - Optional fixed Electrs HTTP port. A port is assigned automatically when omitted.
   - `rpc_user` and `rpc_password` - Optional Elements RPC credentials. Set both to use username/password authentication instead of the node's cookie.
   - `auto_mine` - Mines a block as soon as transactions arrive in the mempool. Off by default.
   - `block_time` - Optional number of seconds from the tip, after which a new block is mined.
 - `test` (`simplex test` config)
-  - `mnemonic` - The signer's mnemonic internal regtest will send initial funds to.
-  - `bitcoins` - Initial coins available to the signer.
+  - `mnemonic` - The wallet's mnemonic internal regtest will send initial funds to.
+  - `bitcoins` - Initial coins available to the wallet.
   - `verbosity` - Simplicity execution log level (`"None"`, `"Debug"`, or `"Trace"`).
   - `fuzz`
     - `cases` - The number of fuzz iterations to do.

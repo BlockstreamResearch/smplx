@@ -17,7 +17,7 @@ use crate::utils::{check_budget, tap_data_hash, tr_unspendable_key};
 use super::error::ProgramError;
 use super::unverified_env::UnverifiedEnv;
 
-/// What the [`Signer`](crate::signer::Signer) needs from a program to sign for and finalize a
+/// What the [`Wallet`](crate::wallet::Wallet) needs from a program to sign and finalize a
 /// program input.
 ///
 /// [`Program`] implements it, as does `&P` for any `P: ProgramTrait<T>`.

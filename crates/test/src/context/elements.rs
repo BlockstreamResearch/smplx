@@ -15,8 +15,8 @@ use smplx_sdk::elements::{
 };
 use smplx_sdk::program::logger::ProgramLogger;
 use smplx_sdk::provider::{ProviderInfo, ProviderTrait};
-use smplx_sdk::signer::Signer;
 use smplx_sdk::utils::random_mnemonic;
+use smplx_sdk::wallet::Wallet;
 
 use crate::config::TestConfig;
 use crate::error::TestError;
@@ -52,17 +52,17 @@ impl TestContext<InitMode<Elements>> {
     /// Switches to [`UnitMode`]; no node is started.
     #[must_use]
     pub fn unit(self) -> TestContext<UnitMode<Elements>> {
-        let signer = Signer::from_mnemonic(self.config.mnemonic.as_str(), ElementsNetwork::default_regtest());
+        let wallet = Wallet::from_mnemonic(self.config.mnemonic.as_str(), ElementsNetwork::default_regtest());
 
         TestContext {
             config: self.config,
-            mode: UnitMode { signer },
+            mode: UnitMode { wallet },
         }
     }
 }
 
 impl TestContext<RegularMode<Elements>> {
-    pub fn create_signer(&self, mnemonic: &str) -> Signer<Elements> {
+    pub fn create_wallet(&self, mnemonic: &str) -> Wallet<Elements> {
         let provider: Box<dyn ProviderTrait<Elements>> = if self.mode._provider_info.rpc_url.is_some() {
             // local regtest or external regtest
             Box::new(SimplexProvider::new(
@@ -79,11 +79,11 @@ impl TestContext<RegularMode<Elements>> {
             ))
         };
 
-        Signer::new(mnemonic, provider)
+        Wallet::new(mnemonic, provider)
     }
 
-    pub fn random_signer(&self) -> Signer<Elements> {
-        self.create_signer(random_mnemonic().as_str())
+    pub fn random_wallet(&self) -> Wallet<Elements> {
+        self.create_wallet(random_mnemonic().as_str())
     }
 
     /// # Panics
@@ -108,34 +108,34 @@ impl TestContext<RegularMode<Elements>> {
 }
 
 impl TestContext<FuzzMode<Elements>> {
-    pub fn create_signer(&self, mnemonic: &str) -> Signer<Elements> {
-        Signer::from_mnemonic(mnemonic, *self.get_network())
+    pub fn create_wallet(&self, mnemonic: &str) -> Wallet<Elements> {
+        Wallet::from_mnemonic(mnemonic, *self.get_network())
     }
 
-    /// Creates a random signer from a random mnemonic.
-    pub fn random_signer(&self) -> Signer<Elements> {
-        self.create_signer(random_mnemonic().as_str())
+    /// Creates a random wallet from a random mnemonic.
+    pub fn random_wallet(&self) -> Wallet<Elements> {
+        self.create_wallet(random_mnemonic().as_str())
     }
 
     /// Builds a fuzz engine for `scenario` with this context's proptest configuration and a fresh
-    /// copy of the default signer, so it can be called repeatedly.
+    /// copy of the default wallet, so it can be called repeatedly.
     pub fn engine(&self, scenario: Scenario) -> SimplexFuzzEngine {
         SimplexFuzzEngine::new(
             self.mode.proptest_config.clone(),
-            self.create_signer(self.config.mnemonic.as_str()),
+            self.create_wallet(self.config.mnemonic.as_str()),
             scenario,
         )
     }
 }
 
 impl TestContext<UnitMode<Elements>> {
-    pub fn create_signer(&self, mnemonic: &str) -> Signer<Elements> {
-        Signer::from_mnemonic(mnemonic, *self.get_network())
+    pub fn create_wallet(&self, mnemonic: &str) -> Wallet<Elements> {
+        Wallet::from_mnemonic(mnemonic, *self.get_network())
     }
 
-    /// Creates a random signer from a random mnemonic.
-    pub fn random_signer(&self) -> Signer<Elements> {
-        self.create_signer(random_mnemonic().as_str())
+    /// Creates a random wallet from a random mnemonic.
+    pub fn random_wallet(&self) -> Wallet<Elements> {
+        self.create_wallet(random_mnemonic().as_str())
     }
 
     /// Runs `program` with `witness`, spending one fake UTXO locked to the program in a
@@ -163,7 +163,7 @@ impl TestContext<UnitMode<Elements>> {
         self.run_in(&transaction, 0)
     }
 
-    /// Signs `transaction` with the default signer and runs the program of input `index`.
+    /// Signs `transaction` with the default wallet and runs the program of input `index`.
     ///
     /// # Errors
     /// Returns [`TestError::Setup`] when the failure comes from the test setup rather than the
@@ -172,10 +172,10 @@ impl TestContext<UnitMode<Elements>> {
     /// # Panics
     /// Panics when input `index` does not exist or runs no program.
     pub fn run_in(&self, transaction: &FinalTransaction, index: usize) -> Result<Outcome, TestError> {
-        self.run_in_signed_by(transaction, index, self.get_default_signer())
+        self.run_in_signed_by(transaction, index, self.get_default_wallet())
     }
 
-    /// Signs `transaction` with `signer` and runs the program of input `index`.
+    /// Signs `transaction` with `wallet` and runs the program of input `index`.
     ///
     /// # Errors
     /// Returns [`TestError::Setup`] when the failure comes from the test setup rather than the
@@ -187,9 +187,9 @@ impl TestContext<UnitMode<Elements>> {
         &self,
         transaction: &FinalTransaction,
         index: usize,
-        signer: &Signer<Elements>,
+        wallet: &Wallet<Elements>,
     ) -> Result<Outcome, TestError> {
-        let outcome = SignedTransaction::new(signer, transaction).and_then(|signed| signed.run(index));
+        let outcome = SignedTransaction::new(wallet, transaction).and_then(|signed| signed.run(index));
 
         ProgramLogger::flush_logs();
 
@@ -237,7 +237,7 @@ impl RegularMode<Elements> {
     fn setup(config: &TestConfig) -> Result<Self, TestError> {
         let client: Option<RegtestClient>;
         let provider_info: ProviderInfo;
-        let signer: Signer<Elements>;
+        let wallet: Wallet<Elements>;
 
         match config.esplora.clone() {
             Some(esplora) => match config.rpc.clone() {
@@ -256,7 +256,7 @@ impl RegularMode<Elements> {
                         rpc_url: Some(rpc.url),
                         auth: Some(auth),
                     };
-                    signer = Signer::new(config.mnemonic.as_str(), provider);
+                    wallet = Wallet::new(config.mnemonic.as_str(), provider);
                     client = None;
                 }
                 None => {
@@ -269,26 +269,26 @@ impl RegularMode<Elements> {
                         rpc_url: None,
                         auth: None,
                     };
-                    signer = Signer::new(config.mnemonic.as_str(), provider);
+                    wallet = Wallet::new(config.mnemonic.as_str(), provider);
                     client = None;
                 }
             },
             None => {
                 // simplex inner network
-                let (regtest_client, regtest_signer) = Regtest::from_config(&config.to_regtest_config())?;
+                let (regtest_client, regtest_wallet) = Regtest::from_config(&config.to_regtest_config())?;
 
                 provider_info = ProviderInfo {
                     esplora_url: regtest_client.esplora_url(),
                     rpc_url: Some(regtest_client.rpc_url()),
                     auth: Some(regtest_client.auth()),
                 };
-                signer = regtest_signer;
+                wallet = regtest_wallet;
                 client = Some(regtest_client);
             }
         }
 
         Ok(Self {
-            signer,
+            wallet,
             _provider_info: provider_info,
             _client: client,
         })
@@ -328,11 +328,11 @@ impl FuzzMode<Elements> {
             }
         }
 
-        let signer = Signer::from_mnemonic(config.mnemonic.as_str(), network);
+        let wallet = Wallet::from_mnemonic(config.mnemonic.as_str(), network);
 
         Ok(Self {
             proptest_config,
-            signer,
+            wallet,
         })
     }
 }

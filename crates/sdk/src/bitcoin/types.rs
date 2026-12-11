@@ -16,6 +16,8 @@ pub type TxReceipt<'a> = crate::transaction::TxReceipt<'a, Bitcoin>;
 pub type Descriptor = crate::descriptor::Descriptor<Bitcoin>;
 /// A [`Signer`](crate::signer::Signer) on Bitcoin.
 pub type Signer = crate::signer::Signer<Bitcoin>;
+/// A [`Wallet`](crate::wallet::Wallet) on Bitcoin.
+pub type Wallet = crate::wallet::Wallet<Bitcoin>;
 /// An [`EsploraProvider`](crate::provider::EsploraProvider) on Bitcoin.
 #[cfg(feature = "provider")]
 pub type EsploraProvider = crate::provider::EsploraProvider<Bitcoin>;

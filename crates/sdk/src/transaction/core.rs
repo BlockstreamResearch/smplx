@@ -11,7 +11,7 @@ use super::required_signature::{NativeSignature, ProgramSignature, RequiredSigna
 const WITNESS_SCALE_FACTOR: usize = 4;
 
 /// One input of a [`FinalTransaction`]: the output it spends, and optionally the program that
-/// locks that output and an asset issuance, together with the signature the signer adds.
+/// locks that output and an asset issuance, together with the signature the wallet adds.
 ///
 /// [`FinalTransaction::inputs`] returns these. All fields are public, so they can be changed
 /// through [`FinalTransaction::inputs_mut`].
@@ -23,7 +23,7 @@ pub struct FinalInput<T: Target> {
     pub program_input: Option<ProgramInput<T>>,
     /// The asset this input issues or reissues, if any.
     pub issuance_input: Option<T::IssuanceInput>,
-    /// The signature the signer adds to this input.
+    /// The signature the wallet adds to this input.
     pub required_sig: RequiredSignature,
 }
 
@@ -52,11 +52,11 @@ impl<T: Target> FinalInput<T> {
 /// transaction-wide sequence and locktime.
 ///
 /// Build one with [`FinalTransaction::new`] and the `add_*` methods, then hand it to a
-/// [`Signer`](crate::signer::Signer). The signer can add wallet inputs to pay the fee, appends a
+/// [`Wallet`](crate::wallet::Wallet). The wallet can add its own inputs to pay the fee, appends a
 /// change output unless the change is too small to keep, then signs and runs every program input.
 /// On Elements it also appends a fee output after the change and blinds the transaction. On
 /// Bitcoin the fee is what the inputs bring in beyond the outputs. Inputs and outputs keep the
-/// order in which they were added, and anything the signer adds comes after them.
+/// order in which they were added, and anything the wallet adds comes after them.
 ///
 /// On Elements the policy-asset amounts are what pay the fee. Every other asset must already
 /// balance: add an output for every non-policy asset the inputs bring.
@@ -119,16 +119,16 @@ impl<T: Target> FinalTransaction<T> {
         self.locktime
     }
 
-    /// Sets where the signer sends this transaction's change.
+    /// Sets where the wallet sends this transaction's change.
     ///
-    /// Without a change target, change goes to the signer's own address, blinded with the
-    /// signer's blinding key. An explicit target works only if the transaction has another
+    /// Without a change target, change goes to the wallet's own address, blinded with the
+    /// wallet's blinding key. An explicit target works only if the transaction has another
     /// blinded output or doesn't spend any confidential input.
     pub fn add_change(&mut self, change: T::ChangeOutput) {
         self.change = Some(change);
     }
 
-    /// Drops the change target, returning to the signer's own address.
+    /// Drops the change target, returning to the wallet's own address.
     pub fn remove_change(&mut self) {
         self.change = None;
     }
@@ -136,8 +136,8 @@ impl<T: Target> FinalTransaction<T> {
     /// Adds an input that spends an output not locked by a Simplicity program, such as a wallet
     /// UTXO.
     ///
-    /// With `Some(NativeSignature::Ecdsa)`, the signer signs it as a P2WPKH input with the key at
-    /// the input's derivation path. With `None`, the signer leaves it unsigned, for its owner to
+    /// With `Some(NativeSignature::Ecdsa)`, the wallet signs it as a P2WPKH input with the key at
+    /// the input's derivation path. With `None`, the wallet leaves it unsigned, for its owner to
     /// sign.
     pub fn add_input(&mut self, partial_input: T::PartialInput, signature: Option<NativeSignature>) {
         self.inputs.push(FinalInput::new(partial_input, signature.into()));
@@ -145,7 +145,7 @@ impl<T: Target> FinalTransaction<T> {
 
     /// Adds an input that spends an output locked by a Simplicity program.
     ///
-    /// With `Some(signature)`, the signer signs the input and puts the signature into the witness
+    /// With `Some(signature)`, the wallet signs the input and puts the signature into the witness
     /// field that `signature` names. It replaces the field's value supplied in `program_input`,
     /// or only the value at the end of the path given to [`ProgramSignature::at_path`]. With
     /// `None`, the witness is used as supplied.

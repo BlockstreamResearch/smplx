@@ -6,10 +6,10 @@ use simplex_example::artifacts::p2pk::P2pkProgram;
 use simplex_example::artifacts::p2pk::derived_p2pk::{P2pkArguments, P2pkWitness};
 
 fn get_p2pk(context: &simplex::elements::TestContext) -> (P2pkProgram, Script) {
-    let signer = context.get_default_signer();
+    let wallet = context.get_default_wallet();
 
     let arguments = P2pkArguments {
-        public_key: signer.get_schnorr_public_key().serialize(),
+        public_key: wallet.get_schnorr_public_key().serialize(),
     };
 
     let p2pk = P2pkProgram::new(arguments);
@@ -19,18 +19,18 @@ fn get_p2pk(context: &simplex::elements::TestContext) -> (P2pkProgram, Script) {
 }
 
 fn spend_p2wpkh(context: &simplex::elements::TestContext) -> anyhow::Result<TxReceipt<'_>> {
-    let signer = context.get_default_signer();
+    let wallet = context.get_default_wallet();
 
     let (_, p2pk_script) = get_p2pk(context);
 
-    let tx_receipt = signer.send(p2pk_script.clone(), 50)?;
+    let tx_receipt = wallet.send(p2pk_script.clone(), 50)?;
     println!("Broadcast: {}", tx_receipt);
 
     Ok(tx_receipt)
 }
 
 fn spend_p2pk(context: &simplex::elements::TestContext) -> anyhow::Result<TxReceipt<'_>> {
-    let signer = context.get_default_signer();
+    let wallet = context.get_default_wallet();
     let provider = context.get_default_provider();
 
     let (p2pk, p2pk_script) = get_p2pk(context);
@@ -47,7 +47,7 @@ fn spend_p2pk(context: &simplex::elements::TestContext) -> anyhow::Result<TxRece
         Some(ProgramSignature::new("SIGNATURE")),
     );
 
-    let tx_receipt = signer.broadcast(&ft)?;
+    let tx_receipt = wallet.broadcast(&ft)?;
     println!("Broadcast: {}", tx_receipt);
 
     Ok(tx_receipt)

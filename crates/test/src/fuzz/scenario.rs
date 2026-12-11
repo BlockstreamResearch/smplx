@@ -4,7 +4,7 @@ use std::panic::{self, AssertUnwindSafe};
 
 use simplicityhl::WitnessNameToValueMap;
 
-use smplx_sdk::elements::{FinalTransaction, PartialInput, Program, ProgramInput, Signer};
+use smplx_sdk::elements::{FinalTransaction, PartialInput, Program, ProgramInput, Wallet};
 
 use crate::execution::SetupError;
 use crate::fuzz::FuzzProgramTrait;
@@ -142,9 +142,9 @@ impl Scenario {
     pub(crate) fn build(
         &self,
         values: CaseValues,
-        signer: &Signer,
+        wallet: &Wallet,
     ) -> Result<(Vec<Program>, FinalTransaction, Option<RequiredValue<'_>>), SetupError> {
-        let mut builder = CaseBuilder::new(self, signer, values.change)?;
+        let mut builder = CaseBuilder::new(self, wallet, values.change)?;
 
         builder.place_programs(values.programs)?;
         builder.bind_witnesses()?;
@@ -274,7 +274,7 @@ impl Scenario {
 /// One case being built: the assembled transaction with the case's mutations, filled program by program.
 struct CaseBuilder<'a, 's> {
     scenario: &'a Scenario,
-    signer: &'s Signer,
+    wallet: &'s Wallet,
     change: CaseChange,
     map: UtxoMap,
     programs: Vec<Program>,
@@ -282,7 +282,7 @@ struct CaseBuilder<'a, 's> {
 }
 
 impl<'a, 's> CaseBuilder<'a, 's> {
-    fn new(scenario: &'a Scenario, signer: &'s Signer, change: CaseChange) -> Result<Self, SetupError> {
+    fn new(scenario: &'a Scenario, wallet: &'s Wallet, change: CaseChange) -> Result<Self, SetupError> {
         let mut transaction = scenario.transaction.clone();
 
         for mutation in change.mutations() {
@@ -291,7 +291,7 @@ impl<'a, 's> CaseBuilder<'a, 's> {
 
         Ok(Self {
             scenario,
-            signer,
+            wallet,
             map: scenario.utxo_map(change.mutations()),
             change,
             programs: Vec::with_capacity(scenario.program_scenarios.len()),
@@ -306,7 +306,7 @@ impl<'a, 's> CaseBuilder<'a, 's> {
             &self.programs,
             &self.transaction,
             self.change.mutations(),
-            self.signer,
+            self.wallet,
         )
     }
 
@@ -336,7 +336,7 @@ impl<'a, 's> CaseBuilder<'a, 's> {
             let mut program = (program_scenario.build_program)(&arguments)
                 .map_err(|error| SetupError::Arguments(format!("`{name}`: {error}")))?;
             program.set_storage(storage);
-            let script = program.get_script_pubkey(self.signer.get_network());
+            let script = program.get_script_pubkey(self.wallet.get_network());
 
             if !program_scenario.inputs.is_empty() {
                 (program_scenario.check_witness)(&witness)
@@ -450,7 +450,7 @@ impl<'a, 's> CaseBuilder<'a, 's> {
                 next.set_storage(storage);
 
                 self.transaction.outputs_mut()[self.map.new_output_position(*index)].script_pubkey =
-                    next.get_script_pubkey(self.signer.get_network());
+                    next.get_script_pubkey(self.wallet.get_network());
             }
         }
 

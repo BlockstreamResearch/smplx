@@ -4,7 +4,7 @@ use simplicityhl::elements::Script;
 
 /// Where a transaction's change should go.
 ///
-/// Without this the signer would send change to the single address it derives internally.
+/// Without this the wallet would send change to the single address it derives internally.
 #[derive(Debug, Clone)]
 pub struct ChangeOutput {
     /// The script the change output pays to.

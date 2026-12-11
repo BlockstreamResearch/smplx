@@ -1,10 +1,10 @@
-use simplex::elements::{AssetId, FinalTransaction, IssuanceInput, PartialInput, PartialOutput, Signer};
+use simplex::elements::{AssetId, FinalTransaction, IssuanceInput, PartialInput, PartialOutput, Wallet};
 use simplex::simplicityhl::elements::confidential::{AssetBlindingFactor, ValueBlindingFactor};
 use simplex::simplicityhl::elements::secp256k1_zkp::SECP256K1;
 
 use simplex::transaction::NativeSignature;
 
-fn make_confidential_to_bob(alice: &Signer, bob: &Signer, asset: AssetId) -> anyhow::Result<()> {
+fn make_confidential_to_bob(alice: &Wallet, bob: &Wallet, asset: AssetId) -> anyhow::Result<()> {
     let mut ft = FinalTransaction::new();
 
     ft.add_output(
@@ -18,7 +18,7 @@ fn make_confidential_to_bob(alice: &Signer, bob: &Signer, asset: AssetId) -> any
     Ok(())
 }
 
-fn issue_confidential_to_alice(alice: &Signer, bob: &Signer) -> anyhow::Result<()> {
+fn issue_confidential_to_alice(alice: &Wallet, bob: &Wallet) -> anyhow::Result<()> {
     let utxos = bob.get_utxos()?;
 
     let mut ft = FinalTransaction::new();
@@ -51,8 +51,8 @@ fn issue_confidential_to_alice(alice: &Signer, bob: &Signer) -> anyhow::Result<(
 #[simplex::test]
 fn confidential_test(context: simplex::elements::TestContext) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let alice = context.get_default_signer();
-    let bob = context.random_signer();
+    let alice = context.get_default_wallet();
+    let bob = context.random_wallet();
 
     make_confidential_to_bob(alice, &bob, provider.get_network().policy_asset())?;
     issue_confidential_to_alice(alice, &bob)?;
@@ -67,27 +67,27 @@ fn confidential_test(context: simplex::elements::TestContext) -> anyhow::Result<
 #[simplex::test]
 fn output_keeps_its_chosen_blinding_factors(context: simplex::elements::TestContext) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let signer = context.get_default_signer();
+    let wallet = context.get_default_wallet();
     let asset_bf = AssetBlindingFactor::from_slice(&[0x01; 32])?;
     let value_bf = ValueBlindingFactor::from_slice(&[0x02; 32])?;
 
     let mut ft = FinalTransaction::new();
 
-    // The change the signer adds balances the transaction
+    // The change the wallet adds balances the transaction
     ft.add_output(
         PartialOutput::new(
-            signer.get_address().script_pubkey(),
+            wallet.get_address().script_pubkey(),
             1000,
             provider.get_network().policy_asset(),
         )
-        .with_blinding_key(signer.get_descriptor().get_blinding_public_key())
+        .with_blinding_key(wallet.get_descriptor().get_blinding_public_key())
         .with_asset_blinding_factor(asset_bf)
         .with_value_blinding_factor(value_bf),
     );
 
-    let txid = signer.broadcast(&ft)?.txid();
+    let txid = wallet.broadcast(&ft)?.txid();
     let secrets = provider.fetch_transaction(&txid)?.output[0]
-        .unblind(SECP256K1, signer.get_descriptor().get_blinding_private_key().inner)?;
+        .unblind(SECP256K1, wallet.get_descriptor().get_blinding_private_key().inner)?;
 
     assert_eq!((secrets.asset_bf, secrets.value_bf), (asset_bf, value_bf));
 

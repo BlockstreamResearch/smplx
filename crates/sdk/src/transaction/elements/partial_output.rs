@@ -5,9 +5,9 @@ use simplicityhl::elements::pset::Output;
 use simplicityhl::elements::{AssetId, Script};
 
 /// An output of a [`FinalTransaction`](crate::transaction::FinalTransaction), with an explicit amount and asset
-/// that the signer blinds if it has a blinding key.
+/// that the wallet blinds if it has a blinding key.
 ///
-/// A fee output is `PartialOutput::new(Script::new(), fee, network.policy_asset())`. The signer's
+/// A fee output is `PartialOutput::new(Script::new(), fee, network.policy_asset())`. The wallet's
 /// `finalize*` methods and their estimates add one.
 #[derive(Debug, Clone)]
 pub struct PartialOutput {
@@ -17,11 +17,11 @@ pub struct PartialOutput {
     pub amount: u64,
     /// The asset.
     pub asset: AssetId,
-    /// The blinding public key. With one, the signer blinds this output's amount and asset.
+    /// The blinding public key. With one, the wallet blinds this output's amount and asset.
     pub blinding_key: Option<PublicKey>,
-    /// The asset blinding factor the signer blinds with, instead of a random one.
+    /// The asset blinding factor the wallet blinds with, instead of a random one.
     pub asset_blinding_factor: Option<AssetBlindingFactor>,
-    /// The value blinding factor the signer blinds with, instead of a random one.
+    /// The value blinding factor the wallet blinds with, instead of a random one.
     pub value_blinding_factor: Option<ValueBlindingFactor>,
 }
 
@@ -59,7 +59,7 @@ impl PartialOutput {
         }
     }
 
-    /// Sets the blinding public key, so that the signer blinds this output.
+    /// Sets the blinding public key, so that the wallet blinds this output.
     #[must_use]
     pub fn with_blinding_key(mut self, blinding_key: PublicKey) -> Self {
         self.blinding_key = Some(blinding_key);
@@ -81,7 +81,7 @@ impl PartialOutput {
 
     /// Blinds this output's amount with `value_blinding_factor` instead of a random one.
     ///
-    /// The output needs a blinding key. The signer solves one blinded output's value factor so
+    /// The output needs a blinding key. The wallet solves one blinded output's value factor so
     /// that the transaction balances, so at least one blinded output, normally the change, must
     /// leave this unset.
     #[must_use]

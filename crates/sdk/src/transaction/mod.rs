@@ -1,9 +1,9 @@
-//! Building transactions for the [`Signer`](crate::signer::Signer) to complete.
+//! Building transactions for the [`Wallet`](crate::wallet::Wallet) to complete.
 //!
 //! A [`FinalTransaction`] holds inputs and outputs. Each input spends a UTXO through a partial
 //! input, such as the Elements [`PartialInput`](crate::elements::PartialInput). An input that
 //! spends a Simplicity program's output also carries a [`ProgramInput`] with the program and its
-//! witness. The signature the signer adds to each input is a [`NativeSignature`] or a
+//! witness. The signature the wallet adds to each input is a [`NativeSignature`] or a
 //! [`ProgramSignature`].
 //!
 //! ```ignore
@@ -19,8 +19,8 @@
 //! let receipt = signer.broadcast(&tx)?;
 //! ```
 //!
-//! The signer adds the fee output, and a change output unless the change is too small to keep.
-//! Don't add them yourself unless you sign with `Signer::sign_tx`, which signs exactly the
+//! The wallet adds the fee output, and a change output unless the change is too small to keep.
+//! Don't add them yourself unless you sign with `Wallet::sign_tx`, which signs exactly the
 //! transaction it is given.
 
 pub(crate) mod bitcoin;
@@ -32,7 +32,7 @@ pub mod error;
 pub(crate) mod hooks;
 /// The program and witness of an input that spends a Simplicity program's output.
 pub mod program_input;
-/// Describes the signatures the signer puts on inputs.
+/// Describes the signatures the wallet puts on inputs.
 pub mod required_signature;
 /// Contains data representing the submission status of a broadcast transaction.
 pub mod tx_receipt;

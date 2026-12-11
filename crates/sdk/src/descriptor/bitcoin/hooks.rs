@@ -5,8 +5,8 @@ use crate::bitcoin::BitcoinNetwork;
 use crate::descriptor::hooks::DescriptorHooks;
 use crate::target::Bitcoin;
 
-// The Bitcoin descriptor is step 2e. Until then, nothing reaches these hooks: a `Signer<Bitcoin>`
-// can't be built without `address`.
+// The Bitcoin descriptor is step 2e. Until then, nothing reaches these hooks: no `Signer<Bitcoin>` or
+// `Wallet<Bitcoin>` can be built while `account_path` is a `todo!`.
 impl DescriptorHooks for Bitcoin {
     type MasterBlindingKey = ();
 

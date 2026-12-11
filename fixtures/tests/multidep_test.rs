@@ -13,18 +13,18 @@ fn get_multidep(context: &simplex::elements::TestContext) -> (MultidepProgram, S
 }
 
 fn spend_p2wpkh(context: &simplex::elements::TestContext) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
+    let wallet = context.get_default_wallet();
 
     let (_, script) = get_multidep(context);
 
-    let tx_receipt = signer.send(script.clone(), 50)?;
+    let tx_receipt = wallet.send(script.clone(), 50)?;
     println!("Broadcast: {}", tx_receipt);
 
     Ok(())
 }
 
 fn spend_p2pk(context: &simplex::elements::TestContext) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
+    let wallet = context.get_default_wallet();
     let provider = context.get_default_provider();
 
     let (program, script) = get_multidep(context);
@@ -41,7 +41,7 @@ fn spend_p2pk(context: &simplex::elements::TestContext) -> anyhow::Result<()> {
         None,
     );
 
-    let tx_receipt = signer.broadcast(&ft)?;
+    let tx_receipt = wallet.broadcast(&ft)?;
     println!("Broadcast: {}", tx_receipt);
 
     Ok(())

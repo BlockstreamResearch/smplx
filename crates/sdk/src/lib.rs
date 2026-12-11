@@ -18,10 +18,12 @@ pub mod global;
 pub mod program;
 /// Interfaces and implementations for interacting with blockchain nodes and APIs.
 pub mod provider;
-/// Traits and mechanisms for signing transactions and satisfying witness requirements.
+/// The keys of a wallet and the signatures it makes.
 pub mod signer;
 /// The chains the sdk works with.
 pub mod target;
 pub mod transaction;
 /// General utility functions, conversions, and helper tools.
 pub mod utils;
+/// Wallets that complete, sign and broadcast transactions.
+pub mod wallet;

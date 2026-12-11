@@ -1,7 +1,7 @@
 use std::io;
 
 use smplx_sdk::provider::RpcError;
-use smplx_sdk::signer::SignerError;
+use smplx_sdk::wallet::WalletError;
 
 #[derive(thiserror::Error, Debug)]
 pub enum RegtestError {
@@ -9,7 +9,7 @@ pub enum RegtestError {
     Rpc(#[from] RpcError),
 
     #[error(transparent)]
-    Signer(#[from] SignerError),
+    Wallet(#[from] WalletError),
 
     #[error("Failed to terminate elements")]
     ElementsTermination(),

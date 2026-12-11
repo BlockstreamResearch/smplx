@@ -15,7 +15,7 @@ impl FinalTransaction<Bitcoin> {
     /// sequence gets [`FinalTransaction::sequence`]. Outputs are converted as they are: this
     /// doesn't add a change output.
     ///
-    /// This is where code that signs outside the [`Signer`](crate::signer::Signer) takes over.
+    /// This is where code that signs outside the [`Wallet`](crate::wallet::Wallet) takes over.
     #[must_use]
     pub fn extract_psbt(&self) -> Psbt {
         let sequence = self.sequence();

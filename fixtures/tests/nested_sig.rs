@@ -6,10 +6,10 @@ use simplex_fixtures::artifacts::nested_sig::NestedSigProgram;
 use simplex_fixtures::artifacts::nested_sig::derived_nested_sig::{NestedSigArguments, NestedSigWitness};
 
 fn get_nested_sig(context: &simplex::elements::TestContext) -> (NestedSigProgram, Script) {
-    let signer = context.get_default_signer();
+    let wallet = context.get_default_wallet();
 
     let arguments = NestedSigArguments {
-        public_key: signer.get_schnorr_public_key().serialize(),
+        public_key: wallet.get_schnorr_public_key().serialize(),
     };
 
     let program = NestedSigProgram::new(arguments);
@@ -19,10 +19,10 @@ fn get_nested_sig(context: &simplex::elements::TestContext) -> (NestedSigProgram
 }
 
 fn fund_nested_sig(context: &simplex::elements::TestContext) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
+    let wallet = context.get_default_wallet();
     let (_, script) = get_nested_sig(context);
 
-    let tx_receipt = signer.send(script, 50_000)?;
+    let tx_receipt = wallet.send(script, 50_000)?;
     println!("Funded: {}", tx_receipt);
 
     Ok(())
@@ -33,7 +33,7 @@ fn spend_nested_sig(
     witness: NestedSigWitness,
     sig_path: &[&str],
 ) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
+    let wallet = context.get_default_wallet();
     let provider = context.get_default_provider();
 
     let (program, script) = get_nested_sig(context);
@@ -48,7 +48,7 @@ fn spend_nested_sig(
         Some(ProgramSignature::new("INHERIT_OR_NOT").at_path(sig_path)),
     );
 
-    let tx_receipt = signer.broadcast(&ft)?;
+    let tx_receipt = wallet.broadcast(&ft)?;
     println!("Broadcast: {}", tx_receipt);
 
     Ok(())
@@ -58,7 +58,7 @@ fn spend_nested_sig(
 fn test_inherit_spend(context: simplex::elements::TestContext) -> anyhow::Result<()> {
     fund_nested_sig(&context)?;
 
-    // Left - inheritor sig injected by signer at path L
+    // Left - inheritor sig injected by wallet at path L
     let witness = NestedSigWitness {
         inherit_or_not: simplex::either::Either::Left((DUMMY_SIGNATURE, [0; 32])),
     };
@@ -72,7 +72,7 @@ fn test_inherit_spend(context: simplex::elements::TestContext) -> anyhow::Result
 fn test_cold_spend(context: simplex::elements::TestContext) -> anyhow::Result<()> {
     fund_nested_sig(&context)?;
 
-    // Right Left - cold sig injected by signer at path R L
+    // Right Left - cold sig injected by wallet at path R L
     let witness = NestedSigWitness {
         inherit_or_not: simplex::either::Either::Right(simplex::either::Either::Left(DUMMY_SIGNATURE)),
     };
@@ -86,7 +86,7 @@ fn test_cold_spend(context: simplex::elements::TestContext) -> anyhow::Result<()
 fn test_hot_spend(context: simplex::elements::TestContext) -> anyhow::Result<()> {
     fund_nested_sig(&context)?;
 
-    // Right Right - hot sig injected by signer at path R R
+    // Right Right - hot sig injected by wallet at path R R
     let witness = NestedSigWitness {
         inherit_or_not: simplex::either::Either::Right(simplex::either::Either::Right([DUMMY_SIGNATURE, [0; 64]])),
     };

@@ -5,7 +5,7 @@ use simplex::{Outcome, Rejection};
 use simplex_example::artifacts::mocks::verify_sig::VerifySigProgram;
 use simplex_example::artifacts::mocks::verify_sig::derived_verify_sig::{VerifySigArguments, VerifySigWitness};
 
-// Spends the `verify_sig` mock with the signer's `SIGNATURE` over the spending transaction
+// Spends the `verify_sig` mock with the wallet's `SIGNATURE` over the spending transaction
 fn verify_sig_spend(context: &TestContext<UnitMode>, public_key: [u8; 32]) -> FinalTransaction {
     let program = VerifySigProgram::new(VerifySigArguments::default());
     let network = context.get_network();
@@ -33,8 +33,8 @@ fn verify_sig_spend(context: &TestContext<UnitMode>, public_key: [u8; 32]) -> Fi
 }
 
 #[simplex::unit]
-fn verify_sig_accepts_the_signer_key(context: TestContext<UnitMode>) -> anyhow::Result<()> {
-    let public_key = context.get_default_signer().get_schnorr_public_key().serialize();
+fn verify_sig_accepts_the_wallet_key(context: TestContext<UnitMode>) -> anyhow::Result<()> {
+    let public_key = context.get_default_wallet().get_schnorr_public_key().serialize();
 
     assert_eq!(
         context.run_in(&verify_sig_spend(&context, public_key), 0)?,
@@ -46,7 +46,7 @@ fn verify_sig_accepts_the_signer_key(context: TestContext<UnitMode>) -> anyhow::
 
 #[simplex::unit]
 fn verify_sig_rejects_another_key(context: TestContext<UnitMode>) -> anyhow::Result<()> {
-    let public_key = context.random_signer().get_schnorr_public_key().serialize();
+    let public_key = context.random_wallet().get_schnorr_public_key().serialize();
 
     assert_eq!(
         context.run_in(&verify_sig_spend(&context, public_key), 0)?,
@@ -58,7 +58,7 @@ fn verify_sig_rejects_another_key(context: TestContext<UnitMode>) -> anyhow::Res
 
 #[simplex::unit]
 fn verify_sig_rejects_a_dummy_signature(context: TestContext<UnitMode>) {
-    let public_key = context.get_default_signer().get_schnorr_public_key().serialize();
+    let public_key = context.get_default_wallet().get_schnorr_public_key().serialize();
 
     context.rejects_with(
         VerifySigProgram::new(VerifySigArguments::default()),

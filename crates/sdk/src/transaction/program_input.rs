@@ -19,7 +19,7 @@ pub struct ProgramInput<T: Target> {
     /// The program. Its address must be the spent output's script.
     pub program: Box<dyn ProgramTrait<T>>,
     /// The witness. A field that a [`ProgramSignature`] names holds a
-    /// placeholder, which the signer replaces with the signature.
+    /// placeholder, which the wallet replaces with the signature.
     pub witness: WitnessValues,
 }
 

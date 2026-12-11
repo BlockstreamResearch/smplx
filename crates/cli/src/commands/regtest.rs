@@ -18,7 +18,7 @@ impl Regtest {
     /// Panics if setting the Ctrl-C handler fails, or if required RPC authentication credentials cannot be unwrapped.
     pub fn run(config: &RegtestConfig) -> Result<(), CommandError> {
         // The client will be killed automatically via the Drop trait implementation
-        let (client, signer) = RegtestRunner::from_config(config)?;
+        let (client, wallet) = RegtestRunner::from_config(config)?;
 
         // Declared after the client, so the miner stops before the nodes do
         let _miner = if config.auto_mine || config.block_time.is_some() {
@@ -47,7 +47,7 @@ impl Regtest {
         println!("Esplora: {}", client.esplora_url());
         println!("User: {:?}, Password: {:?}", auth.0.unwrap(), auth.1.unwrap());
         println!();
-        println!("Signer: {:?}", signer.get_address());
+        println!("Wallet: {:?}", wallet.get_address());
 
         if config.auto_mine {
             println!("Mining: as soon as transactions arrive");

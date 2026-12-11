@@ -15,7 +15,7 @@ pub struct PartialInput {
     /// This input's sequence. `None` takes the transaction's,
     /// [`FinalTransaction::sequence`](crate::transaction::FinalTransaction::sequence).
     pub sequence: Option<Sequence>,
-    /// The path of the key that signs this input, relative to the signer's account path
+    /// The path of the key that signs this input, relative to the wallet's account path
     /// `m/84h/1h/0h`. `None` means the default path, `0/0`.
     pub derivation_path: Option<DerivationPath>,
 }
@@ -39,7 +39,7 @@ impl PartialInput {
         }
     }
 
-    /// Sets the path of the key that signs this input, relative to the signer's account path
+    /// Sets the path of the key that signs this input, relative to the wallet's account path
     /// `m/84h/1h/0h`.
     ///
     /// The path must have exactly two unhardened steps, such as `0/5`. The signer returns

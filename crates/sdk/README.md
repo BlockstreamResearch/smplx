@@ -1,12 +1,14 @@
 # smplx-sdk
 
-The `smplx-sdk` crate is a standalone set of modules of a larger [Smplx](https://github.com/BlockstreamResearch/smplx) framework that can be used separately to interact with Simplicity smart contracts. 
+The `smplx-sdk` crate is a standalone set of modules of a larger [Smplx](https://github.com/BlockstreamResearch/smplx) framework that can be used separately to interact with Simplicity smart contracts.
 
 It also streamlines building, signing, and broadcasting transactions on Liquid.
 
 ## Functionality
 
-- `signer` - Securely parse BIP39 mnemonics, manage keys, sign transactions, and work with confidential addresses.
+- `wallet` - Finalize and broadcast transactions, and find the wallet's UTXOs.
+- `signer` - Securely parse BIP39 mnemonics, hold the private keys, and sign.
+- `descriptor` - Addresses, public keys and confidential addresses, with no private signing key.
 - `provider` - Connect to existing Elements nodes via RPC or Esplora APIs to query UTXOs and broadcast transactions.
 - `transaction` - High-level builder abstractions over `FinalTransaction`, `UTXO`, `PartialInput`, and `PartialOutput`.
 - `program` - Load and interact with Simplicity (`.simf`) smart contracts.

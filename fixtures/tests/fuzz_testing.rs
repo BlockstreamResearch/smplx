@@ -41,9 +41,9 @@ fn default_spec_reports_liveness(test_context: TestContext<FuzzMode>) {
 
 #[simplex::fuzz]
 fn signed_witness_is_accepted(test_context: TestContext<FuzzMode>) -> anyhow::Result<()> {
-    let signer = test_context.get_default_signer();
+    let wallet = test_context.get_default_wallet();
 
-    let public_key = signer.get_schnorr_public_key().serialize();
+    let public_key = wallet.get_schnorr_public_key().serialize();
 
     let mut transaction = FinalTransaction::new();
     transaction.add_program_input(
@@ -69,7 +69,7 @@ fn signed_witness_is_accepted(test_context: TestContext<FuzzMode>) -> anyhow::Re
 /// The hot path checks the first of its two signatures and never the second.
 #[simplex::fuzz]
 fn nested_sig_spends_through_its_hot_path(test_context: TestContext<FuzzMode>) -> anyhow::Result<()> {
-    let public_key = test_context.get_default_signer().get_schnorr_public_key().serialize();
+    let public_key = test_context.get_default_wallet().get_schnorr_public_key().serialize();
 
     let mut transaction = FinalTransaction::new();
     transaction.add_program_input(

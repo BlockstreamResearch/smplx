@@ -147,7 +147,7 @@ impl FinalTransaction<Elements> {
         details
     }
 
-    /// Whether any output has a blinding key, so that the signer blinds the transaction.
+    /// Whether any output has a blinding key, so that the wallet blinds the transaction.
     #[must_use]
     pub fn needs_blinding(&self) -> bool {
         self.outputs.iter().any(|el| el.blinding_key.is_some())
@@ -176,7 +176,7 @@ impl FinalTransaction<Elements> {
             .try_for_each(|input| input.partial_input.check_asset_and_amount())
     }
 
-    /// Checks that the signer can blind the outputs with the factors they choose.
+    /// Checks that the wallet can blind the outputs with the factors they choose.
     ///
     /// # Errors
     /// - [`FinalTransactionError::ChosenFactorOnExplicitOutput`] if an output without a blinding
@@ -221,7 +221,7 @@ impl FinalTransaction<Elements> {
     /// factors, so that blinding can balance against the explicit amount. Outputs are converted
     /// as they are: this doesn't add any change or fee output.
     ///
-    /// This is where code that signs outside the [`Signer`](crate::signer::Signer) takes over.
+    /// This is where code that signs outside the [`Wallet`](crate::wallet::Wallet) takes over.
     ///
     /// # Errors
     /// Returns [`FinalTransactionError::MissingInputSecrets`] if an input's asset or

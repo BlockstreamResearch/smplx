@@ -8,13 +8,13 @@ mod issuance_details;
 mod network;
 mod program;
 mod signed_transaction;
-mod signer;
 mod transaction_builder;
 mod version;
+mod wallet;
 
 pub use issuance_details::IssuanceDetails;
 pub use program::Program;
 pub use signed_transaction::SignedTransaction;
-pub use signer::Signer;
 pub use transaction_builder::TransactionBuilder;
 pub use version::sdk_version;
+pub use wallet::Wallet;

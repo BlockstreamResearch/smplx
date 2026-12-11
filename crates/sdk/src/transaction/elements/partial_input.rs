@@ -23,14 +23,14 @@ pub struct PartialInput {
     pub sequence: Option<Sequence>,
     /// The unblinded asset, amount and blinding factors of a confidential output.
     ///
-    /// A confidential input needs these, because the signer must know every input's asset and
-    /// amount. `Signer::get_utxos` and its siblings return wallet UTXOs with them already set.
+    /// A confidential input needs these, because the wallet must know every input's asset and
+    /// amount. `Wallet::get_utxos` and its siblings return wallet UTXOs with them already set.
     pub secrets: Option<TxOutSecrets>,
-    /// The path of the key that signs this input, relative to the signer's account path
+    /// The path of the key that signs this input, relative to the wallet's account path
     /// `m/84h/{coin}h/0h`. `None` means the default path, `0/0`.
     ///
     /// A wallet whose UTXOs sit at different derivation indices must set this on each input, or
-    /// the signer signs with the wrong key.
+    /// the wallet signs with the wrong key.
     pub derivation_path: Option<DerivationPath>,
 }
 
@@ -55,7 +55,7 @@ impl PartialInput {
         }
     }
 
-    /// Sets the path of the key that signs this input, relative to the signer's account path
+    /// Sets the path of the key that signs this input, relative to the wallet's account path
     /// `m/84h/{coin}h/0h`.
     ///
     /// The path must have exactly two unhardened steps, such as `0/5`. The signer returns

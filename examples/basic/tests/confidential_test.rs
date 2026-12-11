@@ -1,8 +1,8 @@
-use simplex::elements::{AssetId, FinalTransaction, IssuanceInput, PartialInput, PartialOutput, Signer, TxReceipt};
+use simplex::elements::{AssetId, FinalTransaction, IssuanceInput, PartialInput, PartialOutput, TxReceipt, Wallet};
 
 use simplex::transaction::NativeSignature;
 
-fn make_confidential_to_bob<'a>(alice: &'a Signer, bob: &Signer, asset: AssetId) -> anyhow::Result<TxReceipt<'a>> {
+fn make_confidential_to_bob<'a>(alice: &'a Wallet, bob: &Wallet, asset: AssetId) -> anyhow::Result<TxReceipt<'a>> {
     let mut ft = FinalTransaction::new();
 
     ft.add_output(
@@ -16,7 +16,7 @@ fn make_confidential_to_bob<'a>(alice: &'a Signer, bob: &Signer, asset: AssetId)
     Ok(tx_receipt)
 }
 
-fn issue_confidential_to_alice<'a>(alice: &Signer, bob: &'a Signer) -> anyhow::Result<TxReceipt<'a>> {
+fn issue_confidential_to_alice<'a>(alice: &Wallet, bob: &'a Wallet) -> anyhow::Result<TxReceipt<'a>> {
     let utxos = bob.get_utxos()?;
 
     let mut ft = FinalTransaction::new();
@@ -49,8 +49,8 @@ fn issue_confidential_to_alice<'a>(alice: &Signer, bob: &'a Signer) -> anyhow::R
 #[simplex::test]
 fn confidential_test(context: simplex::elements::TestContext) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let alice = context.get_default_signer();
-    let bob = context.random_signer();
+    let alice = context.get_default_wallet();
+    let bob = context.random_wallet();
 
     let tx_receipt = make_confidential_to_bob(alice, &bob, provider.get_network().policy_asset())?;
 

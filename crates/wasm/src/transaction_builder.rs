@@ -124,7 +124,7 @@ impl TransactionBuilder {
 
     /// Sets where this transaction's change should go.
     ///
-    /// Left unset, change returns to the signer's own derived address.
+    /// Left unset, change returns to the wallet's own derived address.
     ///
     /// # Errors
     /// Returns an error if the script or the blinding key cannot be parsed.
@@ -149,7 +149,7 @@ impl TransactionBuilder {
         Ok(())
     }
 
-    /// Drops the change target, returning to the signer's own address.
+    /// Drops the change target, returning to the wallet's own address.
     #[wasm_bindgen(js_name = removeChange)]
     pub fn remove_change(&mut self) {
         self.transaction.remove_change();
@@ -278,7 +278,7 @@ impl TransactionBuilder {
     /// `witness_json` carries the witness values in `SimplicityHL` `.wit` shape.
     /// Passing `None` leaves them unset.
     ///
-    /// `program_signature` names the witness the signer fills with a Schnorr signature over this
+    /// `program_signature` names the witness the wallet fills with a Schnorr signature over this
     /// transaction, such as `SIGNATURE`, or a place inside it, such as `SIGNATURE.Left.1`.
     /// Leaving it `None` means the program needs no signature.
     ///
@@ -286,7 +286,7 @@ impl TransactionBuilder {
     /// `addInput`.
     ///
     /// `derivation_path` is the path of the key that signature is made with, relative to the
-    /// account path. Omitting it keeps the signer's default.
+    /// account path. Omitting it keeps the wallet's default.
     ///
     /// # Errors
     /// Returns an error if the txid, the encoded output, the arguments, the witness, the
@@ -454,7 +454,7 @@ impl TransactionBuilder {
     /// blinded with, instead of random ones. They are hex with their bytes reversed, the order
     /// Elements prints them in, so factor 1 is `01` followed by 31 zero bytes. A chosen factor
     /// needs a blinding key, and at least one blinded output, normally the change, must leave its
-    /// value factor unchosen so that the signer can balance the transaction.
+    /// value factor unchosen so that the wallet can balance the transaction.
     ///
     /// # Errors
     /// Returns an error if the script, asset id, blinding key or a blinding factor cannot be
@@ -776,7 +776,7 @@ mod tests {
 
     use crate::issuance_details::IssuanceDetails;
     use crate::program::Program;
-    use crate::signer::Signer;
+    use crate::wallet::Wallet;
 
     use super::TransactionBuilder;
 
@@ -1289,7 +1289,7 @@ mod tests {
             .unwrap();
         builder.set_unused_witnesses(0, vec!["B".to_string()]).unwrap();
 
-        assert!(Signer::estimate_strict_fee(&builder, network, 1000.0).is_ok());
+        assert!(Wallet::estimate_strict_fee(&builder, network, 1000.0).is_ok());
     }
 
     #[test]
