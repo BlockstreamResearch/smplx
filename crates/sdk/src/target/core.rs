@@ -14,6 +14,8 @@ pub enum TargetKind {
     /// Elements and Liquid.
     #[default]
     Elements,
+    /// Bitcoin with Simplicity enabled.
+    Bitcoin,
 }
 
 /// A chain the sdk builds, signs and broadcasts transactions for.

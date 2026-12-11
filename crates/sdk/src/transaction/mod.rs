@@ -23,6 +23,7 @@
 //! Don't add them yourself unless you sign with `Signer::sign_tx`, which signs exactly the
 //! transaction it is given.
 
+pub(crate) mod bitcoin;
 /// Represents a fully finalized target transaction schema ready for signing and broadcasting.
 pub mod core;
 pub(crate) mod elements;

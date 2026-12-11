@@ -1,3 +1,4 @@
+pub(crate) mod bitcoin;
 /// Core provider traits and information structs used to define general blockchain interaction interfaces.
 pub mod core;
 pub(crate) mod elements;

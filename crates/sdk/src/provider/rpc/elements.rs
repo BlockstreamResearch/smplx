@@ -5,7 +5,7 @@ use bitcoincore_rpc::RpcApi;
 use serde_json::Value;
 
 use simplicityhl::elements::{Address, AssetId, Txid};
-use simplicityhl::simplicity::bitcoin;
+use simplicityhl::simplicity::bitcoin::amount::{Amount, Denomination};
 
 use crate::target::Elements;
 use crate::utils::sat2btc;
@@ -39,9 +39,9 @@ impl NodeRpc<Elements> {
         const METHOD: &str = "sendtoaddress";
 
         let btc = sat2btc(satoshi);
-        let btc = bitcoin::amount::Amount::from_btc(btc)
+        let btc = Amount::from_btc(btc)
             .expect("a satoshi amount is a valid BTC amount")
-            .to_string_in(bitcoin::amount::Denomination::Bitcoin);
+            .to_string_in(Denomination::Bitcoin);
 
         let r = match asset {
             Some(asset) => self.inner.call::<Value>(

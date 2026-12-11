@@ -1,0 +1,51 @@
+use std::convert::Infallible;
+use std::sync::Arc;
+
+use simplicityhl::ast::{BitcoinJetHinter, JetHinter};
+use simplicityhl::simplicity::bitcoin::absolute::LockTime;
+use simplicityhl::simplicity::bitcoin::taproot::TaprootSpendInfo;
+use simplicityhl::simplicity::bitcoin::{
+    Address, Block, OutPoint, Psbt, ScriptBuf, Sequence, Transaction, TxOut, Txid,
+};
+use simplicityhl::simplicity::jet::bitcoin::BitcoinEnv;
+
+use crate::bitcoin::{BitcoinNetwork, ChangeOutput, PartialInput, PartialOutput, UTXO};
+
+use super::core::sealed::TargetHooks;
+use super::core::{Target, TargetKind};
+
+/// Bitcoin with Simplicity enabled.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub struct Bitcoin;
+
+impl Target for Bitcoin {
+    const KIND: TargetKind = TargetKind::Bitcoin;
+
+    type Network = BitcoinNetwork;
+    type Transaction = Transaction;
+    type Block = Block;
+    type Txid = Txid;
+    type OutPoint = OutPoint;
+    type TxOut = TxOut;
+    type Script = ScriptBuf;
+    type Address = Address;
+    type Sequence = Sequence;
+    type LockTime = LockTime;
+    type Pst = Psbt;
+    type Env = BitcoinEnv<Arc<Transaction>>;
+
+    type Utxo = UTXO;
+    type PartialInput = PartialInput;
+    type PartialOutput = PartialOutput;
+    type ChangeOutput = ChangeOutput;
+    type IssuanceInput = Infallible;
+
+    fn jet_hinter() -> Box<dyn JetHinter> {
+        Box::new(BitcoinJetHinter)
+    }
+}
+
+impl TargetHooks for Bitcoin {
+    type TaprootSpendInfo = TaprootSpendInfo;
+    type Blinding = ();
+}

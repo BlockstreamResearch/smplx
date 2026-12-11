@@ -2,8 +2,8 @@ use bip39::{Mnemonic, WordCount};
 
 use simplicityhl::elements::{AssetEntropy, AssetId, ContractHash, OutPoint, Script, encode};
 use simplicityhl::simplicity::Cost;
-use simplicityhl::simplicity::bitcoin;
 use simplicityhl::simplicity::bitcoin::secp256k1;
+use simplicityhl::simplicity::bitcoin::{Amount, Weight};
 use simplicityhl::simplicity::hashes::{HashEngine, sha256};
 
 use crate::program::ProgramError;
@@ -69,13 +69,13 @@ pub fn hash_script(script: &Script) -> [u8; 32] {
 /// Converts Satoshi amount into BTC.
 #[must_use]
 pub fn sat2btc(sat: u64) -> f64 {
-    bitcoin::Amount::from_sat(sat).to_btc()
+    Amount::from_sat(sat).to_btc()
 }
 
 /// Converts a whole number of coins into satoshis.
 #[must_use]
 pub fn btc2sat(btc: u64) -> u64 {
-    bitcoin::Amount::from_int_btc(btc).to_sat()
+    Amount::from_int_btc(btc).to_sat()
 }
 
 /// Checks that a Simplicity input's witness stack pays for the program's execution cost.
@@ -97,7 +97,7 @@ pub fn check_budget(cost: Cost, stack: &Vec<Vec<u8>>) -> Result<(), ProgramError
     // `VALIDATION_WEIGHT_OFFSET` in Elements. See `ProgramError::InsufficientBudget`.
     let budget_wu = stack_bytes as u64 + 50;
     // Rounds up, so the cost exceeds the budget whenever `is_budget_valid` fails.
-    let cost_wu = bitcoin::Weight::from(cost).to_wu();
+    let cost_wu = Weight::from(cost).to_wu();
     debug_assert!(cost_wu > budget_wu, "budget check and weight rounding disagree");
 
     Err(ProgramError::InsufficientBudget {
@@ -190,7 +190,7 @@ mod tests {
 
         for milliweight in [0, 1, 521_999, 522_000, 522_001, 522_999, 523_000, 523_001, u32::MAX] {
             let cost = Cost::from_milliweight(milliweight);
-            let fits = bitcoin::Weight::from(cost).to_wu() <= 522;
+            let fits = Weight::from(cost).to_wu() <= 522;
 
             assert_eq!(check_budget(cost, &stack).is_ok(), fits, "{milliweight} mWU");
         }

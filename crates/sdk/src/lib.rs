@@ -4,6 +4,8 @@
 #![cfg_attr(not(doc), doc = "Simplex SDK")]
 #![warn(clippy::all, clippy::pedantic, missing_docs)]
 
+/// Bitcoin model types and the generic types on Bitcoin.
+pub mod bitcoin;
 /// Common constants and identifiers used across the Simplex SDK.
 pub mod constants;
 /// Elements model types and the generic types on Elements.
