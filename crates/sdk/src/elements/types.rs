@@ -12,6 +12,8 @@ pub type FinalTransaction = crate::transaction::FinalTransaction<Elements>;
 pub type FinalInput = crate::transaction::FinalInput<Elements>;
 /// A [`TxReceipt`](crate::transaction::TxReceipt) on Elements.
 pub type TxReceipt<'a> = crate::transaction::TxReceipt<'a, Elements>;
+/// A [`Descriptor`](crate::descriptor::Descriptor) on Elements.
+pub type Descriptor = crate::descriptor::Descriptor<Elements>;
 /// A [`Signer`](crate::signer::Signer) on Elements.
 pub type Signer = crate::signer::Signer<Elements>;
 /// An [`EsploraProvider`](crate::provider::EsploraProvider) on Elements.

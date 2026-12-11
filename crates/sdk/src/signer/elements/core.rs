@@ -4,10 +4,10 @@ use std::ops::Deref;
 use simplicityhl::elements::AssetId;
 use simplicityhl::elements::pset::PartiallySignedTransaction;
 use simplicityhl::elements::secp256k1_zkp::ecdsa;
-use simplicityhl::elements::{Address, Script, Transaction};
+use simplicityhl::elements::{Script, Transaction};
 
+use elements_miniscript::bitcoin::PublicKey;
 use elements_miniscript::bitcoin::bip32::DerivationPath;
-use elements_miniscript::bitcoin::{PrivateKey, PublicKey};
 use elements_miniscript::elements::sighash::SighashCache;
 use elements_miniscript::psbt::PsbtExt;
 
@@ -17,33 +17,7 @@ use crate::signer::core::Signer;
 use crate::signer::error::SignerError;
 use crate::target::Elements;
 
-/// The blinding key of an Elements signer and its confidential address.
-#[doc(hidden)]
-pub struct Blinding {
-    pub(super) key: PrivateKey,
-    pub(super) confidential_address: Address,
-}
-
 impl Signer<Elements> {
-    /// The wallet's address with its SLIP-77 blinding key. Funds sent here arrive confidential.
-    #[must_use]
-    pub fn get_confidential_address(&self) -> Address {
-        self.blinding.confidential_address.clone()
-    }
-
-    /// The public key of [`Signer::get_blinding_private_key`].
-    #[must_use]
-    pub fn get_blinding_public_key(&self) -> PublicKey {
-        self.get_blinding_private_key().public_key(&self.secp)
-    }
-
-    /// The private key linked to confidential payload blinding, derived from the master SLIP77 key
-    /// and the script public key of the address.
-    #[must_use]
-    pub fn get_blinding_private_key(&self) -> PrivateKey {
-        self.blinding.key
-    }
-
     /// Finds usable UTXOs belonging to the specific `AssetId`, skipping unreadable outputs.
     ///
     /// # Errors
@@ -73,7 +47,7 @@ impl Signer<Elements> {
         // Fetch explicit and confidential utxos
         let fetched_utxos = self
             .get_provider()?
-            .fetch_address_utxos(&self.get_confidential_address())?;
+            .fetch_address_utxos(&self.descriptor.get_confidential_address())?;
 
         let mut all_utxos = Vec::new();
         let mut confidential_utxos = Vec::new();
@@ -89,7 +63,7 @@ impl Signer<Elements> {
             }
 
             if utxo.secrets.is_none() {
-                let blinding_key = self.get_blinding_private_key();
+                let blinding_key = self.descriptor.get_blinding_private_key();
                 let Ok(secrets) = utxo.txout.unblind(&self.secp, blinding_key.inner) else {
                     // Payments to this script may use a foreign blinding key or
                     // an asset-only commitment. Neither can fund this wallet.
@@ -118,7 +92,12 @@ impl Signer<Elements> {
         derivation_path: Option<&DerivationPath>,
     ) -> Result<(PublicKey, ecdsa::Signature), SignerError> {
         let message = pst
-            .sighash_msg(input_index, sighash_cache, None, self.network.genesis_block_hash())?
+            .sighash_msg(
+                input_index,
+                sighash_cache,
+                None,
+                self.get_network().genesis_block_hash(),
+            )?
             .to_secp_msg();
 
         let private_key = self.get_private_key_at(derivation_path)?;
@@ -153,13 +132,15 @@ mod tests {
     use simplicityhl::elements::{OutPoint, TxOut, TxOutSecrets, Txid};
 
     use crate::elements::{
-        ChangeOutput, ElementsNetwork, EsploraProvider, FinalTransaction, PartialInput, PartialOutput, Signer,
-        TxReceipt,
+        ChangeOutput, Descriptor, ElementsNetwork, EsploraProvider, FinalTransaction, PartialInput, PartialOutput,
+        Signer, TxReceipt,
     };
     use crate::program::ProgramTrait;
     use crate::provider::{ProviderError, ProviderTrait};
     use crate::transaction::{FinalTransactionError, NativeSignature, PartialInputError};
     use crate::utils::random_mnemonic;
+
+    use simplicityhl::elements::Address;
 
     use super::*;
 
@@ -237,12 +218,12 @@ mod tests {
             OutPoint::new(Txid::from_byte_array([0x02; 32]), vout),
             signer.get_address().script_pubkey(),
             amount,
-            signer.network.policy_asset(),
+            signer.get_network().policy_asset(),
         )
     }
 
     fn confidential_coin(signer: &Signer, vout: u32, amount: u64) -> UTXO {
-        let asset = signer.network.policy_asset();
+        let asset = signer.get_network().policy_asset();
         let spent = [TxOutSecrets::new(
             asset,
             AssetBlindingFactor::zero(),
@@ -253,7 +234,7 @@ mod tests {
             &mut thread_rng(),
             &signer.secp,
             amount,
-            &signer.get_confidential_address(),
+            &signer.get_descriptor().get_confidential_address(),
             asset,
             &spent,
         )
@@ -277,7 +258,7 @@ mod tests {
         use simplicityhl::elements::confidential::{AssetBlindingFactor, ValueBlindingFactor};
         use simplicityhl::elements::{TxOut, TxOutSecrets};
 
-        let asset = signer.network.policy_asset();
+        let asset = signer.get_network().policy_asset();
         let asset_bf = AssetBlindingFactor::new(&mut thread_rng());
         let value_bf = ValueBlindingFactor::new(&mut thread_rng());
 
@@ -306,9 +287,9 @@ mod tests {
             PartialOutput::new(
                 signer.get_address().script_pubkey(),
                 50_000,
-                signer.network.policy_asset(),
+                signer.get_network().policy_asset(),
             )
-            .with_blinding_key(signer.get_blinding_public_key()),
+            .with_blinding_key(signer.get_descriptor().get_blinding_public_key()),
         );
 
         for result in [
@@ -331,7 +312,7 @@ mod tests {
         ft.add_output(PartialOutput::new(
             signer.get_address().script_pubkey(),
             50_000,
-            signer.network.policy_asset(),
+            signer.get_network().policy_asset(),
         ));
         ft.add_change(ChangeOutput::new(signer.get_address().script_pubkey()));
 
@@ -351,9 +332,9 @@ mod tests {
             PartialOutput::new(
                 signer.get_address().script_pubkey(),
                 50_000,
-                signer.network.policy_asset(),
+                signer.get_network().policy_asset(),
             )
-            .with_blinding_key(signer.get_blinding_public_key()),
+            .with_blinding_key(signer.get_descriptor().get_blinding_public_key()),
         );
         ft.add_change(ChangeOutput::new(signer.get_address().script_pubkey()));
 
@@ -372,7 +353,7 @@ mod tests {
         ft.add_output(PartialOutput::new(
             signer.get_address().script_pubkey(),
             50_000,
-            signer.network.policy_asset(),
+            signer.get_network().policy_asset(),
         ));
 
         assert!(!matches!(
@@ -387,9 +368,9 @@ mod tests {
         let blinded = PartialOutput::new(
             signer.get_address().script_pubkey(),
             50_000,
-            signer.network.policy_asset(),
+            signer.get_network().policy_asset(),
         )
-        .with_blinding_key(signer.get_blinding_public_key());
+        .with_blinding_key(signer.get_descriptor().get_blinding_public_key());
         let mut ft = FinalTransaction::new();
 
         ft.add_input(
@@ -399,29 +380,30 @@ mod tests {
         ft.add_output(blinded.clone());
 
         assert!(matches!(
-            Signer::estimate_strict_fee(&ft, &signer.network, 1.0),
+            Signer::estimate_strict_fee(&ft, signer.get_network(), 1.0),
             Err(SignerError::SingleBlindedOutput)
         ));
 
         ft.add_output(blinded);
 
-        assert!(Signer::estimate_strict_fee(&ft, &signer.network, 1.0).is_ok());
+        assert!(Signer::estimate_strict_fee(&ft, signer.get_network(), 1.0).is_ok());
     }
 
     #[test]
     fn keys_correspond_to_address() {
         let signer = create_signer();
 
-        let address = signer.get_address();
-        let pubkey = signer.get_ecdsa_public_key();
+        let descriptor = signer.get_descriptor();
+        let public_key = signer.get_private_key().public_key(&signer.secp);
 
         let derived_addr = Address::p2wpkh(
-            &pubkey,
+            &public_key,
             None,
             signer.get_provider().unwrap().get_network().address_params(),
         );
 
-        assert_eq!(derived_addr.to_string(), address.to_string());
+        assert_eq!(descriptor.get_ecdsa_public_key(), public_key);
+        assert_eq!(derived_addr.to_string(), descriptor.get_address().to_string());
     }
 
     #[test]
@@ -429,7 +411,7 @@ mod tests {
         let signer = create_signer();
 
         println!("{}", signer.get_address());
-        println!("{}", signer.get_confidential_address());
+        println!("{}", signer.get_descriptor().get_confidential_address());
     }
 
     #[test]
@@ -475,16 +457,16 @@ mod tests {
                 OutPoint::new(Txid::from_byte_array([0x01; 32]), 0),
                 Script::new(),
                 1000,
-                signer.network.policy_asset(),
+                signer.get_network().policy_asset(),
             )),
             Some(NativeSignature::Ecdsa),
         );
         ft.add_program_input(
             PartialInput::new(UTXO::explicit(
                 OutPoint::new(Txid::from_byte_array([0x02; 32]), 0),
-                program.get_script_pubkey(&signer.network),
+                program.get_script_pubkey(signer.get_network()),
                 1000,
-                signer.network.policy_asset(),
+                signer.get_network().policy_asset(),
             )),
             ProgramInput::new(Box::new(program.clone()), WitnessValues::default()),
             None,
@@ -499,7 +481,7 @@ mod tests {
 
         // The caller executes against the signed transaction and observes the program's own failure
         assert!(matches!(
-            program.finalize(&pst, &signed_witnesses[&1], 1, &signer.network),
+            program.finalize(&pst, &signed_witnesses[&1], 1, signer.get_network()),
             Err(ProgramError::Pruning(ExecutionError::JetFailed(_)))
         ));
 
@@ -515,7 +497,7 @@ mod tests {
     #[test]
     fn unresolved_inputs_are_rejected_before_signing() {
         let signer = create_signer();
-        let network = signer.network;
+        let network = *signer.get_network();
         let (amount_in, amount_out, fee_rate) = (100_000, 10_000, 100.);
 
         let script = signer.get_address().script_pubkey();
@@ -590,7 +572,7 @@ mod tests {
         ft.add_output(PartialOutput::new(
             signer.get_address().script_pubkey(),
             150_000,
-            signer.network.policy_asset(),
+            signer.get_network().policy_asset(),
         ));
 
         assert!(matches!(signer.finalize(&ft), Err(SignerError::NotEnoughFunds(_))));
@@ -605,7 +587,7 @@ mod tests {
         ft.add_output(PartialOutput::new(
             script.clone(),
             10_000,
-            signer.network.policy_asset(),
+            signer.get_network().policy_asset(),
         ));
         ft.add_change(ChangeOutput::new(script));
 
@@ -625,7 +607,7 @@ mod tests {
         ft.add_output(PartialOutput::new(
             signer.get_address().script_pubkey(),
             10_000,
-            signer.network.policy_asset(),
+            signer.get_network().policy_asset(),
         ));
 
         for fee_rate in [f32::NAN, -1.0, f32::INFINITY] {
@@ -652,7 +634,7 @@ mod tests {
     #[test]
     fn small_leftover_goes_to_the_fee_unless_a_blinded_output_needs_change() {
         let signer = create_signer();
-        let policy = signer.network.policy_asset();
+        let policy = signer.get_network().policy_asset();
         let script = signer.get_address().script_pubkey();
         let coin = explicit_coin(&signer, 0, 100_000);
 
@@ -668,7 +650,10 @@ mod tests {
         // Without change, the inputs minus the fee would reveal the only blinded output
         let mut ft = FinalTransaction::new();
         ft.add_input(PartialInput::new(coin), Some(NativeSignature::Ecdsa));
-        ft.add_output(PartialOutput::new(script, 99_970, policy).with_blinding_key(signer.get_blinding_public_key()));
+        ft.add_output(
+            PartialOutput::new(script, 99_970, policy)
+                .with_blinding_key(signer.get_descriptor().get_blinding_public_key()),
+        );
 
         assert!(matches!(
             signer.finalize_strict(&ft, 100.0),
@@ -682,10 +667,10 @@ mod tests {
         let path = |path: &str| DerivationPath::from_str(path).unwrap();
 
         for valid in ["0/0", "0/7", "1/3", "2/7"] {
-            assert!(Signer::check_derivation_path(&path(valid)).is_ok(), "{valid}");
+            assert!(Descriptor::check_derivation_path(&path(valid)).is_ok(), "{valid}");
         }
         for invalid in ["", "m", "7", "0/7h", "84h/1h/0h/0/7"] {
-            assert!(Signer::check_derivation_path(&path(invalid)).is_err(), "{invalid}");
+            assert!(Descriptor::check_derivation_path(&path(invalid)).is_err(), "{invalid}");
         }
 
         let sign_with = |relative: &str| {
@@ -697,11 +682,20 @@ mod tests {
             ft.add_output(PartialOutput::new(
                 Script::new(),
                 100_000,
-                signer.network.policy_asset(),
+                signer.get_network().policy_asset(),
             ));
 
             signer.sign_tx(&ft)
         };
+
+        let relative = path("0/7");
+        assert_eq!(
+            signer.get_descriptor().get_public_key_at(Some(&relative)).unwrap(),
+            signer
+                .get_private_key_at(Some(&relative))
+                .unwrap()
+                .public_key(&signer.secp)
+        );
 
         assert!(sign_with("0/0").is_ok());
         assert!(matches!(sign_with("0/7"), Err(SignerError::KeyMismatch(0))));

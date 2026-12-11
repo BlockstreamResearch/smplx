@@ -1,52 +1,22 @@
-use std::str::FromStr;
-
-use simplicityhl::elements::Address;
 use simplicityhl::elements::pset::PartiallySignedTransaction;
 use simplicityhl::elements::secp256k1_zkp::ecdsa;
-use simplicityhl::simplicity::bitcoin::secp256k1::SECP256K1;
 
+use elements_miniscript::bitcoin::PublicKey;
 use elements_miniscript::bitcoin::bip32::DerivationPath;
-use elements_miniscript::bitcoin::{PrivateKey, PublicKey};
 use elements_miniscript::elements::sighash::SighashCache;
-use elements_miniscript::slip77::MasterBlindingKey;
 
 #[cfg(feature = "provider")]
 use crate::elements::UTXO;
-use crate::elements::{ChangeOutput, ElementsNetwork, FinalTransaction, PartialOutput};
+use crate::elements::{ChangeOutput, FinalTransaction, PartialOutput};
 use crate::signer::core::{PLACEHOLDER_FEE, Signer};
 use crate::signer::error::SignerError;
 use crate::signer::hooks::SignerHooks;
 use crate::target::{Elements, Target};
 
-use super::core::Blinding;
-
 /// Discounted weight of a native input with its signature.
 const NATIVE_INPUT_WEIGHT: usize = 274;
 
 impl SignerHooks for Elements {
-    type Blinding = Blinding;
-
-    /// The account path, `m/84h/1776h/0h` on mainnet and `m/84h/1h/0h` elsewhere.
-    fn account_path(network: &ElementsNetwork) -> DerivationPath {
-        let coin_type = if network.is_mainnet() { 1776 } else { 1 };
-
-        DerivationPath::from_str(&format!("m/84h/{coin_type}h/0h")).expect("the account path is valid")
-    }
-
-    fn address(public_key: &PublicKey, network: &ElementsNetwork) -> Address {
-        Address::p2wpkh(public_key, None, network.address_params())
-    }
-
-    fn blinding(seed: &[u8], address: &Address, network: &ElementsNetwork) -> Blinding {
-        let blinding_key = MasterBlindingKey::from_seed(seed).blinding_private_key(&address.script_pubkey());
-        let confidential_address = address.to_confidential(blinding_key.public_key(SECP256K1));
-
-        Blinding {
-            key: PrivateKey::new(blinding_key, *network),
-            confidential_address,
-        }
-    }
-
     fn sign_native_inputs(
         signer: &Signer<Elements>,
         pst: &PartiallySignedTransaction,
@@ -74,7 +44,7 @@ impl SignerHooks for Elements {
 
     #[cfg(feature = "provider")]
     fn funding_utxos(signer: &Signer<Elements>, tx: &FinalTransaction) -> Result<Vec<UTXO>, SignerError> {
-        let mut utxos = signer.get_utxos_asset(signer.network.policy_asset())?;
+        let mut utxos = signer.get_utxos_asset(signer.get_network().policy_asset())?;
 
         // An explicit change target can't balance a confidential input unless another output is confidential
         if tx.change().is_some_and(|change| change.blinding_key.is_none()) && !tx.needs_blinding() {
@@ -93,7 +63,7 @@ impl SignerHooks for Elements {
         let change = match tx.change() {
             Some(target) => target.clone(),
             None => ChangeOutput::new(signer.get_address().script_pubkey())
-                .with_blinding_key(signer.get_blinding_public_key()),
+                .with_blinding_key(signer.get_descriptor().get_blinding_public_key()),
         };
 
         // A confidential input with an explicit change target and no blinded
@@ -102,8 +72,11 @@ impl SignerHooks for Elements {
             return Err(SignerError::ConfidentialInputWithoutBlindedOutput);
         }
 
-        let mut change_output =
-            PartialOutput::new(change.script_pubkey, PLACEHOLDER_FEE, signer.network.policy_asset());
+        let mut change_output = PartialOutput::new(
+            change.script_pubkey,
+            PLACEHOLDER_FEE,
+            signer.get_network().policy_asset(),
+        );
 
         if let Some(blinding_key) = change.blinding_key {
             change_output = change_output.with_blinding_key(blinding_key);

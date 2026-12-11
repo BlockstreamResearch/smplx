@@ -1,7 +1,6 @@
 use std::collections::HashMap;
 #[cfg(feature = "provider")]
 use std::collections::HashSet;
-use std::str::FromStr;
 
 use bip39::Mnemonic;
 
@@ -9,9 +8,10 @@ use simplicityhl::elements::secp256k1_zkp::{All, Keypair, Message, Secp256k1, ec
 use simplicityhl::simplicity::bitcoin::XOnlyPublicKey;
 use simplicityhl::{WitnessNameToValueMap, WitnessValues};
 
-use elements_miniscript::bitcoin::bip32::{ChildNumber, DerivationPath, Xpriv};
+use elements_miniscript::bitcoin::bip32::{DerivationPath, Xpriv, Xpub};
 use elements_miniscript::bitcoin::{PrivateKey, PublicKey};
 
+use crate::descriptor::Descriptor;
 use crate::program::logger::ProgramLogger;
 use crate::program::{ProgramError, ProgramTrait};
 #[cfg(feature = "provider")]
@@ -139,14 +139,12 @@ pub trait SignerTrait<T: Target> {
 pub struct Signer<T: Target> {
     #[cfg(feature = "provider")]
     pub(super) provider: Option<Box<dyn ProviderTrait<T>>>,
-    pub(super) network: T::Network,
     pub(super) secp: Secp256k1<All>,
     /// The account key at `m/84h/{coin}h/0h`, derived once from the seed.
     pub(super) account_xprv: Xpriv,
     /// The signing key at the default path `0/0` under the account.
     pub(super) default_key: PrivateKey,
-    pub(super) address: T::Address,
-    pub(super) blinding: T::Blinding,
+    pub(super) descriptor: Descriptor<T>,
 }
 
 enum Completion<T: Target> {
@@ -220,20 +218,20 @@ impl<T: Target> Signer<T> {
         let account_xprv = master_xprv
             .derive_priv(&secp, &account_path)
             .expect("the account path derives from the master key");
-        let default_key = Self::derive_key(&secp, &account_xprv, &Self::default_path());
-
-        let address = T::address(&default_key.public_key(&secp), &network);
-        let blinding = T::blinding(&seed, &address, &network);
+        let default_key = Self::derive_key(&secp, &account_xprv, &Descriptor::<T>::default_path());
+        let descriptor = Descriptor::new(
+            Xpub::from_priv(&secp, &account_xprv),
+            T::master_blinding_key(&seed),
+            network,
+        );
 
         Self {
             #[cfg(feature = "provider")]
             provider: None,
-            network,
             secp,
             account_xprv,
             default_key,
-            address,
-            blinding,
+            descriptor,
         }
     }
 
@@ -249,7 +247,7 @@ impl<T: Target> Signer<T> {
     pub fn send(&self, to: T::Script, amount: u64) -> Result<TxReceipt<'_, T>, SignerError> {
         let mut ft = FinalTransaction::new();
 
-        ft.add_output(T::PartialOutput::new_payment(to, amount, &self.network));
+        ft.add_output(T::PartialOutput::new_payment(to, amount, self.get_network()));
 
         let (tx, _fee) = self.finalize(&ft)?;
 
@@ -343,7 +341,7 @@ impl<T: Target> Signer<T> {
     ) -> Result<(T::Transaction, u64), SignerError> {
         let _logs = ProgramLogger::flush_on_drop();
         let completion = self.complete_strict(tx, fee_rate)?;
-        let policy_amount_delta = tx.calculate_fee_delta(&self.network)?;
+        let policy_amount_delta = tx.calculate_fee_delta(self.get_network())?;
 
         if policy_amount_delta < T::MIN_FEE.cast_signed() {
             return Err(SignerError::DustAmount(policy_amount_delta));
@@ -395,8 +393,8 @@ impl<T: Target> Signer<T> {
         fee_rate: f32,
     ) -> Result<(T::Transaction, u64), SignerError> {
         let _logs = ProgramLogger::flush_on_drop();
-        let (fee_tx, fee) = Self::complete_strict_fee(tx, &self.network, fee_rate)?;
-        let policy_amount_delta = tx.calculate_fee_delta(&self.network)?;
+        let (fee_tx, fee) = Self::complete_strict_fee(tx, self.get_network(), fee_rate)?;
+        let policy_amount_delta = tx.calculate_fee_delta(self.get_network())?;
 
         if i128::from(policy_amount_delta) < i128::from(fee) {
             return Err(SignerError::NotEnoughFeeAmount(policy_amount_delta, fee));
@@ -454,7 +452,7 @@ impl<T: Target> Signer<T> {
 
             let pruned_witness = program_input
                 .program
-                .finalize(&pst, &signed_witnesses[&index], index, &self.network)
+                .finalize(&pst, &signed_witnesses[&index], index, self.get_network())
                 .map_err(|source| ProgramError::program_execution(index, source))?;
 
             T::set_final_witness(&mut pst, index, pruned_witness);
@@ -521,10 +519,16 @@ impl<T: Target> Signer<T> {
         Ok((pst, signed_witnesses))
     }
 
+    /// The public side of the signer's keys.
+    #[must_use]
+    pub const fn get_descriptor(&self) -> &Descriptor<T> {
+        &self.descriptor
+    }
+
     /// Returns the network used to derive keys and finalize transactions.
     #[must_use]
     pub const fn get_network(&self) -> &T::Network {
-        &self.network
+        self.descriptor.get_network()
     }
 
     /// Returns a reference to the active configured network provider.
@@ -539,23 +543,14 @@ impl<T: Target> Signer<T> {
     /// The wallet's P2WPKH address, at `0/0` under the account, without a blinding key.
     #[must_use]
     pub fn get_address(&self) -> T::Address {
-        self.address.clone()
+        self.descriptor.get_address()
     }
 
     /// The x-only public key at the default path, for a contract that checks the signer's
     /// Schnorr signatures.
     #[must_use]
     pub fn get_schnorr_public_key(&self) -> XOnlyPublicKey {
-        let private_key = self.get_private_key();
-        let keypair = Keypair::from_secret_key(&self.secp, &private_key.inner);
-
-        keypair.x_only_public_key().0
-    }
-
-    /// The public key at the default path, for ECDSA.
-    #[must_use]
-    pub fn get_ecdsa_public_key(&self) -> PublicKey {
-        self.get_private_key().public_key(&self.secp)
+        self.descriptor.get_schnorr_public_key()
     }
 
     /// Exposes the wallet's signing private key at the default path.
@@ -573,23 +568,11 @@ impl<T: Target> Signer<T> {
     pub fn get_private_key_at(&self, relative: Option<&DerivationPath>) -> Result<PrivateKey, SignerError> {
         match relative {
             Some(path) => {
-                Self::check_derivation_path(path)?;
+                Descriptor::<T>::check_derivation_path(path)?;
 
                 Ok(Self::derive_key(&self.secp, &self.account_xprv, path))
             }
             None => Ok(self.default_key),
-        }
-    }
-
-    /// Checks that `path` has exactly two unhardened steps, such as `0/5`, as the paths of
-    /// [`Signer::get_private_key_at`] and `PartialInput::derivation_path` must.
-    ///
-    /// # Errors
-    /// Returns `SignerError::InvalidDerivationPath` otherwise.
-    pub fn check_derivation_path(path: &DerivationPath) -> Result<(), SignerError> {
-        match path.as_ref() {
-            [ChildNumber::Normal { .. }, ChildNumber::Normal { .. }] => Ok(()),
-            _ => Err(SignerError::InvalidDerivationPath(path.clone())),
         }
     }
 
@@ -661,7 +644,7 @@ impl<T: Target> Signer<T> {
         };
 
         for (_, utxo) in signer_utxos {
-            let policy_amount_delta = fee_tx.calculate_fee_delta(&self.network)?;
+            let policy_amount_delta = fee_tx.calculate_fee_delta(self.get_network())?;
             let required_fee = curr_fee.saturating_add(inputs_since_estimate.saturating_mul(input_fee));
 
             if i128::from(policy_amount_delta) >= i128::from(required_fee) {
@@ -680,7 +663,7 @@ impl<T: Target> Signer<T> {
 
         // One last estimate for the UTXOs added since the previous one. No UTXO is left to add,
         // so skip the margin for their fees and let the estimate decide
-        let policy_amount_delta = fee_tx.calculate_fee_delta(&self.network)?;
+        let policy_amount_delta = fee_tx.calculate_fee_delta(self.get_network())?;
 
         if i128::from(policy_amount_delta) >= i128::from(curr_fee) {
             inputs_since_estimate = 0;
@@ -702,7 +685,7 @@ impl<T: Target> Signer<T> {
         tx.check_unique_inputs()?;
         Self::check_fee_rate(fee_rate)?;
 
-        let available_delta = tx.calculate_fee_delta(&self.network)?.max(0).cast_unsigned();
+        let available_delta = tx.calculate_fee_delta(self.get_network())?.max(0).cast_unsigned();
 
         self.complete_tx(tx.clone(), fee_rate, available_delta)
     }
@@ -740,9 +723,9 @@ impl<T: Target> Signer<T> {
         let change_index = fee_tx.n_outputs();
 
         fee_tx.add_output(change_output);
-        fee_tx.add_fee_output(PLACEHOLDER_FEE, &self.network);
+        fee_tx.add_fee_output(PLACEHOLDER_FEE, self.get_network());
 
-        let fee = Self::measure_fee(&fee_tx, &self.network, fee_rate)?;
+        let fee = Self::measure_fee(&fee_tx, self.get_network(), fee_rate)?;
         let change_minimum = T::change_minimum(&fee_tx.outputs()[change_index]);
 
         if available_delta
@@ -767,7 +750,7 @@ impl<T: Target> Signer<T> {
         // Not enough funds for the change, so estimate without a change output.
         fee_tx.remove_output(change_index);
 
-        let fee = Self::measure_fee(&fee_tx, &self.network, fee_rate)?;
+        let fee = Self::measure_fee(&fee_tx, self.get_network(), fee_rate)?;
 
         if available_delta < fee {
             return Ok(Completion::Failure(fee));
@@ -838,7 +821,7 @@ impl<T: Target> Signer<T> {
             pst,
             program_input.program.as_ref(),
             index,
-            &self.network,
+            self.get_network(),
             derivation_path,
             program_signature.message(),
         )?;
@@ -853,11 +836,6 @@ impl<T: Target> Signer<T> {
         } else {
             Err(SignerError::InvalidFeeRate(fee_rate))
         }
-    }
-
-    /// The default signing path under the account.
-    fn default_path() -> DerivationPath {
-        DerivationPath::from_str("0/0").expect("the default path is valid")
     }
 
     /// # Panics

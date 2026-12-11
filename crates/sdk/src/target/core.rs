@@ -92,10 +92,11 @@ pub trait Target: sealed::TargetHooks + Copy + Debug + Default + Send + Sync + '
 }
 
 pub(crate) mod sealed {
+    use crate::descriptor::hooks::DescriptorHooks;
     use crate::program::hooks::ProgramHooks;
     use crate::signer::hooks::SignerHooks;
     use crate::transaction::hooks::TransactionHooks;
 
     #[doc(hidden)]
-    pub trait TargetHooks: ProgramHooks + TransactionHooks + SignerHooks {}
+    pub trait TargetHooks: ProgramHooks + TransactionHooks + DescriptorHooks + SignerHooks {}
 }

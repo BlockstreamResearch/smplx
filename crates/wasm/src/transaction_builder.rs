@@ -13,7 +13,7 @@ use simplicityhl::value::StructuralValue;
 use simplicityhl::{ResolvedType, TemplateProgramWitness, Value, WitnessNameToValueMap, WitnessValues};
 
 use smplx_sdk::elements::{
-    ChangeOutput, FinalTransaction, IssuanceInput, PartialInput, PartialOutput, ProgramInput, Signer as SdkSigner, UTXO,
+    ChangeOutput, Descriptor, FinalTransaction, IssuanceInput, PartialInput, PartialOutput, ProgramInput, UTXO,
 };
 use smplx_sdk::transaction::{NativeSignature, ProgramSignature};
 
@@ -741,7 +741,7 @@ impl TransactionBuilder {
     fn relative_path(path: &str) -> Result<DerivationPath, String> {
         let path = DerivationPath::from_str(path).map_err(|e| e.to_string())?;
 
-        SdkSigner::check_derivation_path(&path).map_err(|e| e.to_string())?;
+        Descriptor::check_derivation_path(&path).map_err(|e| e.to_string())?;
 
         Ok(path)
     }

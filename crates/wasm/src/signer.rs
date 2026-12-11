@@ -42,7 +42,7 @@ impl Signer {
     #[wasm_bindgen(js_name = confidentialAddress)]
     #[must_use]
     pub fn confidential_address(&self) -> String {
-        self.signer.get_confidential_address().to_string()
+        self.signer.get_descriptor().get_confidential_address().to_string()
     }
 
     /// The x-only public key used for Schnorr and taproot, as lowercase hex.
@@ -56,7 +56,7 @@ impl Signer {
     #[wasm_bindgen(js_name = ecdsaPublicKey)]
     #[must_use]
     pub fn ecdsa_public_key(&self) -> String {
-        hex::encode(self.signer.get_ecdsa_public_key().to_bytes())
+        hex::encode(self.signer.get_descriptor().get_ecdsa_public_key().to_bytes())
     }
 
     /// The scriptPubKey of the signer's own address, as lowercase hex.
@@ -70,7 +70,7 @@ impl Signer {
     #[wasm_bindgen(js_name = blindingPublicKey)]
     #[must_use]
     pub fn blinding_public_key(&self) -> String {
-        hex::encode(self.signer.get_blinding_public_key().to_bytes())
+        hex::encode(self.signer.get_descriptor().get_blinding_public_key().to_bytes())
     }
 
     /// The fee `finalizeStrict` would pay for an assembled transaction at `fee_rate` sats/kvb, in

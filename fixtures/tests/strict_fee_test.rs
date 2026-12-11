@@ -43,7 +43,7 @@ fn spend_at_strict_fee(
         );
 
         ft.add_output(if blinded {
-            output.with_blinding_key(signer.get_blinding_public_key())
+            output.with_blinding_key(signer.get_descriptor().get_blinding_public_key())
         } else {
             output
         });
@@ -75,7 +75,7 @@ fn lock(context: &simplex::elements::TestContext, script: &Script, blinded: bool
     let mut ft = FinalTransaction::new();
 
     ft.add_output(if blinded {
-        output.with_blinding_key(signer.get_blinding_public_key())
+        output.with_blinding_key(signer.get_descriptor().get_blinding_public_key())
     } else {
         output
     });
@@ -84,7 +84,10 @@ fn lock(context: &simplex::elements::TestContext, script: &Script, blinded: bool
     let mut utxo = context.get_default_provider().fetch_scripthash_utxos(script)?[0].clone();
 
     if blinded {
-        utxo.secrets = Some(utxo.txout.unblind(SECP256K1, signer.get_blinding_private_key().inner)?);
+        utxo.secrets = Some(
+            utxo.txout
+                .unblind(SECP256K1, signer.get_descriptor().get_blinding_private_key().inner)?,
+        );
     }
 
     Ok(utxo)

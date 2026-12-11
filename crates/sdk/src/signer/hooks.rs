@@ -9,28 +9,10 @@ use crate::transaction::FinalTransaction;
 use super::core::Signer;
 use super::error::SignerError;
 
-/// Where signers differ between targets: keys and addresses, native signatures, the UTXOs that
-/// fund a transaction, and the change.
+/// Where signers differ between targets: native signatures, the UTXOs that fund a transaction,
+/// and the change.
 #[doc(hidden)]
 pub trait SignerHooks {
-    /// What the signer keeps beside its keys: the blinding key on Elements.
-    type Blinding: Send + Sync;
-
-    /// The account path of the signer's keys on `network`.
-    fn account_path(network: &Self::Network) -> DerivationPath
-    where
-        Self: Target;
-
-    /// The signer's address, which `public_key` owns.
-    fn address(public_key: &PublicKey, network: &Self::Network) -> Self::Address
-    where
-        Self: Target;
-
-    /// The blinding data of `address`, derived from `seed`.
-    fn blinding(seed: &[u8], address: &Self::Address, network: &Self::Network) -> Self::Blinding
-    where
-        Self: Target;
-
     /// The public key and ECDSA signature of each P2WPKH input in `inputs`, by index and
     /// derivation path, in order.
     ///

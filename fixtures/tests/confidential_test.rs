@@ -9,7 +9,7 @@ fn make_confidential_to_bob(alice: &Signer, bob: &Signer, asset: AssetId) -> any
 
     ft.add_output(
         PartialOutput::new(bob.get_address().script_pubkey(), 1000, asset)
-            .with_blinding_key(bob.get_blinding_public_key()),
+            .with_blinding_key(bob.get_descriptor().get_blinding_public_key()),
     );
 
     let tx_receipt = alice.broadcast(&ft)?;
@@ -31,7 +31,7 @@ fn issue_confidential_to_alice(alice: &Signer, bob: &Signer) -> anyhow::Result<(
 
     ft.add_output(
         PartialOutput::new(alice.get_address().script_pubkey(), 1000, issuance_details.asset_id)
-            .with_blinding_key(alice.get_blinding_public_key()),
+            .with_blinding_key(alice.get_descriptor().get_blinding_public_key()),
     );
     ft.add_output(
         PartialOutput::new(
@@ -39,7 +39,7 @@ fn issue_confidential_to_alice(alice: &Signer, bob: &Signer) -> anyhow::Result<(
             100,
             issuance_details.inflation_asset_id,
         )
-        .with_blinding_key(alice.get_blinding_public_key()),
+        .with_blinding_key(alice.get_descriptor().get_blinding_public_key()),
     );
 
     let tx_receipt = bob.broadcast(&ft)?;
@@ -80,14 +80,14 @@ fn output_keeps_its_chosen_blinding_factors(context: simplex::elements::TestCont
             1000,
             provider.get_network().policy_asset(),
         )
-        .with_blinding_key(signer.get_blinding_public_key())
+        .with_blinding_key(signer.get_descriptor().get_blinding_public_key())
         .with_asset_blinding_factor(asset_bf)
         .with_value_blinding_factor(value_bf),
     );
 
     let txid = signer.broadcast(&ft)?.txid();
-    let secrets =
-        provider.fetch_transaction(&txid)?.output[0].unblind(SECP256K1, signer.get_blinding_private_key().inner)?;
+    let secrets = provider.fetch_transaction(&txid)?.output[0]
+        .unblind(SECP256K1, signer.get_descriptor().get_blinding_private_key().inner)?;
 
     assert_eq!((secrets.asset_bf, secrets.value_bf), (asset_bf, value_bf));
 

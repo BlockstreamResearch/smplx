@@ -12,6 +12,8 @@ pub type FinalTransaction = crate::transaction::FinalTransaction<Bitcoin>;
 pub type FinalInput = crate::transaction::FinalInput<Bitcoin>;
 /// A [`TxReceipt`](crate::transaction::TxReceipt) on Bitcoin.
 pub type TxReceipt<'a> = crate::transaction::TxReceipt<'a, Bitcoin>;
+/// A [`Descriptor`](crate::descriptor::Descriptor) on Bitcoin.
+pub type Descriptor = crate::descriptor::Descriptor<Bitcoin>;
 /// A [`Signer`](crate::signer::Signer) on Bitcoin.
 pub type Signer = crate::signer::Signer<Bitcoin>;
 /// An [`EsploraProvider`](crate::provider::EsploraProvider) on Bitcoin.
