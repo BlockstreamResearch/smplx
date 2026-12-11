@@ -27,8 +27,8 @@ pub const DEFAULT_BITCOINS: u64 = 10_000_000;
 
 /// The `[test]` section of `Simplex.toml`.
 ///
-/// `simplex test` writes it to a temporary file and passes the file's path to the tests in
-/// [`TEST_ENV_NAME`]. Every field is optional in the file.
+/// `simplex test` writes it to `target/simplex/simplex_test_config.toml` and passes that path to
+/// the tests in [`TEST_ENV_NAME`]. Every field is optional in the file.
 ///
 /// Where a test runs depends on [`esplora`](Self::esplora) and [`rpc`](Self::rpc):
 ///
@@ -68,7 +68,7 @@ pub struct EsploraConfig {
     /// The Esplora API's base URL, such as `http://localhost:3000`.
     pub url: String,
     /// The network the Esplora indexes: `Liquid`, `LiquidTestnet` or `ElementsRegtest`. Ignored
-    /// when `[test.rpc]` is also set, which always means regtest.
+    /// when `[test.rpc]` is also set: Simplex then assumes regtest.
     pub network: String,
 }
 
@@ -86,7 +86,8 @@ pub struct RpcConfig {
 /// The `[test.fuzz]` section of `Simplex.toml`: settings for `#[simplex::fuzz]` tests.
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct FuzzConfig {
-    /// How many cases each fuzz test generates. Defaults to proptest's default.
+    /// How many cases each fuzz test generates. Defaults to proptest's default, 256 unless the
+    /// `PROPTEST_CASES` environment variable sets another.
     pub cases: Option<u32>,
     /// A fixed seed, to make runs repeatable. Random by default.
     pub seed: Option<u64>,

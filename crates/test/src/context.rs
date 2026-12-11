@@ -37,12 +37,12 @@ mod sealed {
     pub trait ContextMode {}
 }
 
-/// A [`TestContext`] that has read its configuration and isn't ready yet. Call
+/// A [`TestContext`] that has read its configuration but isn't connected to a network. Call
 /// [`TestContext::regular`] or [`TestContext::fuzz`].
 pub struct InitMode;
 
-/// A [`TestContext`] for a `#[simplex::test]` test, connected to a network with a funded default
-/// signer.
+/// A [`TestContext`] for a `#[simplex::test]` test, connected to a network. On a regtest node that
+/// Simplex starts, the default signer is funded.
 pub struct RegularMode {
     signer: Signer,
     _provider_info: ProviderInfo,
@@ -74,9 +74,11 @@ impl ContextMode for UnitMode {}
 /// The attribute builds a new context for every test from the configuration `simplex test`
 /// passes in [`TEST_ENV_NAME`](crate::TEST_ENV_NAME). In [`RegularMode`], unless `[test.esplora]`
 /// points at an external network, that means each test gets its own regtest node: Simplex starts
-/// it, funds the default signer, and stops it when the test ends. The chain starts at height 102.
+/// it, funds the default signer, and stops it when the test ends. The chain starts at height 102,
+/// and each broadcast through a test signer, including [`Signer::send`], mines one more block.
 /// Mining blocks or spending funds in one test doesn't affect another, including when
-/// `simplex test --test-threads` runs several at once. By default it runs one at a time.
+/// `simplex test --test-threads` runs several at once. By default, `simplex test` runs one test at
+/// a time.
 ///
 /// A regtest test usually funds a contract with the default signer and then spends from it:
 ///
@@ -155,7 +157,9 @@ impl TestContext<InitMode> {
     /// # Panics
     ///
     /// Panics if `elementsd` or `electrs` can't be started, for example because `simplexup`
-    /// didn't install them, or if a local port for them can't be bound.
+    /// didn't install them, if a local port for them can't be bound, if the node's cookie file
+    /// can't be read, or if Esplora hasn't indexed the default signer's funding after about 10
+    /// seconds.
     pub fn regular(self) -> Result<TestContext<RegularMode>, TestError> {
         let mode = RegularMode::setup(self.get_config())?;
 
@@ -288,9 +292,11 @@ impl TestContext<RegularMode> {
     /// must reject.
     ///
     /// A [`ProgramSignature`](smplx_sdk::transaction::ProgramSignature) in a transaction is made
-    /// with the key of the signer that finalizes or broadcasts it. To spend from a contract as this
-    /// key, broadcast with this signer. It pays the fee from its own wallet, which starts empty, so
-    /// fund it first:
+    /// by the signer that finalizes or broadcasts it, with its default key unless the input sets
+    /// [`PartialInput::with_derivation_path`](smplx_sdk::transaction::PartialInput::with_derivation_path).
+    /// To spend from a contract as this key, broadcast with this signer. If the contract inputs
+    /// don't cover the outputs and the fee, it adds UTXOs from its own wallet, which starts empty,
+    /// so fund it first:
     ///
     /// ```ignore
     /// let other = context.random_signer();

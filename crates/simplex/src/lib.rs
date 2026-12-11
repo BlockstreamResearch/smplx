@@ -3,7 +3,7 @@
 //! `simplex init` adds it to a new project as `smplx-std`. Its library name is `simplex`, so code
 //! refers to its items as `simplex::...`. It gathers the other Simplex crates in one place:
 //!
-//! | Items | From | What they're for |
+//! | Items | From | Purpose |
 //! | --- | --- | --- |
 //! | `program`, `provider`, `signer`, `transaction` and the other SDK modules | `smplx-sdk` | Building, signing and broadcasting transactions that spend from contracts |
 //! | [`include_simf!`] | `smplx-macros` | The Rust bindings that `simplex build` generates in `src/artifacts` |

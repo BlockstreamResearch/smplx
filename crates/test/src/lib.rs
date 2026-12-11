@@ -5,7 +5,7 @@
 //! `#[simplex::fuzz]` attributes, rather than depending on this crate directly.
 //!
 //! `simplex test` reads the `[test]` section of `Simplex.toml` into a [`TestConfig`], writes it to
-//! a file, and runs the project's tests with `cargo nextest`, naming that file in
+//! a file, and runs the project's tests with nextest (`smplx-nextest`), naming that file in
 //! [`TEST_ENV_NAME`]. Each `#[simplex::test]` function receives a [`TestContext`] built from it,
 //! with its own regtest node unless the configuration names an external network. Use
 //! [`TestContext::get_network_utils`] to mine blocks on that node.

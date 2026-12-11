@@ -2,7 +2,7 @@ use smplx_sdk::provider::{ElementsRpc, EsploraProvider, ProviderError, ProviderT
 
 use crate::error::NetworkUtilsError;
 
-/// Controls a test's regtest node: currently, mining blocks.
+/// Controls a test's regtest node by mining blocks.
 ///
 /// Get one from [`TestContext::get_network_utils`](crate::TestContext::get_network_utils), which
 /// works only when the test runs on the regtest node that Simplex starts for it.
@@ -25,7 +25,7 @@ impl NetworkUtils {
     ///
     /// All the missing blocks are mined in one RPC call. Esplora is then polled every 100 ms, up
     /// to 50 times. A test's regtest node starts at height 102, after the blocks that fund the
-    /// default signer.
+    /// default signer, and each broadcast through a test signer mines one more block.
     ///
     /// # Testing an absolute lock height
     ///

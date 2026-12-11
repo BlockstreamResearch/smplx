@@ -35,8 +35,8 @@ type AttributeArgs = syn::punctuated::Punctuated<syn::Meta, syn::Token![,]>;
 ///
 /// The expansion is a `#[test]` function, named with [`SMPLX_TEST_MARKER`], that builds a
 /// [`TestContext`](crate::TestContext) in [`RegularMode`](crate::RegularMode) from the file named
-/// in [`TEST_ENV_NAME`] and passes it to the original function. The attribute takes no arguments
-/// yet; any given are parsed and ignored.
+/// in [`TEST_ENV_NAME`] and passes it to the original function. The attribute doesn't use any
+/// arguments: it parses any that are given and ignores them.
 ///
 /// # Errors
 ///

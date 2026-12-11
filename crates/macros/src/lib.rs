@@ -10,13 +10,17 @@ use proc_macro::TokenStream;
 
 /// Compiles a SimplicityHL contract at build time and generates its Rust bindings.
 ///
-/// The argument is the contract's path, as a string literal. The expansion is a module named
+/// The argument is the contract's path, as a string literal, relative to the crate's
+/// `CARGO_MANIFEST_DIR` unless it's absolute. The expansion is a module named
 /// `derived_` followed by the contract's name, holding the contract source and the types for its
 /// arguments and witness, such as `P2pkArguments` and `P2pkWitness` for `p2pk.simf`. A
 /// SimplicityHL compile error becomes a Rust compile error.
 ///
-/// `simplex build` writes the calls to this macro into `src/artifacts`, so projects rarely call
-/// it directly.
+/// The expansion also implements traits for a type named after the contract, such as
+/// `P2pkProgram`, which must be defined in the module that calls the macro. `simplex build`
+/// generates that type and the macro call together, in one file per contract under
+/// `src/artifacts` by default, so projects use the generated files rather than calling the macro
+/// directly.
 #[proc_macro]
 pub fn include_simf(tokenstream: TokenStream) -> TokenStream {
     let input = syn::parse_macro_input!(tokenstream as smplx_build::macros::parse::SynFilePath);
