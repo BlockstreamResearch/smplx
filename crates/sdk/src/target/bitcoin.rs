@@ -3,7 +3,6 @@ use std::sync::Arc;
 
 use simplicityhl::ast::{BitcoinJetHinter, JetHinter};
 use simplicityhl::simplicity::bitcoin::absolute::LockTime;
-use simplicityhl::simplicity::bitcoin::taproot::TaprootSpendInfo;
 use simplicityhl::simplicity::bitcoin::{
     Address, Block, OutPoint, Psbt, ScriptBuf, Sequence, Transaction, TxOut, Txid,
 };
@@ -46,6 +45,5 @@ impl Target for Bitcoin {
 }
 
 impl TargetHooks for Bitcoin {
-    type TaprootSpendInfo = TaprootSpendInfo;
     type Blinding = ();
 }

@@ -2,19 +2,20 @@ use std::sync::{Arc, OnceLock};
 
 use dyn_clone::DynClone;
 
-use simplicityhl::num::U256;
 use simplicityhl::simplicity::bitcoin::XOnlyPublicKey;
+use simplicityhl::simplicity::hashes::{hash160, sha256};
 use simplicityhl::simplicity::jet::JetEnvironment;
 use simplicityhl::simplicity::{Cmr, RedeemNode};
-use simplicityhl::{Arguments, Parameters, ResolvedType, TemplateProgramWitness, WitnessTypes, WitnessValues};
+use simplicityhl::{Arguments, Parameters, WitnessTypes, WitnessValues};
 use simplicityhl::{CompiledProgram, UnstableFeatures};
 
 use crate::global::GlobalConfig;
 use crate::program::logger::ProgramLogger;
 use crate::target::Target;
-use crate::utils::tr_unspendable_key;
+use crate::utils::{check_budget, tap_data_hash, tr_unspendable_key};
 
 use super::error::ProgramError;
+use super::unverified_env::UnverifiedEnv;
 
 /// What the [`Signer`](crate::signer::Signer) needs from a program to sign for and finalize a
 /// program input.
@@ -53,7 +54,7 @@ pub trait ProgramTrait<T: Target>: DynClone + Send + Sync {
     /// to print the output.
     ///
     /// Implementations must compare the pruned program's static cost with the budget from the
-    /// exact serialized witness stack they return. Use [`check_budget`](crate::utils::check_budget) for this check,
+    /// exact serialized witness stack they return. Use [`check_budget`] for this check,
     /// as the built-in `Program` does.
     ///
     /// # Errors
@@ -90,34 +91,6 @@ pub trait ProgramTrait<T: Target>: DynClone + Send + Sync {
     ) -> Result<Vec<Vec<u8>>, ProgramError>;
 }
 
-/// Static description of a program's inputs and integer literals. Implemented by `include_simf!()`.
-///
-/// The fuzz engine uses it to generate arguments and witnesses for a program it knows only by
-/// type.
-pub trait ProgramSchema {
-    /// Generated arguments struct.
-    type Arguments;
-
-    /// Generated witness struct.
-    type Witness;
-
-    /// Parameter names and types.
-    fn argument_types() -> Vec<(TemplateProgramWitness, ResolvedType)>;
-
-    /// Witness names and types.
-    fn witness_types() -> Vec<(TemplateProgramWitness, ResolvedType)>;
-
-    /// The integer literals in the source, sorted and without duplicates.
-    fn literals() -> Vec<U256>;
-}
-
-/// Creates a program of type `P` from arguments, for code that knows the program only by type,
-/// such as the fuzz engine. Implemented by `include_simf!()`.
-pub trait ProgramFactory<T: Target, P: AsRef<Program<T>> + Sized> {
-    /// Instantiates a program with the given arguments.
-    fn instantiate_program(args: impl Into<Arguments>) -> Box<P>;
-}
-
 /// A `SimplicityHL` program with its arguments, its Taproot internal key, and its storage slots.
 ///
 /// The program compiles on first use, and the result is cached and shared between clones. The
@@ -136,14 +109,81 @@ pub trait ProgramFactory<T: Target, P: AsRef<Program<T>> + Sized> {
 pub struct Program<T: Target> {
     source: Arc<str>,
     arguments: Arguments,
-    pub(super) pub_key: XOnlyPublicKey,
+    pub_key: XOnlyPublicKey,
     storage: Vec<Vec<u8>>,
     include_debug_symbols: Option<bool>,
     compiled: Arc<OnceLock<(CompiledProgram, Cmr)>>,
-    pub(super) spend_info: OnceLock<T::TaprootSpendInfo>,
+    spend_info: OnceLock<T::TaprootSpendInfo>,
 }
 
 dyn_clone::clone_trait_object!(<T> ProgramTrait<T> where T: Target);
+
+impl<T: Target> ProgramTrait<T> for Program<T> {
+    fn get_argument_types(&self) -> Result<Parameters, ProgramError> {
+        self.get_argument_types()
+    }
+
+    fn get_witness_types(&self) -> Result<WitnessTypes, ProgramError> {
+        self.get_witness_types()
+    }
+
+    fn get_env(&self, pst: &T::Pst, input_index: usize, network: &T::Network) -> Result<T::Env, ProgramError> {
+        let cmr = self.cmr()?;
+        let spent_outputs = T::spent_outputs(pst)?;
+
+        let Some(spent_output) = spent_outputs.get(input_index) else {
+            return Err(ProgramError::UtxoIndexOutOfBounds {
+                input_index,
+                utxo_count: spent_outputs.len(),
+            });
+        };
+
+        let expected = self.get_script_pubkey(network);
+        let actual = T::output_script(spent_output);
+
+        if *actual != expected {
+            return Err(ProgramError::ScriptPubkeyMismatch {
+                expected_hash: hash160::Hash::hash(T::script_bytes(&expected)).to_string(),
+                actual_hash: hash160::Hash::hash(T::script_bytes(actual)).to_string(),
+            });
+        }
+
+        T::env(
+            pst,
+            spent_outputs,
+            u32::try_from(input_index)?,
+            cmr,
+            self.taproot_spend_info()?,
+            network,
+        )
+    }
+
+    fn finalize(
+        &self,
+        pst: &T::Pst,
+        witness: &WitnessValues,
+        input_index: usize,
+        network: &T::Network,
+    ) -> Result<Vec<Vec<u8>>, ProgramError> {
+        let env = self.get_env(pst, input_index, network)?;
+        let pruned = self.prune(witness, input_index, &env)?;
+
+        self.witness_stack(&pruned)
+    }
+
+    fn finalize_unverified(
+        &self,
+        pst: &T::Pst,
+        witness: &WitnessValues,
+        input_index: usize,
+        network: &T::Network,
+    ) -> Result<Vec<Vec<u8>>, ProgramError> {
+        let env = self.get_env(pst, input_index, network)?;
+        let pruned = self.prune(witness, input_index, &UnverifiedEnv::<T>::new(&env))?;
+
+        self.witness_stack(&pruned)
+    }
+}
 
 impl<T: Target, P: ProgramTrait<T>> ProgramTrait<T> for &P {
     fn get_argument_types(&self) -> Result<Parameters, ProgramError> {
@@ -351,11 +391,51 @@ impl<T: Target> Program<T> {
         Ok(&self.load_with_cmr()?.0)
     }
 
-    pub(super) fn cmr(&self) -> Result<Cmr, ProgramError> {
+    /// The program's Taproot address on `network`, unconfidential on Elements.
+    ///
+    /// # Panics
+    /// Panics if the program doesn't compile.
+    #[must_use]
+    pub fn get_tr_address(&self, network: &T::Network) -> T::Address {
+        let spend_info = self.taproot_spend_info().unwrap_or_else(|error| panic!("{error}"));
+
+        T::tr_address(spend_info, network)
+    }
+
+    /// The script of the program's address on `network`, which locks the outputs the program
+    /// controls.
+    ///
+    /// # Panics
+    /// Panics if the program doesn't compile.
+    #[must_use]
+    pub fn get_script_pubkey(&self, network: &T::Network) -> T::Script {
+        T::address_script(&self.get_tr_address(network))
+    }
+
+    /// The SHA-256 hash of [`Program::get_script_pubkey`], as Esplora's `scripthash` endpoints
+    /// and the `jet::output_script_hash` family use.
+    ///
+    /// # Panics
+    /// Panics if the program doesn't compile.
+    #[must_use]
+    pub fn get_script_hash(&self, network: &T::Network) -> [u8; 32] {
+        sha256::Hash::hash(T::script_bytes(&self.get_script_pubkey(network))).to_byte_array()
+    }
+
+    /// The tapleaf hash of the program's leaf. Storage doesn't affect this hash.
+    ///
+    /// # Panics
+    /// Panics if the `SimplicityHL` compilation fails.
+    #[must_use]
+    pub fn get_tapleaf_hash(&self) -> [u8; 32] {
+        T::tapleaf_hash(self.cmr().unwrap_or_else(|error| panic!("{error}")))
+    }
+
+    fn cmr(&self) -> Result<Cmr, ProgramError> {
         Ok(self.load_with_cmr()?.1)
     }
 
-    pub(super) fn taproot_leaf_depths(total_leaves: usize) -> Vec<usize> {
+    fn taproot_leaf_depths(total_leaves: usize) -> Vec<usize> {
         assert!(total_leaves > 0, "Taproot tree must contain at least one leaf");
 
         let extra = total_leaves - 1;
@@ -368,7 +448,7 @@ impl<T: Target> Program<T> {
     }
 
     /// Satisfies the program with `witness` and prunes it by running it in `env`.
-    pub(super) fn prune(
+    fn prune(
         &self,
         witness: &WitnessValues,
         input_index: usize,
@@ -391,6 +471,42 @@ impl<T: Target> Program<T> {
         }
 
         Ok(pruned)
+    }
+
+    /// The spend data of the program's Taproot tree, built once and cached.
+    fn taproot_spend_info(&self) -> Result<&T::TaprootSpendInfo, ProgramError> {
+        if let Some(spend_info) = self.spend_info.get() {
+            return Ok(spend_info);
+        }
+
+        let depths = Self::taproot_leaf_depths(1 + self.storage.len());
+        let hidden: Vec<([u8; 32], usize)> = self
+            .storage
+            .iter()
+            .zip(depths.iter().skip(1))
+            .map(|(slot, depth)| (tap_data_hash(slot).to_byte_array(), *depth))
+            .collect();
+
+        let spend_info = T::taproot_spend_info(self.pub_key, self.cmr()?, depths[0], &hidden);
+
+        Ok(self.spend_info.get_or_init(|| spend_info))
+    }
+
+    /// The witness stack of a spend with `pruned`, checked against its budget.
+    fn witness_stack(&self, pruned: &RedeemNode) -> Result<Vec<Vec<u8>>, ProgramError> {
+        let (simplicity_program_bytes, simplicity_witness_bytes) = pruned.to_vec_with_witness();
+        let cmr = pruned.cmr();
+
+        let stack = vec![
+            simplicity_witness_bytes,
+            simplicity_program_bytes,
+            cmr.as_ref().to_vec(),
+            T::control_block(self.taproot_spend_info()?, self.cmr()?),
+        ];
+
+        check_budget(pruned.bounds().cost, &stack)?;
+
+        Ok(stack)
     }
 
     fn load_with_cmr(&self) -> Result<&(CompiledProgram, Cmr), ProgramError> {

@@ -2,7 +2,6 @@ use std::sync::Arc;
 
 use simplicityhl::ast::{ElementsJetHinter, JetHinter};
 use simplicityhl::elements::pset::PartiallySignedTransaction;
-use simplicityhl::elements::taproot::TaprootSpendInfo;
 use simplicityhl::elements::{Address, Block, LockTime, OutPoint, Script, Sequence, Transaction, TxOut, Txid};
 use simplicityhl::simplicity::jet::elements::ElementsEnv;
 
@@ -44,6 +43,5 @@ impl Target for Elements {
 }
 
 impl TargetHooks for Elements {
-    type TaprootSpendInfo = TaprootSpendInfo;
     type Blinding = Blinding;
 }

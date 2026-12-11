@@ -69,11 +69,10 @@ pub trait Target: sealed::TargetHooks + Copy + Debug + Default + Send + Sync + '
 }
 
 pub(crate) mod sealed {
-    use std::fmt::Debug;
+    use crate::program::hooks::ProgramHooks;
 
     #[doc(hidden)]
-    pub trait TargetHooks {
-        type TaprootSpendInfo: Clone + Debug + Send + Sync;
+    pub trait TargetHooks: ProgramHooks {
         type Blinding: Send + Sync;
     }
 }

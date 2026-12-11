@@ -1274,7 +1274,8 @@ mod tests {
 
         use simplicityhl::simplicity::bit_machine::ExecutionError;
 
-        use crate::program::{Program, ProgramError};
+        use crate::elements::Program;
+        use crate::program::ProgramError;
         use crate::transaction::ProgramInput;
 
         let signer = create_signer();
@@ -1294,7 +1295,7 @@ mod tests {
         ft.add_program_input(
             PartialInput::new(UTXO::explicit(
                 OutPoint::new(Txid::from_byte_array([0x02; 32]), 0),
-                program.get_tr_address(&signer.network).script_pubkey(),
+                program.get_script_pubkey(&signer.network),
                 1000,
                 signer.network.policy_asset(),
             )),
