@@ -96,7 +96,7 @@ impl<T: Target> Signer<T> {
     /// the signature for the input's witness.
     ///
     /// # Errors
-    /// Returns `SignerError::KeyMismatch` if the spent output is P2WPKH but locked to another key,
+    /// Returns `SignerError::KeyMismatch` if the spent output isn't the P2WPKH output of the key,
     /// `SignerError::InvalidDerivationPath` for a malformed `derivation_path`, and
     /// `SignerError::SighashConstruction` or `SignerError::TxExtraction` if the PSET is incomplete.
     pub fn sign_input(

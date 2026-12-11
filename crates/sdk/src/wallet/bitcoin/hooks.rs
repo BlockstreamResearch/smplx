@@ -58,10 +58,9 @@ mod tests {
     use crate::provider::{ProviderError, ProviderTrait};
     use crate::transaction::NativeSignature;
 
-    use super::*;
+    use crate::utils::TEST_MNEMONIC;
 
-    const MNEMONIC: &str =
-        "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+    use super::*;
 
     /// 2 sat/vB.
     const FEE_RATE: f64 = 2.0;
@@ -125,6 +124,17 @@ mod tests {
         }
     }
 
+    /// A regtest wallet whose provider lists the UTXOs `utxos` builds for the wallet, and
+    /// estimates `fee_rate` sat/vB for the next block, if given.
+    fn wallet_with(fee_rate: Option<f64>, utxos: impl FnOnce(&Wallet<Bitcoin>) -> Vec<UTXO>) -> Wallet<Bitcoin> {
+        let utxos = utxos(&Wallet::from_mnemonic(TEST_MNEMONIC, BitcoinNetwork::Regtest));
+        let fee_estimates = fee_rate
+            .map(|rate| HashMap::from([("1".to_string(), rate)]))
+            .unwrap_or_default();
+
+        Wallet::new(TEST_MNEMONIC, Box::new(StubProvider { utxos, fee_estimates }))
+    }
+
     fn coin(wallet: &Wallet<Bitcoin>, vout: u32, amount: u64) -> UTXO {
         UTXO::new(
             OutPoint::new(Txid::from_byte_array([0x02; 32]), vout),
@@ -139,14 +149,13 @@ mod tests {
 
     #[test]
     fn finalize_adds_the_largest_utxo_and_change() {
-        let offline = Wallet::<Bitcoin>::from_mnemonic(MNEMONIC, BitcoinNetwork::Regtest);
-        let utxos = vec![
-            coin(&offline, 0, 30_000),
-            coin(&offline, 1, 200_000),
-            coin(&offline, 2, 80_000),
-        ];
-        let fee_estimates = HashMap::from([("1".to_string(), FEE_RATE)]);
-        let wallet = Wallet::<Bitcoin>::new(MNEMONIC, Box::new(StubProvider { utxos, fee_estimates }));
+        let wallet = wallet_with(Some(FEE_RATE), |wallet| {
+            vec![
+                coin(wallet, 0, 30_000),
+                coin(wallet, 1, 200_000),
+                coin(wallet, 2, 80_000),
+            ]
+        });
 
         let mut ft = FinalTransaction::new();
         ft.add_output(PartialOutput::new(ScriptBuf::new_op_return([]), 100_000));
@@ -166,10 +175,7 @@ mod tests {
 
     #[test]
     fn finalize_without_estimates_pays_the_minimum_relay_rate() {
-        let offline = Wallet::<Bitcoin>::from_mnemonic(MNEMONIC, BitcoinNetwork::Regtest);
-        let utxos = vec![coin(&offline, 0, 200_000)];
-        let fee_estimates = HashMap::new();
-        let wallet = Wallet::<Bitcoin>::new(MNEMONIC, Box::new(StubProvider { utxos, fee_estimates }));
+        let wallet = wallet_with(None, |wallet| vec![coin(wallet, 0, 200_000)]);
 
         let mut ft = FinalTransaction::new();
         ft.add_output(PartialOutput::new(ScriptBuf::new_op_return([]), 100_000));
@@ -181,7 +187,7 @@ mod tests {
 
     #[test]
     fn small_change_goes_to_the_fee() {
-        let wallet = Wallet::<Bitcoin>::from_mnemonic(MNEMONIC, BitcoinNetwork::Regtest);
+        let wallet = Wallet::<Bitcoin>::from_mnemonic(TEST_MNEMONIC, BitcoinNetwork::Regtest);
 
         let mut ft = FinalTransaction::new();
         ft.add_input(

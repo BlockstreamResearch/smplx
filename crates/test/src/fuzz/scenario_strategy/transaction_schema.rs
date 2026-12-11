@@ -36,7 +36,7 @@ impl FuzzTransactionSchema {
             literals.extend(asset.map(|asset| U256::from_byte_array(asset.to_byte_array())));
 
             if !script.is_empty() {
-                literals.push(U256::from_byte_array(hash_script(script)));
+                literals.push(U256::from_byte_array(hash_script(script.as_bytes())));
             }
         }
 

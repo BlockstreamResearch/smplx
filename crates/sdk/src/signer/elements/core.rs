@@ -27,19 +27,19 @@ impl Signer<Elements> {
                 sighash_cache,
                 None,
                 self.descriptor.get_network().genesis_block_hash(),
-            )?
+            )
+            .map_err(|e| SignerError::SighashConstruction(e.to_string()))?
             .to_secp_msg();
 
         let private_key = self.get_private_key_at(derivation_path)?;
         let public_key = private_key.public_key(&self.secp);
 
-        let script_pubkey = pst.inputs()[input_index]
+        let key_script = Script::new_v0_wpkh(&public_key.wpubkey_hash().expect("the key is compressed"));
+
+        if pst.inputs()[input_index]
             .witness_utxo
             .as_ref()
-            .map(|utxo| &utxo.script_pubkey);
-
-        if let Some(script_pubkey) = script_pubkey.filter(|script| script.is_v0_p2wpkh())
-            && *script_pubkey != Script::new_v0_wpkh(&public_key.wpubkey_hash().expect("the key is compressed"))
+            .is_none_or(|utxo| utxo.script_pubkey != key_script)
         {
             return Err(SignerError::KeyMismatch(input_index));
         }

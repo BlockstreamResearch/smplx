@@ -124,6 +124,8 @@ mod tests {
 
     use crate::elements::{ElementsNetwork, Wallet};
 
+    use crate::utils::TEST_MNEMONIC;
+
     use super::*;
 
     #[test]
@@ -160,10 +162,7 @@ mod tests {
     }
 
     fn explicit(network: &ElementsNetwork, amount: u64) -> UTXO {
-        const MNEMONIC: &str =
-            "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
-
-        let wallet = Wallet::from_mnemonic(MNEMONIC, *network);
+        let wallet = Wallet::from_mnemonic(TEST_MNEMONIC, *network);
 
         UTXO {
             outpoint: OutPoint::new(Txid::from_byte_array(Default::default()), 0),

@@ -1,5 +1,4 @@
-#[cfg(feature = "provider")]
-mod esplora;
+mod hooks;
 mod network;
 
 pub use network::{

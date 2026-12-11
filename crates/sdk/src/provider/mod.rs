@@ -7,6 +7,7 @@ pub mod error;
 /// Types and definitions for interacting specifically with an Esplora REST API provider backend.
 #[cfg(feature = "provider")]
 pub mod esplora;
+pub(crate) mod hooks;
 /// Submodules and definitions handling direct JSON-RPC interfacing with backing Bitcoin/Elements core nodes.
 #[cfg(feature = "provider")]
 pub mod rpc;

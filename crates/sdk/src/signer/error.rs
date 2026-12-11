@@ -17,20 +17,16 @@ pub enum SignerError {
     #[error("Failed to extract tx from pst: {0}")]
     TxExtraction(#[from] simplicityhl::elements::pset::Error),
 
-    /// Error indicating failure to construct sighash for input spending.
+    /// Error indicating failure to construct the sighash of a native input, with the reason.
     #[error("Failed to construct a message for the input spending: {0}")]
-    SighashConstruction(#[from] elements_miniscript::psbt::SighashError),
-
-    /// Error indicating failure to construct the sighash of a Bitcoin PSBT input.
-    #[error("Failed to construct a message for the input spending: {0}")]
-    PsbtSighash(#[from] simplicityhl::simplicity::bitcoin::psbt::SignError),
+    SighashConstruction(String),
 
     /// A derivation path doesn't have exactly two unhardened steps, such as `0/5`.
     #[error("The derivation path `{0}` must have exactly two unhardened steps, such as 0/5")]
     InvalidDerivationPath(DerivationPath),
 
-    /// A native input spends a P2WPKH output locked to a different key than the one at its
-    /// derivation path.
-    #[error("Input {0} is locked to a different key than the one at its derivation path")]
+    /// A native input spends an output other than the P2WPKH output of the key at its derivation
+    /// path.
+    #[error("Input {0} isn't the P2WPKH output of the key at its derivation path")]
     KeyMismatch(usize),
 }

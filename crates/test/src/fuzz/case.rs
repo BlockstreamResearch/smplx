@@ -104,10 +104,11 @@ impl<'a> FuzzCase<'a> {
     /// Panics when the transaction has no input `index`.
     pub fn input_script_hash(&self, index: usize) -> [u8; 32] {
         hash_script(
-            &self.transaction.inputs()[index]
+            self.transaction.inputs()[index]
                 .partial_input
                 .witness_utxo
-                .script_pubkey,
+                .script_pubkey
+                .as_bytes(),
         )
     }
 
@@ -143,7 +144,7 @@ impl<'a> FuzzCase<'a> {
     /// # Panics
     /// Panics when the transaction has no output `index`.
     pub fn output_script_hash(&self, index: usize) -> [u8; 32] {
-        hash_script(&self.transaction.outputs()[index].script_pubkey)
+        hash_script(self.transaction.outputs()[index].script_pubkey.as_bytes())
     }
 
     /// The asset of output `index`.

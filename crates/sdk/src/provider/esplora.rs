@@ -1,4 +1,4 @@
-use std::fmt::Display;
+use std::collections::HashMap;
 use std::time::Duration;
 
 use serde::Deserialize;
@@ -8,8 +8,10 @@ use ureq::http::{Response, StatusCode};
 use ureq::{Agent, Body};
 
 use crate::target::Target;
+use crate::transaction::TxReceipt;
+use crate::utils::hash_script;
 
-use super::core::{DEFAULT_CONFIRMATION_ATTEMPTS, DEFAULT_ESPLORA_TIMEOUT_SECS};
+use super::core::{DEFAULT_CONFIRMATION_ATTEMPTS, DEFAULT_ESPLORA_TIMEOUT_SECS, ProviderTrait};
 use super::error::ProviderError;
 
 /// A provider that talks to an Esplora REST API, such as
@@ -34,7 +36,7 @@ pub struct EsploraProvider<T: Target> {
     /// it gives up after about 1 second or about 90 seconds.
     pub confirmation_attempts: u32,
     /// The HTTP client, which keeps the connection pool.
-    pub(super) agent: Agent,
+    agent: Agent,
 }
 
 #[derive(Deserialize)]
@@ -69,8 +71,67 @@ impl<T: Target> EsploraProvider<T> {
         }
     }
 
-    /// Posts the hex of a transaction to `/tx`, returning the txid the API answers with.
-    pub(super) fn post_transaction(&self, tx_hex: String) -> Result<String, ProviderError> {
+    /// Parses the JSON body of a 200 response to a GET of `path`.
+    pub(super) fn get_json<R: DeserializeOwned>(&self, path: &str) -> Result<R, ProviderError> {
+        self.get(path)?
+            .body_mut()
+            .read_json()
+            .map_err(|e| ProviderError::Deserialize(e.to_string()))
+    }
+
+    /// Sends a GET to `path` under the Esplora URL, whatever the response status.
+    fn request(&self, path: &str) -> Result<Response<Body>, ProviderError> {
+        self.agent
+            .get(format!("{}{path}", self.esplora_url))
+            .config()
+            .timeout_global(Some(self.timeout))
+            .build()
+            .call()
+            .map_err(|e| ProviderError::Request(e.to_string()))
+    }
+
+    /// Sends a GET to `path`, failing unless the response status is 200.
+    fn get(&self, path: &str) -> Result<Response<Body>, ProviderError> {
+        let response = self.request(path)?;
+        let status = response.status();
+
+        if status != StatusCode::OK {
+            return Err(ProviderError::Request(format!(
+                "HTTP {}: {}",
+                status.as_u16(),
+                status.canonical_reason().unwrap_or_default()
+            )));
+        }
+
+        Ok(response)
+    }
+
+    fn get_text(&self, path: &str) -> Result<String, ProviderError> {
+        let text = self
+            .get(path)?
+            .body_mut()
+            .read_to_string()
+            .map_err(|e| ProviderError::Deserialize(e.to_string()))?;
+
+        Ok(text.trim().to_owned())
+    }
+
+    /// The body of a 200 response to a GET of `path`, up to 10 MiB, which holds any Liquid or
+    /// Bitcoin block.
+    fn get_bytes(&self, path: &str) -> Result<Vec<u8>, ProviderError> {
+        self.get(path)?
+            .body_mut()
+            .read_to_vec()
+            .map_err(|e| ProviderError::Deserialize(e.to_string()))
+    }
+}
+
+impl<T: Target> ProviderTrait<T> for EsploraProvider<T> {
+    fn get_network(&self) -> &T::Network {
+        &self.network
+    }
+
+    fn broadcast_transaction(&self, tx: &T::Transaction) -> Result<TxReceipt<'_, T>, ProviderError> {
         let url = format!("{}/tx", self.esplora_url);
 
         let mut response = self
@@ -79,7 +140,7 @@ impl<T: Target> EsploraProvider<T> {
             .config()
             .timeout_global(Some(self.timeout))
             .build()
-            .send(tx_hex)
+            .send(T::serialize_transaction(tx))
             .map_err(|e| ProviderError::Request(e.to_string()))?;
 
         let status = response.status();
@@ -98,13 +159,22 @@ impl<T: Target> EsploraProvider<T> {
             });
         }
 
-        Ok(body)
+        let expected = T::txid(tx);
+        let returned = T::parse_txid(&body)?;
+
+        if returned != expected {
+            return Err(ProviderError::UnexpectedTxid {
+                expected: expected.to_string(),
+                returned: returned.to_string(),
+            });
+        }
+
+        Ok(TxReceipt::new(self, returned))
     }
 
-    /// Polls the status of `txid` every `poll` until the transaction confirms, at most
-    /// `confirmation_attempts` times.
-    pub(super) fn wait_confirmed(&self, txid: &impl Display, poll: Duration) -> Result<(), ProviderError> {
+    fn wait(&self, txid: &T::Txid) -> Result<(), ProviderError> {
         let path = format!("/tx/{txid}/status");
+        let poll = T::confirmation_poll(&self.network);
 
         for _ in 0..self.confirmation_attempts {
             let mut response = self.request(&path)?;
@@ -130,70 +200,74 @@ impl<T: Target> EsploraProvider<T> {
         Err(ProviderError::Confirmation)
     }
 
-    /// The height of the chain tip.
-    pub(super) fn tip_height(&self) -> Result<u32, ProviderError> {
+    fn fetch_tip_height(&self) -> Result<u32, ProviderError> {
         self.get_text("/blocks/tip/height")?
             .parse()
             .map_err(|e: std::num::ParseIntError| ProviderError::Deserialize(e.to_string()))
     }
 
-    /// The timestamp of the block with `block_hash`.
-    pub(super) fn block_timestamp(&self, block_hash: &str) -> Result<u64, ProviderError> {
-        let block: EsploraBlock = self.get_json(&format!("/block/{block_hash}"))?;
+    fn fetch_tip_block_hash(&self) -> Result<String, ProviderError> {
+        self.get_text("/blocks/tip/hash")
+    }
+
+    fn fetch_tip_timestamp(&self) -> Result<u64, ProviderError> {
+        let tip_hash = self.fetch_tip_block_hash()?;
+        let block: EsploraBlock = self.get_json(&format!("/block/{tip_hash}"))?;
 
         Ok(block.timestamp)
     }
 
-    /// Sends a GET to `path` under the Esplora URL, whatever the response status.
-    pub(super) fn request(&self, path: &str) -> Result<Response<Body>, ProviderError> {
-        self.agent
-            .get(format!("{}{path}", self.esplora_url))
-            .config()
-            .timeout_global(Some(self.timeout))
-            .build()
-            .call()
-            .map_err(|e| ProviderError::Request(e.to_string()))
+    fn fetch_block_hash_at_height(&self, block_height: u32) -> Result<String, ProviderError> {
+        self.get_text(&format!("/block-height/{block_height}"))
     }
 
-    /// Sends a GET to `path`, failing unless the response status is 200.
-    pub(super) fn get(&self, path: &str) -> Result<Response<Body>, ProviderError> {
-        let response = self.request(path)?;
-        let status = response.status();
+    fn fetch_block_txids(&self, block_hash: &str) -> Result<Vec<T::Txid>, ProviderError> {
+        let txids: Vec<String> = self.get_json(&format!("/block/{block_hash}/txids"))?;
 
-        if status != StatusCode::OK {
-            return Err(ProviderError::Request(format!(
-                "HTTP {}: {}",
-                status.as_u16(),
-                status.canonical_reason().unwrap_or_default()
-            )));
+        txids.iter().map(|txid| T::parse_txid(txid)).collect()
+    }
+
+    fn fetch_block(&self, block_hash: &str) -> Result<T::Block, ProviderError> {
+        let expected = T::parse_block_hash(block_hash)?;
+
+        let block = T::deserialize_block(&self.get_bytes(&format!("/block/{expected}/raw"))?)?;
+        let returned = T::block_hash(&block);
+
+        if returned != expected {
+            return Err(ProviderError::UnexpectedBlockHash {
+                expected: expected.to_string(),
+                returned: returned.to_string(),
+            });
         }
 
-        Ok(response)
+        Ok(block)
     }
 
-    pub(super) fn get_text(&self, path: &str) -> Result<String, ProviderError> {
-        let text = self
-            .get(path)?
-            .body_mut()
-            .read_to_string()
-            .map_err(|e| ProviderError::Deserialize(e.to_string()))?;
+    fn fetch_transaction(&self, txid: &T::Txid) -> Result<T::Transaction, ProviderError> {
+        let transaction = T::deserialize_transaction(&self.get_bytes(&format!("/tx/{txid}/raw"))?)?;
+        let returned = T::txid(&transaction);
 
-        Ok(text.trim().to_owned())
+        if returned != *txid {
+            return Err(ProviderError::UnexpectedTxid {
+                expected: txid.to_string(),
+                returned: returned.to_string(),
+            });
+        }
+
+        Ok(transaction)
     }
 
-    pub(super) fn get_json<R: DeserializeOwned>(&self, path: &str) -> Result<R, ProviderError> {
-        self.get(path)?
-            .body_mut()
-            .read_json()
-            .map_err(|e| ProviderError::Deserialize(e.to_string()))
+    fn fetch_address_utxos(&self, address: &T::Address) -> Result<Vec<T::Utxo>, ProviderError> {
+        T::esplora_utxos(self, &format!("/address/{address}/utxo"), &T::address_script(address))
     }
 
-    /// The body of a 200 response to a GET of `path`, up to 10 MiB, which holds any Liquid or
-    /// Bitcoin block.
-    pub(super) fn get_bytes(&self, path: &str) -> Result<Vec<u8>, ProviderError> {
-        self.get(path)?
-            .body_mut()
-            .read_to_vec()
-            .map_err(|e| ProviderError::Deserialize(e.to_string()))
+    fn fetch_scripthash_utxos(&self, script: &T::Script) -> Result<Vec<T::Utxo>, ProviderError> {
+        let scripthash = hex::encode(hash_script(T::script_bytes(script)));
+
+        T::esplora_utxos(self, &format!("/scripthash/{scripthash}/utxo"), script)
+    }
+
+    fn fetch_fee_estimates(&self) -> Result<HashMap<String, f64>, ProviderError> {
+        self.get_json("/fee-estimates")
     }
 }

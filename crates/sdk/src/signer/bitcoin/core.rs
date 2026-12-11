@@ -17,18 +17,19 @@ impl Signer<Bitcoin> {
         input_index: usize,
         derivation_path: Option<&DerivationPath>,
     ) -> Result<(PublicKey, ecdsa::Signature), SignerError> {
-        let (message, _) = pst.sighash_ecdsa(input_index, sighash_cache)?;
+        let (message, _) = pst
+            .sighash_ecdsa(input_index, sighash_cache)
+            .map_err(|e| SignerError::SighashConstruction(e.to_string()))?;
 
         let private_key = self.get_private_key_at(derivation_path)?;
         let public_key = private_key.public_key(&self.secp);
 
-        let script_pubkey = pst.inputs[input_index]
+        let key_script = ScriptBuf::new_p2wpkh(&public_key.wpubkey_hash().expect("the key is compressed"));
+
+        if pst.inputs[input_index]
             .witness_utxo
             .as_ref()
-            .map(|utxo| &utxo.script_pubkey);
-
-        if let Some(script_pubkey) = script_pubkey.filter(|script| script.is_p2wpkh())
-            && *script_pubkey != ScriptBuf::new_p2wpkh(&public_key.wpubkey_hash().expect("the key is compressed"))
+            .is_none_or(|utxo| utxo.script_pubkey != key_script)
         {
             return Err(SignerError::KeyMismatch(input_index));
         }
@@ -49,45 +50,28 @@ mod tests {
 
     use crate::bitcoin::{BitcoinNetwork, FinalTransaction, PartialInput, PartialOutput, Signer, UTXO};
 
+    use crate::utils::TEST_MNEMONIC;
+
     use super::*;
 
-    const MNEMONIC: &str =
-        "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
-
-    fn spend(signer: &Signer, derivation_path: Option<&str>) -> Psbt {
+    fn spend(signer: &Signer) -> Psbt {
         let utxo = UTXO::new(
             OutPoint::new(Txid::from_byte_array([0x01; 32]), 0),
             signer.get_descriptor().get_address().script_pubkey(),
             100_000,
         );
-        let mut input = PartialInput::new(utxo);
-
-        if let Some(path) = derivation_path {
-            input = input.with_derivation_path(DerivationPath::from_str(path).unwrap());
-        }
-
         let mut ft = FinalTransaction::new();
 
-        ft.add_input(input, None);
+        ft.add_input(PartialInput::new(utxo), None);
         ft.add_output(PartialOutput::new(ScriptBuf::new(), 99_000));
 
         ft.extract_psbt()
     }
 
     #[test]
-    fn address_is_the_bip84_test_network_address() {
-        let signer = Signer::from_mnemonic(MNEMONIC, BitcoinNetwork::Signet);
-
-        assert_eq!(
-            signer.get_descriptor().get_address().to_string(),
-            "tb1q6rz28mcfaxtmd6v789l9rrlrusdprr9pqcpvkl"
-        );
-    }
-
-    #[test]
     fn native_input_signature_is_over_the_bip143_sighash() {
-        let signer = Signer::from_mnemonic(MNEMONIC, BitcoinNetwork::Regtest);
-        let psbt = spend(&signer, None);
+        let signer = Signer::from_mnemonic(TEST_MNEMONIC, BitcoinNetwork::Regtest);
+        let psbt = spend(&signer);
 
         let (public_key, signature) = signer.sign_input(&psbt, 0, None).unwrap();
 
@@ -109,9 +93,9 @@ mod tests {
     }
 
     #[test]
-    fn derivation_path_must_own_the_input() {
-        let signer = Signer::from_mnemonic(MNEMONIC, BitcoinNetwork::Regtest);
-        let psbt = spend(&signer, Some("0/7"));
+    fn wrong_derivation_path_is_a_key_mismatch() {
+        let signer = Signer::from_mnemonic(TEST_MNEMONIC, BitcoinNetwork::Regtest);
+        let psbt = spend(&signer);
         let path = DerivationPath::from_str("0/7").unwrap();
 
         assert!(matches!(

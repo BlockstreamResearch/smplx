@@ -1,12 +1,17 @@
 use bip39::{Mnemonic, WordCount};
 
-use simplicityhl::elements::{AssetEntropy, AssetId, ContractHash, OutPoint, Script, encode};
+use simplicityhl::elements::{AssetEntropy, AssetId, ContractHash, OutPoint, encode};
 use simplicityhl::simplicity::Cost;
 use simplicityhl::simplicity::bitcoin::secp256k1;
 use simplicityhl::simplicity::bitcoin::{Amount, Weight};
 use simplicityhl::simplicity::hashes::{HashEngine, sha256};
 
 use crate::program::ProgramError;
+
+/// The BIP39 test mnemonic that the sdk's tests derive their keys from.
+#[cfg(test)]
+pub(crate) const TEST_MNEMONIC: &str =
+    "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 
 /// Generates a random mnemonic with 12 words.
 ///
@@ -60,10 +65,10 @@ pub fn tap_data_hash(data: &[u8]) -> sha256::Hash {
     tagged_hash("TapData", data)
 }
 
-/// The SHA-256 hash of the script's bytes, the `scripthash` that Esplora indexes outputs by.
+/// The SHA-256 hash of a script's bytes, the `scripthash` that Esplora indexes outputs by.
 #[must_use]
-pub fn hash_script(script: &Script) -> [u8; 32] {
-    sha256::Hash::hash(script.as_bytes()).to_byte_array()
+pub fn hash_script(script: &[u8]) -> [u8; 32] {
+    sha256::Hash::hash(script).to_byte_array()
 }
 
 /// Converts Satoshi amount into BTC.

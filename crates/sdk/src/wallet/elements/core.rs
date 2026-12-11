@@ -87,7 +87,7 @@ mod tests {
 
     use simplicityhl::WitnessValues;
     use simplicityhl::elements::confidential::{Asset, AssetBlindingFactor, Value, ValueBlindingFactor};
-    use simplicityhl::elements::{OutPoint, Script, Transaction, TxOut, TxOutSecrets, Txid};
+    use simplicityhl::elements::{Block, OutPoint, Script, Transaction, TxOut, TxOutSecrets, Txid};
 
     use elements_miniscript::bitcoin::bip32::DerivationPath;
 
@@ -99,14 +99,11 @@ mod tests {
     use crate::provider::{ProviderError, ProviderTrait};
     use crate::signer::SignerError;
     use crate::transaction::{FinalTransactionError, NativeSignature, PartialInputError};
-    use crate::utils::random_mnemonic;
+    use crate::utils::{TEST_MNEMONIC, random_mnemonic};
 
     use simplicityhl::elements::Address;
 
     use super::*;
-
-    const MNEMONIC: &str =
-        "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 
     struct StubProvider {
         network: ElementsNetwork,
@@ -154,7 +151,7 @@ mod tests {
             unimplemented!()
         }
 
-        fn fetch_block(&self, _: &str) -> Result<simplicityhl::elements::Block, ProviderError> {
+        fn fetch_block(&self, _: &str) -> Result<Block, ProviderError> {
             unimplemented!()
         }
 
@@ -169,9 +166,9 @@ mod tests {
 
     fn wallet_with(utxos: impl FnOnce(&Wallet) -> Vec<UTXO>) -> Wallet {
         let network = ElementsNetwork::default_regtest();
-        let utxos = utxos(&Wallet::from_mnemonic(MNEMONIC, network));
+        let utxos = utxos(&Wallet::from_mnemonic(TEST_MNEMONIC, network));
 
-        Wallet::new(MNEMONIC, Box::new(StubProvider { network, utxos }))
+        Wallet::new(TEST_MNEMONIC, Box::new(StubProvider { network, utxos }))
     }
 
     fn explicit_coin(wallet: &Wallet, vout: u32, amount: u64) -> UTXO {
@@ -416,7 +413,7 @@ mod tests {
         ft.add_input(
             PartialInput::new(UTXO::explicit(
                 OutPoint::new(Txid::from_byte_array([0x01; 32]), 0),
-                Script::new(),
+                wallet.get_address().script_pubkey(),
                 1000,
                 wallet.get_network().policy_asset(),
             )),
