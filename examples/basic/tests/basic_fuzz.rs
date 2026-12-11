@@ -1,8 +1,8 @@
-use simplex::{FuzzMode, TestContext};
+use simplex::elements::{FinalTransaction, FuzzMode, PartialInput, ProgramInput, TestContext};
 
 use simplex::fuzz::Scenario;
 use simplex::fuzz::proptest::test_runner::RngSeed;
-use simplex::transaction::{FinalTransaction, PartialInput, ProgramInput, ProgramSignature};
+use simplex::transaction::ProgramSignature;
 
 use simplex_example::artifacts::exceptional_contract::ExceptionalContractProgram;
 use simplex_example::artifacts::p2pk::P2pkProgram;

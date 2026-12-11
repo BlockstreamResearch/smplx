@@ -1,14 +1,14 @@
 use simplex::constants::DUMMY_SIGNATURE;
 use simplex::either::Either;
+use simplex::elements::{FinalTransaction, PartialInput, ProgramInput, Script};
 use simplex::program::ProgramError;
 use simplex::signer::SignerError;
-use simplex::simplicityhl::elements::Script;
-use simplex::transaction::{FinalTransaction, PartialInput, ProgramInput, ProgramSignature};
+use simplex::transaction::ProgramSignature;
 
 use simplex_fixtures::artifacts::budget::BudgetProgram;
 use simplex_fixtures::artifacts::budget::derived_budget::{BudgetArguments, BudgetWitness};
 
-fn get_budget(context: &simplex::TestContext) -> (BudgetProgram, Script) {
+fn get_budget(context: &simplex::elements::TestContext) -> (BudgetProgram, Script) {
     let signer = context.get_default_signer();
 
     let arguments = BudgetArguments {
@@ -23,7 +23,7 @@ fn get_budget(context: &simplex::TestContext) -> (BudgetProgram, Script) {
 
 /// Funds the budget program and assembles a spend of it along `sig_path`.
 fn spend_budget(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     witness: BudgetWitness,
     sig_path: &str,
 ) -> anyhow::Result<FinalTransaction> {
@@ -72,7 +72,7 @@ fn assert_insufficient_budget<T>(result: Result<T, SignerError>) {
 
 /// The node accepts a program whose cost fits the budget, so the local check is not stricter than consensus.
 #[simplex::test]
-fn test_within_budget_is_accepted(context: simplex::TestContext) -> anyhow::Result<()> {
+fn test_within_budget_is_accepted(context: simplex::elements::TestContext) -> anyhow::Result<()> {
     let signer = context.get_default_signer();
 
     let witness = BudgetWitness {
@@ -89,7 +89,7 @@ fn test_within_budget_is_accepted(context: simplex::TestContext) -> anyhow::Resu
 
 /// The signer rejects an over-budget program before the transaction reaches the node.
 #[simplex::test]
-fn test_over_budget_is_rejected_before_broadcast(context: simplex::TestContext) -> anyhow::Result<()> {
+fn test_over_budget_is_rejected_before_broadcast(context: simplex::elements::TestContext) -> anyhow::Result<()> {
     let signer = context.get_default_signer();
 
     let witness = BudgetWitness {
@@ -104,7 +104,7 @@ fn test_over_budget_is_rejected_before_broadcast(context: simplex::TestContext) 
 }
 
 #[simplex::test]
-fn test_fee_estimation_reports_over_budget(context: simplex::TestContext) -> anyhow::Result<()> {
+fn test_fee_estimation_reports_over_budget(context: simplex::elements::TestContext) -> anyhow::Result<()> {
     let signer = context.get_default_signer();
 
     let witness = BudgetWitness {

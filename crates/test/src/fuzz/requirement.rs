@@ -5,7 +5,7 @@ use simplicityhl::either::Either;
 use simplicityhl::value::ValueInner;
 use simplicityhl::{TemplateProgramWitness, Value, WitnessNameToValueMap, WitnessValues};
 
-use smplx_sdk::transaction::FinalTransaction;
+use smplx_sdk::elements::FinalTransaction;
 
 use crate::fuzz::mutations::UtxoMap;
 use crate::fuzz::program_scenario::FuzzProgramScenario;

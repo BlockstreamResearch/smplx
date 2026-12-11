@@ -1,10 +1,8 @@
-use simplex::simplicityhl::elements::AssetId;
+use simplex::elements::{AssetId, FinalTransaction, IssuanceInput, PartialInput, PartialOutput, Signer};
 use simplex::simplicityhl::elements::confidential::{AssetBlindingFactor, ValueBlindingFactor};
 use simplex::simplicityhl::elements::secp256k1_zkp::SECP256K1;
 
-use simplex::signer::Signer;
-use simplex::transaction::partial_input::IssuanceInput;
-use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput};
+use simplex::transaction::NativeSignature;
 
 fn make_confidential_to_bob(alice: &Signer, bob: &Signer, asset: AssetId) -> anyhow::Result<()> {
     let mut ft = FinalTransaction::new();
@@ -51,7 +49,7 @@ fn issue_confidential_to_alice(alice: &Signer, bob: &Signer) -> anyhow::Result<(
 }
 
 #[simplex::test]
-fn confidential_test(context: simplex::TestContext) -> anyhow::Result<()> {
+fn confidential_test(context: simplex::elements::TestContext) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
     let alice = context.get_default_signer();
     let bob = context.random_signer();
@@ -67,7 +65,7 @@ fn confidential_test(context: simplex::TestContext) -> anyhow::Result<()> {
 }
 
 #[simplex::test]
-fn output_keeps_its_chosen_blinding_factors(context: simplex::TestContext) -> anyhow::Result<()> {
+fn output_keeps_its_chosen_blinding_factors(context: simplex::elements::TestContext) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
     let signer = context.get_default_signer();
     let asset_bf = AssetBlindingFactor::from_slice(&[0x01; 32])?;

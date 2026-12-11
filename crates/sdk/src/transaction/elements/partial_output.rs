@@ -4,7 +4,7 @@ use simplicityhl::elements::confidential::{AssetBlindingFactor, ValueBlindingFac
 use simplicityhl::elements::pset::Output;
 use simplicityhl::elements::{AssetId, Script};
 
-/// An output of a [`FinalTransaction`](super::FinalTransaction), with an explicit amount and asset
+/// An output of a [`FinalTransaction`](crate::transaction::FinalTransaction), with an explicit amount and asset
 /// that the signer blinds if it has a blinding key.
 ///
 /// A fee output is `PartialOutput::new(Script::new(), fee, network.policy_asset())`. The signer's

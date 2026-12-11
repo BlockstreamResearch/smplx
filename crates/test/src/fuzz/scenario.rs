@@ -4,9 +4,7 @@ use std::panic::{self, AssertUnwindSafe};
 
 use simplicityhl::WitnessNameToValueMap;
 
-use smplx_sdk::program::Program;
-use smplx_sdk::signer::Signer;
-use smplx_sdk::transaction::{FinalTransaction, PartialInput, ProgramInput};
+use smplx_sdk::elements::{FinalTransaction, PartialInput, Program, ProgramInput, Signer};
 
 use crate::execution::SetupError;
 use crate::fuzz::FuzzProgramTrait;
@@ -481,7 +479,7 @@ mod tests {
     use simplicityhl::value::ValueConstructible;
     use simplicityhl::{Arguments, ResolvedType, TemplateProgramWitness, Value, WitnessValues};
 
-    use smplx_sdk::transaction::{PartialOutput, UTXO};
+    use smplx_sdk::elements::{PartialOutput, UTXO};
 
     use crate::fuzz::program_strategy::FuzzProgramStrategy;
     use crate::fuzz::witness_path::WitnessPath;

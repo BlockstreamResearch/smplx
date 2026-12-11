@@ -12,11 +12,10 @@ use simplicityhl::types::StructuralType;
 use simplicityhl::value::StructuralValue;
 use simplicityhl::{ResolvedType, TemplateProgramWitness, Value, WitnessNameToValueMap, WitnessValues};
 
-use smplx_sdk::signer::Signer as SdkSigner;
-use smplx_sdk::transaction::partial_input::IssuanceInput;
-use smplx_sdk::transaction::{
-    ChangeOutput, FinalTransaction, NativeSignature, PartialInput, PartialOutput, ProgramInput, ProgramSignature, UTXO,
+use smplx_sdk::elements::{
+    ChangeOutput, FinalTransaction, IssuanceInput, PartialInput, PartialOutput, ProgramInput, Signer as SdkSigner, UTXO,
 };
+use smplx_sdk::transaction::{NativeSignature, ProgramSignature};
 
 use wasm_bindgen::prelude::*;
 
@@ -803,8 +802,7 @@ mod tests {
         TxOutSecrets, Txid,
     };
 
-    use smplx_sdk::provider::SimplicityNetwork;
-    use smplx_sdk::transaction::{IssuanceDetails as SdkIssuanceDetails, PartialInput, UTXO};
+    use smplx_sdk::elements::{ElementsNetwork, IssuanceDetails as SdkIssuanceDetails, PartialInput, UTXO};
     use smplx_sdk::utils::asset_entropy;
 
     use wasm_bindgen::JsError;
@@ -1106,7 +1104,7 @@ mod tests {
 
         // Read the issuance back the way Elements does. A null blinding nonce would make
         // this a new issuance of another asset.
-        let (pst, _) = builder.transaction.extract_pst().unwrap();
+        let (pst, _) = builder.transaction.extract_pset().unwrap();
         let input = &pst.inputs()[0];
         let (asset, minted_token) = input.issuance_ids();
 
@@ -1214,7 +1212,7 @@ mod tests {
 
     #[test]
     fn program_inputs_take_blinding_secrets() {
-        let asset = SimplicityNetwork::LiquidTestnet.policy_asset();
+        let asset = ElementsNetwork::LiquidTestnet.policy_asset();
         let spent = holding(asset, Some(blinder(TOKEN_BLINDER)), blinder(TOKEN_BLINDER));
         let tx_out_hex = hex::encode(simplicityhl::elements::encode::serialize(&spent.witness_utxo));
         let secrets = serde_json::json!({
@@ -1290,7 +1288,7 @@ mod tests {
     #[test]
     fn unused_witness_lets_the_other_branch_be_spent() {
         let network = "liquidtestnet";
-        let policy = SimplicityNetwork::LiquidTestnet.policy_asset();
+        let policy = ElementsNetwork::LiquidTestnet.policy_asset();
         let script_hex = Program::new(COLD_OR_HOT, None, None, None)
             .and_then(|program| program.script_pubkey(network))
             .unwrap();
@@ -1330,7 +1328,7 @@ mod tests {
     #[test]
     fn removing_shifts_the_later_inputs_and_outputs_down() {
         let mut builder = TransactionBuilder::new();
-        let policy = SimplicityNetwork::LiquidTestnet.policy_asset().to_string();
+        let policy = ElementsNetwork::LiquidTestnet.policy_asset().to_string();
 
         builder
             .add_input(ON_CHAIN[0].0, 0, &spent_output(), None, None)

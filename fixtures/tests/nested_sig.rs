@@ -1,11 +1,11 @@
 use simplex::constants::DUMMY_SIGNATURE;
-use simplex::simplicityhl::elements::Script;
-use simplex::transaction::{FinalTransaction, PartialInput, ProgramInput, ProgramSignature};
+use simplex::elements::{FinalTransaction, PartialInput, ProgramInput, Script};
+use simplex::transaction::ProgramSignature;
 
 use simplex_fixtures::artifacts::nested_sig::NestedSigProgram;
 use simplex_fixtures::artifacts::nested_sig::derived_nested_sig::{NestedSigArguments, NestedSigWitness};
 
-fn get_nested_sig(context: &simplex::TestContext) -> (NestedSigProgram, Script) {
+fn get_nested_sig(context: &simplex::elements::TestContext) -> (NestedSigProgram, Script) {
     let signer = context.get_default_signer();
 
     let arguments = NestedSigArguments {
@@ -18,7 +18,7 @@ fn get_nested_sig(context: &simplex::TestContext) -> (NestedSigProgram, Script) 
     (program, script)
 }
 
-fn fund_nested_sig(context: &simplex::TestContext) -> anyhow::Result<()> {
+fn fund_nested_sig(context: &simplex::elements::TestContext) -> anyhow::Result<()> {
     let signer = context.get_default_signer();
     let (_, script) = get_nested_sig(context);
 
@@ -29,7 +29,7 @@ fn fund_nested_sig(context: &simplex::TestContext) -> anyhow::Result<()> {
 }
 
 fn spend_nested_sig(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     witness: NestedSigWitness,
     sig_path: &[&str],
 ) -> anyhow::Result<()> {
@@ -55,7 +55,7 @@ fn spend_nested_sig(
 }
 
 #[simplex::test]
-fn test_inherit_spend(context: simplex::TestContext) -> anyhow::Result<()> {
+fn test_inherit_spend(context: simplex::elements::TestContext) -> anyhow::Result<()> {
     fund_nested_sig(&context)?;
 
     // Left - inheritor sig injected by signer at path L
@@ -69,7 +69,7 @@ fn test_inherit_spend(context: simplex::TestContext) -> anyhow::Result<()> {
 }
 
 #[simplex::test]
-fn test_cold_spend(context: simplex::TestContext) -> anyhow::Result<()> {
+fn test_cold_spend(context: simplex::elements::TestContext) -> anyhow::Result<()> {
     fund_nested_sig(&context)?;
 
     // Right Left - cold sig injected by signer at path R L
@@ -83,7 +83,7 @@ fn test_cold_spend(context: simplex::TestContext) -> anyhow::Result<()> {
 }
 
 #[simplex::test]
-fn test_hot_spend(context: simplex::TestContext) -> anyhow::Result<()> {
+fn test_hot_spend(context: simplex::elements::TestContext) -> anyhow::Result<()> {
     fund_nested_sig(&context)?;
 
     // Right Right - hot sig injected by signer at path R R

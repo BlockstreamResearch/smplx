@@ -1,8 +1,6 @@
-use simplex::simplicityhl::elements::AssetId;
+use simplex::elements::{AssetId, FinalTransaction, IssuanceInput, PartialInput, PartialOutput, Signer, TxReceipt};
 
-use simplex::signer::Signer;
-use simplex::transaction::partial_input::IssuanceInput;
-use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput, TxReceipt};
+use simplex::transaction::NativeSignature;
 
 fn make_confidential_to_bob<'a>(alice: &'a Signer, bob: &Signer, asset: AssetId) -> anyhow::Result<TxReceipt<'a>> {
     let mut ft = FinalTransaction::new();
@@ -49,7 +47,7 @@ fn issue_confidential_to_alice<'a>(alice: &Signer, bob: &'a Signer) -> anyhow::R
 }
 
 #[simplex::test]
-fn confidential_test(context: simplex::TestContext) -> anyhow::Result<()> {
+fn confidential_test(context: simplex::elements::TestContext) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
     let alice = context.get_default_signer();
     let bob = context.random_signer();

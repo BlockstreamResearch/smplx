@@ -19,3 +19,10 @@ pub use smplx_macros;
 pub use smplx_macros::include_simf;
 #[cfg(feature = "test")]
 pub use smplx_macros::{fuzz, test, unit};
+
+/// Elements model types, and the generic types and test modes on Elements.
+pub mod elements {
+    pub use smplx_sdk::elements::*;
+    #[cfg(feature = "test")]
+    pub use smplx_test::elements::*;
+}

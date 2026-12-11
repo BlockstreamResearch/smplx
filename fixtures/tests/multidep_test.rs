@@ -1,11 +1,9 @@
-use simplex::simplicityhl::elements::Script;
-
-use simplex::transaction::{FinalTransaction, PartialInput, ProgramInput};
+use simplex::elements::{FinalTransaction, PartialInput, ProgramInput, Script};
 
 use simplex_fixtures::artifacts::imports::multidep::MultidepProgram;
 use simplex_fixtures::artifacts::imports::multidep::derived_multidep::{MultidepArguments, MultidepWitness};
 
-fn get_multidep(context: &simplex::TestContext) -> (MultidepProgram, Script) {
+fn get_multidep(context: &simplex::elements::TestContext) -> (MultidepProgram, Script) {
     let arguments = MultidepArguments { prev_hash: 5 };
 
     let p2pk = MultidepProgram::new(arguments);
@@ -14,7 +12,7 @@ fn get_multidep(context: &simplex::TestContext) -> (MultidepProgram, Script) {
     (p2pk, p2pk_script)
 }
 
-fn spend_p2wpkh(context: &simplex::TestContext) -> anyhow::Result<()> {
+fn spend_p2wpkh(context: &simplex::elements::TestContext) -> anyhow::Result<()> {
     let signer = context.get_default_signer();
 
     let (_, script) = get_multidep(context);
@@ -25,7 +23,7 @@ fn spend_p2wpkh(context: &simplex::TestContext) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn spend_p2pk(context: &simplex::TestContext) -> anyhow::Result<()> {
+fn spend_p2pk(context: &simplex::elements::TestContext) -> anyhow::Result<()> {
     let signer = context.get_default_signer();
     let provider = context.get_default_provider();
 
@@ -50,7 +48,7 @@ fn spend_p2pk(context: &simplex::TestContext) -> anyhow::Result<()> {
 }
 
 #[simplex::test]
-fn multidep_test(context: simplex::TestContext) -> anyhow::Result<()> {
+fn multidep_test(context: simplex::elements::TestContext) -> anyhow::Result<()> {
     spend_p2wpkh(&context)?;
     spend_p2pk(&context)?;
 

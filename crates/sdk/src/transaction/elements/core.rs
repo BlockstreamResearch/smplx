@@ -10,54 +10,16 @@ use simplicityhl::elements::{
     AssetBlindingNonce, AssetId, LockTime, RangeProof, Sequence, SurjectionInput, SurjectionProof, TxOut, TxOutSecrets,
 };
 
-use crate::provider::SimplicityNetwork;
+use crate::provider::elements::ElementsNetwork;
+use crate::target::Elements;
+use crate::transaction::{
+    FinalInput, FinalTransaction, FinalTransactionError, NativeSignature, PartialInputError, ProgramInput,
+    ProgramSignature,
+};
 
-use super::change_output::ChangeOutput;
-use super::error::{FinalTransactionError, PartialInputError};
-use super::partial_input::{IssuanceDetails, IssuanceInput, PartialInput, ProgramInput};
-use super::partial_output::PartialOutput;
-use super::required_signature::{NativeSignature, ProgramSignature, RequiredSignature};
+use super::{IssuanceDetails, IssuanceInput, PartialInput};
 
-/// Weight units per virtual byte.
-const WITNESS_SCALE_FACTOR: usize = 4;
-
-/// One input of a [`FinalTransaction`]: the output it spends, and optionally the program that
-/// locks that output and an asset issuance, together with the signature the signer adds.
-///
-/// [`FinalTransaction::inputs`] returns these. All fields are public, so they can be changed
-/// through [`FinalTransaction::inputs_mut`].
-#[derive(Clone, Debug)]
-pub struct FinalInput {
-    /// The output this input spends.
-    pub partial_input: PartialInput,
-    /// The program that locks the spent output and its witness, for a program input.
-    pub program_input: Option<ProgramInput>,
-    /// The asset this input issues or reissues, if any.
-    pub issuance_input: Option<IssuanceInput>,
-    /// The signature the signer adds to this input.
-    pub required_sig: RequiredSignature,
-}
-
-impl FinalInput {
-    /// Creates an input without a program or an issuance.
-    #[must_use]
-    pub fn new(partial_input: PartialInput, required_sig: RequiredSignature) -> Self {
-        Self {
-            partial_input,
-            required_sig,
-            program_input: None,
-            issuance_input: None,
-        }
-    }
-
-    /// Sets the program that locks the spent output.
-    #[must_use]
-    pub fn with_program(mut self, program_input: ProgramInput) -> Self {
-        self.program_input = Some(program_input);
-
-        self
-    }
-
+impl FinalInput<Elements> {
     /// Sets the asset this input issues or reissues.
     #[must_use]
     pub fn with_issuance(mut self, issuance_input: IssuanceInput) -> Self {
@@ -86,8 +48,8 @@ impl FinalInput {
 
     /// Converts this input, with its issuance, into a PSET input.
     ///
-    /// The input's own sequence and locktime are used as they are. [`FinalTransaction::extract_pst`]
-    /// fills in the transaction-wide ones first and checks the issuance, so prefer `extract_pst`.
+    /// The input's own sequence and locktime are used as they are. [`FinalTransaction::extract_pset`]
+    /// fills in the transaction-wide ones first and checks the issuance, so prefer `extract_pset`.
     ///
     /// # Panics
     /// Panics if the input reissues an asset and `partial_input.secrets` is `None`, because the
@@ -143,27 +105,7 @@ impl FinalInput {
     }
 }
 
-/// A transaction under construction: inputs, outputs, an optional change target, and the
-/// transaction-wide sequence and locktime.
-///
-/// Build one with [`FinalTransaction::new`] and the `add_*` methods, then hand it to a
-/// [`Signer`](crate::signer::Signer). The signer can add wallet inputs to pay the fee, appends a
-/// fee output and, unless the change is too small to keep, a change output before it, then
-/// blinds, signs, and runs every program input. Inputs and outputs keep the order in which they
-/// were added, and anything the signer adds comes after them.
-///
-/// The policy-asset amounts are what pay the fee. Every other asset must already balance: add an
-/// output for every non-policy asset the inputs bring in.
-#[derive(Clone, Debug)]
-pub struct FinalTransaction {
-    inputs: Vec<FinalInput>,
-    outputs: Vec<PartialOutput>,
-    change: Option<ChangeOutput>,
-    sequence: Option<Sequence>,
-    locktime: LockTime,
-}
-
-impl FinalTransaction {
+impl FinalTransaction<Elements> {
     /// Creates an empty transaction with no change target, no transaction-wide sequence, and a
     /// zero locktime.
     #[must_use]
@@ -178,22 +120,6 @@ impl FinalTransaction {
         }
     }
 
-    /// Sets the sequence of every input that doesn't set its own with
-    /// [`PartialInput::with_sequence`].
-    pub fn set_sequence(&mut self, sequence: Sequence) {
-        self.sequence = Some(sequence);
-    }
-
-    /// Sets the locktime of every input that doesn't set its own with
-    /// [`PartialInput::with_locktime`].
-    ///
-    /// A non-zero locktime also makes [`FinalTransaction::sequence`] default to
-    /// `Sequence::ENABLE_LOCKTIME_NO_RBF`, because nodes ignore the locktime of a transaction whose
-    /// inputs all have the final sequence.
-    pub fn set_locktime(&mut self, locktime: LockTime) {
-        self.locktime = locktime;
-    }
-
     /// The sequence of the inputs that don't set their own.
     ///
     /// This is the value given to [`FinalTransaction::set_sequence`]. Without one, it is
@@ -206,53 +132,6 @@ impl FinalTransaction {
         } else {
             Sequence::MAX
         })
-    }
-
-    /// The locktime of the inputs that don't set their own, as given to
-    /// [`FinalTransaction::set_locktime`].
-    #[must_use]
-    pub fn locktime(&self) -> LockTime {
-        self.locktime
-    }
-
-    /// Sets where the signer sends this transaction's change.
-    ///
-    /// Without a change target, change goes to the signer's own address, blinded with the
-    /// signer's blinding key. An explicit target works only if the transaction has another
-    /// blinded output or doesn't spend any confidential input.
-    pub fn add_change(&mut self, change: ChangeOutput) {
-        self.change = Some(change);
-    }
-
-    /// Drops the change target, returning to the signer's own address.
-    pub fn remove_change(&mut self) {
-        self.change = None;
-    }
-
-    /// Adds an input that spends an output not locked by a Simplicity program, such as a wallet
-    /// UTXO.
-    ///
-    /// With `Some(NativeSignature::Ecdsa)`, the signer signs it as a P2WPKH input with the key at
-    /// the input's derivation path. With `None`, the signer leaves it unsigned, for its owner to
-    /// sign.
-    pub fn add_input(&mut self, partial_input: PartialInput, signature: Option<NativeSignature>) {
-        self.inputs.push(FinalInput::new(partial_input, signature.into()));
-    }
-
-    /// Adds an input that spends an output locked by a Simplicity program.
-    ///
-    /// With `Some(signature)`, the signer signs the input and puts the signature into the witness
-    /// field that `signature` names. It replaces the field's value supplied in `program_input`,
-    /// or only the value at the end of the path given to [`ProgramSignature::at_path`]. With
-    /// `None`, the witness is used as supplied.
-    pub fn add_program_input(
-        &mut self,
-        partial_input: PartialInput,
-        program_input: ProgramInput,
-        signature: Option<ProgramSignature>,
-    ) {
-        self.inputs
-            .push(FinalInput::new(partial_input, signature.into()).with_program(program_input));
     }
 
     /// Adds a native input, as [`FinalTransaction::add_input`] does, that also issues or reissues
@@ -282,7 +161,7 @@ impl FinalTransaction {
     pub fn add_program_issuance_input(
         &mut self,
         partial_input: PartialInput,
-        program_input: ProgramInput,
+        program_input: ProgramInput<Elements>,
         issuance_input: IssuanceInput,
         signature: Option<ProgramSignature>,
     ) -> IssuanceDetails {
@@ -295,68 +174,6 @@ impl FinalTransaction {
         );
 
         details
-    }
-
-    /// Removes the input at `index`, `None` when there is none.
-    pub fn remove_input(&mut self, index: usize) -> Option<FinalInput> {
-        (index < self.inputs.len()).then(|| self.inputs.remove(index))
-    }
-
-    /// Appends an output.
-    pub fn add_output(&mut self, partial_output: PartialOutput) {
-        self.outputs.push(partial_output);
-    }
-
-    /// Removes the output at `index`, `None` when there is none.
-    pub fn remove_output(&mut self, index: usize) -> Option<PartialOutput> {
-        (index < self.outputs.len()).then(|| self.outputs.remove(index))
-    }
-
-    /// The change target set with [`FinalTransaction::add_change`], if any.
-    #[must_use]
-    pub fn change(&self) -> Option<&ChangeOutput> {
-        self.change.as_ref()
-    }
-
-    /// The change target set with [`FinalTransaction::add_change`], if any, for changing the target
-    /// in place.
-    #[must_use]
-    pub fn change_mut(&mut self) -> Option<&mut ChangeOutput> {
-        self.change.as_mut()
-    }
-
-    /// The inputs, in the order they were added.
-    #[must_use]
-    pub fn inputs(&self) -> &[FinalInput] {
-        &self.inputs
-    }
-
-    /// The inputs, for changing them in place.
-    pub fn inputs_mut(&mut self) -> &mut [FinalInput] {
-        &mut self.inputs
-    }
-
-    /// The outputs, in the order they were added.
-    #[must_use]
-    pub fn outputs(&self) -> &[PartialOutput] {
-        &self.outputs
-    }
-
-    /// The outputs, for changing them in place.
-    pub fn outputs_mut(&mut self) -> &mut [PartialOutput] {
-        &mut self.outputs
-    }
-
-    /// The number of inputs.
-    #[must_use]
-    pub fn n_inputs(&self) -> usize {
-        self.inputs.len()
-    }
-
-    /// The number of outputs.
-    #[must_use]
-    pub fn n_outputs(&self) -> usize {
-        self.outputs.len()
     }
 
     /// Whether any output has a blinding key, so that the signer blinds the transaction.
@@ -387,7 +204,7 @@ impl FinalTransaction {
     /// Returns [`FinalTransactionError::MissingInputSecrets`] if an input's asset or
     /// amount is unknown and no unblinding secrets are available.
     /// Returns [`FinalTransactionError::AmountOverflow`] if the delta doesn't fit `i64`.
-    pub fn calculate_fee_delta(&self, network: &SimplicityNetwork) -> Result<i64, FinalTransactionError> {
+    pub fn calculate_fee_delta(&self, network: &ElementsNetwork) -> Result<i64, FinalTransactionError> {
         let mut available_amount: i128 = 0;
 
         for (input_index, input) in self.inputs.iter().enumerate() {
@@ -549,7 +366,7 @@ impl FinalTransaction {
     ///
     /// Returns [`FinalTransactionError::EmptyIssuance`] if an issuance input doesn't issue anything, and
     /// [`FinalTransactionError::UnblindedReissuanceToken`] if a reissuance spends a token that isn't blinded.
-    pub fn extract_pst(
+    pub fn extract_pset(
         &self,
     ) -> Result<(PartiallySignedTransaction, HashMap<usize, TxOutSecrets>), FinalTransactionError> {
         let mut input_secrets = HashMap::new();
@@ -592,7 +409,7 @@ impl FinalTransaction {
         Ok((pst, input_secrets))
     }
 
-    /// Converts the transaction into a PSET, as [`FinalTransaction::extract_pst`] does, and blinds
+    /// Converts the transaction into a PSET, as [`FinalTransaction::extract_pset`] does, and blinds
     /// every output that has a blinding key.
     ///
     /// Each blinded output uses the blinding factors it chooses and random ones for the rest. The
@@ -600,13 +417,13 @@ impl FinalTransaction {
     /// balances the transaction.
     ///
     /// # Errors
-    /// Returns the errors of [`FinalTransaction::extract_pst`] and
+    /// Returns the errors of [`FinalTransaction::extract_pset`] and
     /// [`FinalTransaction::check_blinding_factors`], and [`FinalTransactionError::Blinding`] if a
     /// commitment or a proof can't be made.
-    pub fn extract_blinded_pst(&self) -> Result<PartiallySignedTransaction, FinalTransactionError> {
+    pub fn extract_blinded_pset(&self) -> Result<PartiallySignedTransaction, FinalTransactionError> {
         self.check_blinding_factors()?;
 
-        let (mut pst, input_secrets) = self.extract_pst()?;
+        let (mut pst, input_secrets) = self.extract_pset()?;
 
         // The check leaves a free value factor whenever an output is blinded
         let Some(balancer) = self
@@ -660,18 +477,6 @@ impl FinalTransaction {
         self.blind_output(&mut pst, balancer, asset_bf, value_bf, &surjection_inputs)?;
 
         Ok(pst)
-    }
-
-    /// The fee in satoshis for `weight` at `fee_rate` sats/kvb, both rounded up.
-    #[allow(
-        clippy::cast_possible_truncation,
-        clippy::cast_precision_loss,
-        clippy::cast_sign_loss
-    )]
-    pub(crate) fn calculate_fee(weight: usize, fee_rate: f32) -> u64 {
-        let vsize = weight.div_ceil(WITNESS_SCALE_FACTOR);
-
-        (vsize as f32 * fee_rate / 1000.0).ceil() as u64
     }
 
     /// Blinds output `index` of `pst` with `asset_bf` and `value_bf`, using this transaction's
@@ -767,7 +572,7 @@ impl FinalTransaction {
 mod tests {
     use simplicityhl::elements::{AssetEntropy, LockTime, OutPoint, Script, TxOut, Txid};
 
-    use crate::transaction::UTXO;
+    use crate::elements::{FinalTransaction, PartialInput, PartialOutput, UTXO};
 
     use super::*;
 
@@ -893,9 +698,9 @@ mod tests {
         assert!(ft.needs_blinding());
     }
 
-    // Build the expected PST by hand and compare `extract_pst` with the result
+    // Build the expected PST by hand and compare `extract_pset` with the result
     #[test]
-    fn extract_pst_single_explicit_input_single_output() {
+    fn extract_pset_single_explicit_input_single_output() {
         let policy = dummy_asset_id(0xAA);
 
         let utxo = explicit_utxo(0x01, 0, 5000, policy);
@@ -906,18 +711,18 @@ mod tests {
         ft.add_input(partial_input.clone(), None);
         ft.add_output(partial_output.clone());
 
-        let mut expected_pst = PartiallySignedTransaction::new_v2();
-        expected_pst.add_input(partial_input.to_input());
-        expected_pst.add_output(partial_output.to_output());
+        let mut expected_pset = PartiallySignedTransaction::new_v2();
+        expected_pset.add_input(partial_input.to_input());
+        expected_pset.add_output(partial_output.to_output());
 
         let expected_secrets: HashMap<usize, TxOutSecrets> = HashMap::from([(
             0,
             TxOutSecrets::new(policy, AssetBlindingFactor::zero(), 5000, ValueBlindingFactor::zero()),
         )]);
 
-        let (pst, secrets) = ft.extract_pst().unwrap();
+        let (pst, secrets) = ft.extract_pset().unwrap();
 
-        assert_eq!(pst, expected_pst);
+        assert_eq!(pst, expected_pset);
         assert_eq!(secrets, expected_secrets);
     }
 
@@ -931,7 +736,7 @@ mod tests {
         ft.add_output(PartialOutput::new(Script::new(), 9000, policy));
         ft.set_locktime(LockTime::from_height(2_580_990).unwrap());
 
-        let (pst, _) = ft.extract_pst().unwrap();
+        let (pst, _) = ft.extract_pset().unwrap();
 
         assert_eq!(
             pst.locktime().expect("one height, so no conflict"),
@@ -952,7 +757,7 @@ mod tests {
         ft.set_locktime(LockTime::from_height(100).unwrap());
         ft.set_sequence(Sequence::MAX);
 
-        let (pst, _) = ft.extract_pst().unwrap();
+        let (pst, _) = ft.extract_pset().unwrap();
 
         assert_eq!(pst.inputs()[0].sequence, Some(Sequence::MAX));
     }
@@ -965,14 +770,14 @@ mod tests {
         ft.add_input(PartialInput::new(explicit_utxo(0x01, 0, 5000, policy)), None);
         ft.add_output(PartialOutput::new(Script::new(), 4000, policy));
 
-        let (pst, _) = ft.extract_pst().unwrap();
+        let (pst, _) = ft.extract_pset().unwrap();
 
         assert_eq!(pst.locktime().unwrap(), LockTime::ZERO);
         assert_eq!(pst.inputs()[0].sequence, Some(Sequence::MAX));
     }
 
     #[test]
-    fn extract_pst_single_confidential_input() {
+    fn extract_pset_single_confidential_input() {
         let policy = dummy_asset_id(0xAA);
 
         let utxo = confidential_utxo(0x01, 0, policy, 3000);
@@ -983,23 +788,23 @@ mod tests {
         ft.add_input(partial_input.clone(), None);
         ft.add_output(partial_output.clone());
 
-        let mut expected_pst = PartiallySignedTransaction::new_v2();
-        expected_pst.add_input(partial_input.to_input());
-        expected_pst.add_output(partial_output.to_output());
+        let mut expected_pset = PartiallySignedTransaction::new_v2();
+        expected_pset.add_input(partial_input.to_input());
+        expected_pset.add_output(partial_output.to_output());
 
         let expected_secrets = HashMap::from([(
             0,
             TxOutSecrets::new(policy, AssetBlindingFactor::zero(), 3000, ValueBlindingFactor::zero()),
         )]);
 
-        let (pst, secrets) = ft.extract_pst().unwrap();
+        let (pst, secrets) = ft.extract_pset().unwrap();
 
-        assert_eq!(pst, expected_pst);
+        assert_eq!(pst, expected_pset);
         assert_eq!(secrets, expected_secrets);
     }
 
     #[test]
-    fn extract_pst_mixed_inputs_multiple_outputs() {
+    fn extract_pset_mixed_inputs_multiple_outputs() {
         let policy = dummy_asset_id(0xAA);
         let other = dummy_asset_id(0xBB);
 
@@ -1018,11 +823,11 @@ mod tests {
         ft.add_output(output_a.clone());
         ft.add_output(output_b.clone());
 
-        let mut expected_pst = PartiallySignedTransaction::new_v2();
-        expected_pst.add_input(explicit_partial.to_input());
-        expected_pst.add_input(conf_partial.to_input());
-        expected_pst.add_output(output_a.to_output());
-        expected_pst.add_output(output_b.to_output());
+        let mut expected_pset = PartiallySignedTransaction::new_v2();
+        expected_pset.add_input(explicit_partial.to_input());
+        expected_pset.add_input(conf_partial.to_input());
+        expected_pset.add_output(output_a.to_output());
+        expected_pset.add_output(output_b.to_output());
 
         let expected_secrets = HashMap::from([
             (
@@ -1035,14 +840,14 @@ mod tests {
             ),
         ]);
 
-        let (pst, secrets) = ft.extract_pst().unwrap();
+        let (pst, secrets) = ft.extract_pset().unwrap();
 
-        assert_eq!(pst, expected_pst);
+        assert_eq!(pst, expected_pset);
         assert_eq!(secrets, expected_secrets);
     }
 
     #[test]
-    fn extract_pst_with_issuance_input() {
+    fn extract_pset_with_issuance_input() {
         let policy = dummy_asset_id(0xAA);
         let entropy = [0x42u8; 32];
         let issuance_amount = 1_000_000u64;
@@ -1057,7 +862,7 @@ mod tests {
         ft.add_output(partial_output.clone());
 
         // build expected pst, merge partial_input and issuance manually
-        let mut expected_pst = PartiallySignedTransaction::new_v2();
+        let mut expected_pset = PartiallySignedTransaction::new_v2();
         let mut expected_input = partial_input.to_input();
         let issuance_input = issuance.to_input();
         expected_input.issuance_value_amount = issuance_input.issuance_value_amount;
@@ -1065,22 +870,22 @@ mod tests {
         expected_input.issuance_inflation_keys = issuance_input.issuance_inflation_keys;
         expected_input.issuance_blinding_nonce = None;
         expected_input.blinded_issuance = issuance_input.blinded_issuance;
-        expected_pst.add_input(expected_input);
-        expected_pst.add_output(partial_output.to_output());
+        expected_pset.add_input(expected_input);
+        expected_pset.add_output(partial_output.to_output());
 
         let expected_secrets = HashMap::from([(
             0,
             TxOutSecrets::new(policy, AssetBlindingFactor::zero(), 5000, ValueBlindingFactor::zero()),
         )]);
 
-        let (pst, secrets) = ft.extract_pst().unwrap();
+        let (pst, secrets) = ft.extract_pset().unwrap();
 
-        assert_eq!(pst, expected_pst);
+        assert_eq!(pst, expected_pset);
         assert_eq!(secrets, expected_secrets);
     }
 
     #[test]
-    fn extract_pst_with_reissuance_input() {
+    fn extract_pset_with_reissuance_input() {
         let policy = dummy_asset_id(0xAA);
         let entropy = [0x42u8; 32];
         let issuance_amount = 1_000_000u64;
@@ -1104,7 +909,7 @@ mod tests {
         ft.add_output(partial_output.clone());
 
         // build expected pst, merge partial_input and issuance manually
-        let mut expected_pst = PartiallySignedTransaction::new_v2();
+        let mut expected_pset = PartiallySignedTransaction::new_v2();
         let mut expected_input = partial_input.to_input();
         let issuance_input = reissuance_input.to_input();
         expected_input.issuance_value_amount = issuance_input.issuance_value_amount;
@@ -1114,14 +919,14 @@ mod tests {
             partial_input.secrets.unwrap().asset_bf,
         ));
         expected_input.blinded_issuance = issuance_input.blinded_issuance;
-        expected_pst.add_input(expected_input);
-        expected_pst.add_output(partial_output.to_output());
+        expected_pset.add_input(expected_input);
+        expected_pset.add_output(partial_output.to_output());
 
         let expected_secrets = HashMap::from([(0, token_secrets)]);
 
-        let (pst, secrets) = ft.extract_pst().unwrap();
+        let (pst, secrets) = ft.extract_pset().unwrap();
 
-        assert_eq!(pst, expected_pst);
+        assert_eq!(pst, expected_pset);
         assert_eq!(secrets, expected_secrets);
     }
 
@@ -1268,7 +1073,7 @@ mod tests {
     #[test]
     fn amounts_beyond_i64_do_not_wrap() {
         let policy = dummy_asset_id(0xAA);
-        let network = SimplicityNetwork::ElementsRegtest { policy_asset: policy };
+        let network = ElementsNetwork::ElementsRegtest { policy_asset: policy };
         let mut ft = FinalTransaction::new();
 
         ft.add_input(PartialInput::new(explicit_utxo(0x01, 0, 100_000, policy)), None);
@@ -1294,7 +1099,7 @@ mod tests {
         );
 
         assert!(matches!(
-            tx.extract_pst(),
+            tx.extract_pset(),
             Err(FinalTransactionError::UnblindedReissuanceToken { input_index: 0 })
         ));
     }
@@ -1310,7 +1115,7 @@ mod tests {
                 None,
             );
 
-            tx.extract_pst()
+            tx.extract_pset()
         };
 
         let (pst, _) = issuance(0, 1).unwrap();
@@ -1350,7 +1155,7 @@ mod tests {
         let mut tx = FinalTransaction::new();
         tx.add_issuance_input(input, IssuanceInput::new_reissuance(5_000, entropy), None);
 
-        let (pst, secrets) = tx.extract_pst().unwrap();
+        let (pst, secrets) = tx.extract_pset().unwrap();
 
         assert_eq!(secrets.get(&0), Some(&expected_secrets));
         assert_eq!(pst.inputs()[0].issuance_value_amount, Some(5_000));

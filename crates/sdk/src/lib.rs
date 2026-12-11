@@ -6,6 +6,8 @@
 
 /// Common constants and identifiers used across the Simplex SDK.
 pub mod constants;
+/// Elements model types and the generic types on Elements.
+pub mod elements;
 /// Global state, configuration, and shared context used throughout the SDK.
 pub mod global;
 /// Core abstractions, definitions, and errors for compiling and evaluating Simplicity programs.
@@ -14,6 +16,8 @@ pub mod program;
 pub mod provider;
 /// Traits and mechanisms for signing transactions and satisfying witness requirements.
 pub mod signer;
+/// The chains the sdk works with.
+pub mod target;
 pub mod transaction;
 /// General utility functions, conversions, and helper tools.
 pub mod utils;

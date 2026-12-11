@@ -128,14 +128,13 @@ impl Display for SetupError {
 mod tests {
     use simplicityhl::{Arguments, WitnessValues};
 
-    use smplx_sdk::program::{Program, ProgramTrait};
-    use smplx_sdk::provider::SimplicityNetwork;
-    use smplx_sdk::transaction::{FinalTransaction, PartialInput, UTXO};
+    use smplx_sdk::elements::{ElementsNetwork, FinalTransaction, PartialInput, Program, UTXO};
+    use smplx_sdk::program::ProgramTrait;
 
     use super::*;
 
     fn finalize(source: &str) -> Result<Outcome, SetupError> {
-        let network = SimplicityNetwork::default_regtest();
+        let network = ElementsNetwork::default_regtest();
         let program = Program::new(source, Arguments::default());
 
         let mut utxo = UTXO::default();
@@ -144,7 +143,7 @@ mod tests {
         let mut transaction = FinalTransaction::new();
         transaction.add_input(PartialInput::new(utxo), None);
 
-        let (pst, _) = transaction.extract_pst().unwrap();
+        let (pst, _) = transaction.extract_pset().unwrap();
 
         Outcome::classify(program.finalize(&pst, &WitnessValues::default(), 0, &network))
     }

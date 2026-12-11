@@ -1,11 +1,11 @@
-use simplex::simplicityhl::elements::Script;
+use simplex::elements::{FinalTransaction, PartialInput, ProgramInput, Script};
 
-use simplex::transaction::{FinalTransaction, PartialInput, ProgramInput, ProgramSignature};
+use simplex::transaction::ProgramSignature;
 
 use simplex_fixtures::artifacts::p2pk::P2pkProgram;
 use simplex_fixtures::artifacts::p2pk::derived_p2pk::{P2pkArguments, P2pkWitness};
 
-fn get_p2pk(context: &simplex::TestContext) -> (P2pkProgram, Script) {
+fn get_p2pk(context: &simplex::elements::TestContext) -> (P2pkProgram, Script) {
     let signer = context.get_default_signer();
 
     let arguments = P2pkArguments {
@@ -18,7 +18,7 @@ fn get_p2pk(context: &simplex::TestContext) -> (P2pkProgram, Script) {
     (p2pk, p2pk_script)
 }
 
-fn spend_p2wpkh(context: &simplex::TestContext) -> anyhow::Result<()> {
+fn spend_p2wpkh(context: &simplex::elements::TestContext) -> anyhow::Result<()> {
     let signer = context.get_default_signer();
 
     let (_, p2pk_script) = get_p2pk(context);
@@ -29,7 +29,7 @@ fn spend_p2wpkh(context: &simplex::TestContext) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn spend_p2pk(context: &simplex::TestContext) -> anyhow::Result<()> {
+fn spend_p2pk(context: &simplex::elements::TestContext) -> anyhow::Result<()> {
     let signer = context.get_default_signer();
     let provider = context.get_default_provider();
 
@@ -54,7 +54,7 @@ fn spend_p2pk(context: &simplex::TestContext) -> anyhow::Result<()> {
 }
 
 #[simplex::test]
-fn basic_test(context: simplex::TestContext) -> anyhow::Result<()> {
+fn basic_test(context: simplex::elements::TestContext) -> anyhow::Result<()> {
     spend_p2wpkh(&context)?;
     spend_p2pk(&context)?;
 

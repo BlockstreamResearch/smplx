@@ -1,7 +1,6 @@
 use simplicityhl::elements::Script;
 
-use smplx_sdk::signer::Signer;
-use smplx_sdk::transaction::FinalTransaction;
+use smplx_sdk::elements::{FinalTransaction, Signer};
 
 use crate::execution::SetupError;
 use crate::execution::SignedTransaction;

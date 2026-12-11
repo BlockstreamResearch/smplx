@@ -1,10 +1,7 @@
 use simplicityhl::elements::locktime::LOCK_TIME_THRESHOLD;
 use simplicityhl::elements::{AssetId, Sequence};
 
-use smplx_sdk::program::Program;
-use smplx_sdk::provider::SimplicityNetwork;
-use smplx_sdk::signer::Signer;
-use smplx_sdk::transaction::FinalTransaction;
+use smplx_sdk::elements::{ElementsNetwork, FinalTransaction, Program, Signer};
 use smplx_sdk::utils::hash_script;
 
 use crate::fuzz::mutations::{Mutation, UtxoMap};
@@ -176,7 +173,7 @@ impl<'a> FuzzCase<'a> {
     }
 
     /// The network the case is built for.
-    pub fn network(&self) -> &SimplicityNetwork {
+    pub fn network(&self) -> &ElementsNetwork {
         self.signer.get_network()
     }
 
@@ -212,7 +209,7 @@ impl<'a> FuzzCase<'a> {
     fn read_lock(&self, of_kind: impl Fn(u32) -> bool) -> u32 {
         let transaction = self
             .transaction
-            .extract_pst()
+            .extract_pset()
             .expect("fuzz inputs have known assets and amounts")
             .0
             .extract_tx()

@@ -2,9 +2,9 @@ use std::sync::Arc;
 
 use simplex::constants::DUMMY_SIGNATURE;
 use simplex::either::Either;
-use simplex::simplicityhl::elements::Script;
+use simplex::elements::{FinalTransaction, PartialInput, ProgramInput, Script};
 use simplex::simplicityhl::simplicity::hashes::sha256;
-use simplex::transaction::{FinalTransaction, PartialInput, ProgramInput, ProgramSignature, SigMessage};
+use simplex::transaction::{ProgramSignature, SigMessage};
 
 use simplex_fixtures::artifacts::sig_message::SigMessageProgram;
 use simplex_fixtures::artifacts::sig_message::derived_sig_message::{SigMessageArguments, SigMessageWitness};
@@ -12,7 +12,7 @@ use simplex_fixtures::artifacts::sig_message::derived_sig_message::{SigMessageAr
 /// Must match the tag hashed into `tag_hash()` in sig_message.simf.
 const TAG: &str = "SimplexFixture/SigMessage";
 
-fn get_sig_message(context: &simplex::TestContext) -> (SigMessageProgram, Script) {
+fn get_sig_message(context: &simplex::elements::TestContext) -> (SigMessageProgram, Script) {
     let signer = context.get_default_signer();
 
     let arguments = SigMessageArguments {
@@ -25,7 +25,7 @@ fn get_sig_message(context: &simplex::TestContext) -> (SigMessageProgram, Script
     (program, script)
 }
 
-fn fund_sig_message(context: &simplex::TestContext) -> anyhow::Result<()> {
+fn fund_sig_message(context: &simplex::elements::TestContext) -> anyhow::Result<()> {
     let signer = context.get_default_signer();
     let (_, script) = get_sig_message(context);
 
@@ -36,7 +36,7 @@ fn fund_sig_message(context: &simplex::TestContext) -> anyhow::Result<()> {
 }
 
 fn spend_sig_message(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     witness: SigMessageWitness,
     required_sig: Option<ProgramSignature>,
 ) -> anyhow::Result<()> {
@@ -63,7 +63,7 @@ fn spend_sig_message(
 
 /// The program checks the signature against `jet::sig_all_hash()` directly.
 #[simplex::test]
-fn test_sighash_message(context: simplex::TestContext) -> anyhow::Result<()> {
+fn test_sighash_message(context: simplex::elements::TestContext) -> anyhow::Result<()> {
     fund_sig_message(&context)?;
 
     let witness = SigMessageWitness {
@@ -79,7 +79,7 @@ fn test_sighash_message(context: simplex::TestContext) -> anyhow::Result<()> {
 
 /// The program checks the signature against `sha256(tag || tag || sig_all_hash)`.
 #[simplex::test]
-fn test_tagged_message(context: simplex::TestContext) -> anyhow::Result<()> {
+fn test_tagged_message(context: simplex::elements::TestContext) -> anyhow::Result<()> {
     fund_sig_message(&context)?;
 
     let witness = SigMessageWitness {
@@ -100,7 +100,7 @@ fn test_tagged_message(context: simplex::TestContext) -> anyhow::Result<()> {
 /// The program checks the signature against `sha256(sig_all_hash)`, which is neither
 /// the sighash nor a tagged hash, so it can only be expressed as a closure.
 #[simplex::test]
-fn test_custom_message(context: simplex::TestContext) -> anyhow::Result<()> {
+fn test_custom_message(context: simplex::elements::TestContext) -> anyhow::Result<()> {
     fund_sig_message(&context)?;
 
     let witness = SigMessageWitness {

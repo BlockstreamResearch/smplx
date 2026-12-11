@@ -4,7 +4,7 @@ use crate::provider::rpc::error::RpcError;
 /// Errors from a [`ProviderTrait`](super::ProviderTrait) implementation.
 #[derive(Debug, thiserror::Error)]
 pub enum ProviderError {
-    /// An [`ElementsRpc`](super::ElementsRpc) call failed.
+    /// A [`NodeRpc`](super::NodeRpc) call failed.
     #[cfg(feature = "provider")]
     #[error(transparent)]
     Rpc(#[from] RpcError),

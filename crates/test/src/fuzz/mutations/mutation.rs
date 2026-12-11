@@ -2,7 +2,7 @@ use std::fmt::{Display, Formatter, Result as FmtResult};
 
 use simplicityhl::elements::{AssetId, LockTime, OutPoint, Script, Sequence, Txid};
 
-use smplx_sdk::transaction::{FinalTransaction, PartialInput, PartialOutput, UTXO};
+use smplx_sdk::elements::{FinalTransaction, PartialInput, PartialOutput, UTXO};
 
 use crate::execution::SetupError;
 

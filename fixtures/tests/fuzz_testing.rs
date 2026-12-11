@@ -1,7 +1,7 @@
-use simplex::{FuzzMode, TestContext};
+use simplex::elements::{FinalTransaction, FuzzMode, PartialInput, ProgramInput, TestContext};
 
 use simplex::fuzz::{Expect, Scenario};
-use simplex::transaction::{FinalTransaction, PartialInput, ProgramInput, ProgramSignature};
+use simplex::transaction::ProgramSignature;
 
 use simplex_fixtures::artifacts::failure_test::FailureTestProgram;
 use simplex_fixtures::artifacts::nested_sig::NestedSigProgram;

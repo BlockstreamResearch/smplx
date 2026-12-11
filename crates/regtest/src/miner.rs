@@ -4,7 +4,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use smplx_sdk::provider::{ElementsRpc, RpcError};
+use smplx_sdk::elements::ElementsRpc;
+use smplx_sdk::provider::RpcError;
 
 use crate::client::RegtestClient;
 use crate::error::RegtestError;

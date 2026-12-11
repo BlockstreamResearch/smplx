@@ -5,8 +5,8 @@ use simplicityhl::num::U256;
 use simplicityhl::value::ValueConstructible;
 use simplicityhl::{Value, WitnessNameToValueMap, WitnessValues};
 
-use smplx_sdk::signer::Signer;
-use smplx_sdk::transaction::{FinalTransaction, RequiredSignature, SigMessage};
+use smplx_sdk::elements::{FinalTransaction, Signer};
+use smplx_sdk::transaction::{RequiredSignature, SigMessage};
 
 use crate::execution::SetupError;
 use crate::execution::SignedTransaction;
@@ -143,9 +143,8 @@ impl<'a> AuthCheck<'a> {
 mod tests {
     use simplicityhl::{Arguments, TemplateProgramWitness};
 
-    use smplx_sdk::program::Program;
-    use smplx_sdk::provider::SimplicityNetwork;
-    use smplx_sdk::transaction::{PartialInput, ProgramInput, ProgramSignature, UTXO};
+    use smplx_sdk::elements::{ElementsNetwork, PartialInput, Program, ProgramInput, UTXO};
+    use smplx_sdk::transaction::ProgramSignature;
 
     use crate::config::DEFAULT_TEST_MNEMONIC;
     use crate::fuzz::core::ATTACKER_MNEMONIC;
@@ -161,8 +160,8 @@ mod tests {
 
     impl Contract {
         fn bypasses(self) -> Vec<String> {
-            let signer = Signer::from_mnemonic(DEFAULT_TEST_MNEMONIC, SimplicityNetwork::default_regtest());
-            let attacker = Signer::from_mnemonic(ATTACKER_MNEMONIC, SimplicityNetwork::default_regtest());
+            let signer = Signer::from_mnemonic(DEFAULT_TEST_MNEMONIC, ElementsNetwork::default_regtest());
+            let attacker = Signer::from_mnemonic(ATTACKER_MNEMONIC, ElementsNetwork::default_regtest());
             let key = AuthCheck::key_value(&signer);
 
             let arguments = if self.key_argument {

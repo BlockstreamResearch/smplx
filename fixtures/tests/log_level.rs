@@ -1,9 +1,9 @@
-use simplex::transaction::{FinalTransaction, PartialInput, ProgramInput};
+use simplex::elements::{FinalTransaction, PartialInput, ProgramInput};
 
 use simplex_fixtures::artifacts::dummy_panic::DummyPanicProgram;
 use simplex_fixtures::artifacts::dummy_panic::derived_dummy_panic::{DummyPanicArguments, DummyPanicWitness};
 
-fn setup_dummy(context: &simplex::TestContext) -> (DummyPanicProgram, simplex::simplicityhl::elements::Script) {
+fn setup_dummy(context: &simplex::elements::TestContext) -> (DummyPanicProgram, simplex::elements::Script) {
     let signer = context.get_default_signer();
 
     let dummy =
@@ -15,7 +15,7 @@ fn setup_dummy(context: &simplex::TestContext) -> (DummyPanicProgram, simplex::s
 }
 
 #[simplex::test]
-fn failing_program_reports_its_error(context: simplex::TestContext) -> anyhow::Result<()> {
+fn failing_program_reports_its_error(context: simplex::elements::TestContext) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
     let signer = context.get_default_signer();
 

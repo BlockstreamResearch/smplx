@@ -1,7 +1,7 @@
+use simplex::elements::{FinalTransaction, OutPoint, PartialInput, ProgramInput, TestContext, UTXO, UnitMode};
 use simplex::simplicityhl::WitnessValues;
-use simplex::simplicityhl::elements::OutPoint;
-use simplex::transaction::{FinalTransaction, PartialInput, ProgramInput, ProgramSignature, UTXO};
-use simplex::{Outcome, Rejection, TestContext, UnitMode};
+use simplex::transaction::ProgramSignature;
+use simplex::{Outcome, Rejection};
 
 use simplex_fixtures::artifacts::dummy_accept::DummyAcceptProgram;
 use simplex_fixtures::artifacts::dummy_accept::derived_dummy_accept::{DummyAcceptArguments, DummyAcceptWitness};

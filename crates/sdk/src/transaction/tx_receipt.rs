@@ -1,46 +1,45 @@
 use std::fmt;
 use std::fmt::{Debug, Display, Formatter};
 
-use simplicityhl::elements::Txid;
-
 use crate::provider::{ProviderError, ProviderTrait};
+use crate::target::Target;
 
 /// The ID of a broadcast transaction, with the provider it was broadcast through.
 ///
 /// `Display` and `Debug` print the transaction ID.
 #[derive(Clone, Copy)]
-pub struct TxReceipt<'a> {
-    provider: &'a dyn ProviderTrait,
-    tx_id: Txid,
+pub struct TxReceipt<'a, T: Target> {
+    provider: &'a dyn ProviderTrait<T>,
+    tx_id: T::Txid,
 }
 
-impl Display for TxReceipt<'_> {
+impl<T: Target> Display for TxReceipt<'_, T> {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         Display::fmt(&self.tx_id, f)
     }
 }
 
-impl Debug for TxReceipt<'_> {
+impl<T: Target> Debug for TxReceipt<'_, T> {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         Debug::fmt(&self.tx_id, f)
     }
 }
 
-impl AsRef<Txid> for TxReceipt<'_> {
-    fn as_ref(&self) -> &Txid {
+impl<T: Target> AsRef<T::Txid> for TxReceipt<'_, T> {
+    fn as_ref(&self) -> &T::Txid {
         &self.tx_id
     }
 }
 
-impl<'a> TxReceipt<'a> {
+impl<'a, T: Target> TxReceipt<'a, T> {
     /// Creates a receipt for `tx_id`, broadcast through `provider`.
-    pub fn new(provider: &'a dyn ProviderTrait, tx_id: Txid) -> Self {
+    pub fn new(provider: &'a dyn ProviderTrait<T>, tx_id: T::Txid) -> Self {
         Self { provider, tx_id }
     }
 
     /// Returns the ID of the broadcast transaction.
     #[must_use]
-    pub fn txid(self) -> Txid {
+    pub fn txid(self) -> T::Txid {
         self.tx_id
     }
 

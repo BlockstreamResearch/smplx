@@ -1,0 +1,77 @@
+use std::fmt::{Debug, Display};
+use std::hash::Hash;
+use std::str::FromStr;
+
+use serde::{Deserialize, Serialize};
+
+use simplicityhl::ast::JetHinter;
+use simplicityhl::simplicity::jet::JetEnvironment;
+
+/// The kind of chain a project targets, as named in `Simplex.toml`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TargetKind {
+    /// Elements and Liquid.
+    #[default]
+    Elements,
+}
+
+/// A chain the sdk builds, signs and broadcasts transactions for.
+///
+/// Generic types such as [`Program`](crate::program::Program) and
+/// [`Signer`](crate::signer::Signer) take the target as a parameter. The per-target model types,
+/// such as [`elements::PartialOutput`](crate::elements::PartialOutput), are named through the
+/// associated types.
+pub trait Target: sealed::TargetHooks + Copy + Debug + Default + Send + Sync + 'static {
+    /// The runtime value of this target.
+    const KIND: TargetKind;
+
+    /// The networks of the chain.
+    type Network: Copy + Debug + Eq + Hash + FromStr + Send + Sync;
+    /// A transaction.
+    type Transaction: Clone + Debug;
+    /// A block.
+    type Block: Clone + Debug;
+    /// A transaction ID.
+    type Txid: Copy + Debug + Display + Eq + Hash;
+    /// A transaction output reference.
+    type OutPoint: Copy + Debug + Display + Eq + Hash;
+    /// A transaction output.
+    type TxOut: Clone + Debug;
+    /// A script.
+    type Script: Clone + Debug + Eq;
+    /// An address.
+    type Address: Clone + Debug + Display;
+    /// An input sequence.
+    type Sequence: Copy + Debug + Eq;
+    /// A transaction locktime.
+    type LockTime: Copy + Debug + Eq;
+    /// A partially signed transaction.
+    type Pst: Clone + Debug;
+    /// The environment Simplicity programs run in.
+    type Env: JetEnvironment;
+
+    /// An unspent output.
+    type Utxo: Clone + Debug;
+    /// An input under construction.
+    type PartialInput: Clone + Debug;
+    /// An output under construction.
+    type PartialOutput: Clone + Debug;
+    /// Where the signer sends the change.
+    type ChangeOutput: Clone + Debug;
+    /// An asset issuance carried by an input.
+    type IssuanceInput: Clone + Debug;
+
+    /// The jets `SimplicityHL` programs compile against.
+    fn jet_hinter() -> Box<dyn JetHinter>;
+}
+
+pub(crate) mod sealed {
+    use std::fmt::Debug;
+
+    #[doc(hidden)]
+    pub trait TargetHooks {
+        type TaprootSpendInfo: Clone + Debug + Send + Sync;
+        type Blinding: Send + Sync;
+    }
+}

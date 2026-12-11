@@ -1,10 +1,8 @@
 use simplex::constants::DUMMY_SIGNATURE;
-use simplex::program::Program;
-use simplex::signer::Signer;
+use simplex::elements::{FinalTransaction, PartialInput, PartialOutput, Program, ProgramInput, Script, Signer, UTXO};
 use simplex::simplicityhl::WitnessValues;
-use simplex::simplicityhl::elements::Script;
 use simplex::simplicityhl::elements::secp256k1_zkp::SECP256K1;
-use simplex::transaction::{FinalTransaction, PartialInput, PartialOutput, ProgramInput, ProgramSignature, UTXO};
+use simplex::transaction::ProgramSignature;
 
 use simplex_fixtures::artifacts::nested_sig::NestedSigProgram;
 use simplex_fixtures::artifacts::nested_sig::derived_nested_sig::{NestedSigArguments, NestedSigWitness};
@@ -18,7 +16,7 @@ const LOCKED: u64 = 50_000;
 /// Funds `program`, then spends the funds back to the signer at the fee the keyless estimate
 /// gives. With `blinded`, both the locked and the spending outputs are blinded.
 fn spend_at_strict_fee(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     program: &Program,
     witness: impl Into<WitnessValues>,
     signature: ProgramSignature,
@@ -71,7 +69,7 @@ fn spend_at_strict_fee(
 
 /// Locks `LOCKED` to `script`, `blinded` or not, and returns the locked output, with its secrets
 /// when blinded.
-fn lock(context: &simplex::TestContext, script: &Script, blinded: bool) -> anyhow::Result<UTXO> {
+fn lock(context: &simplex::elements::TestContext, script: &Script, blinded: bool) -> anyhow::Result<UTXO> {
     let signer = context.get_default_signer();
     let output = PartialOutput::new(script.clone(), LOCKED, context.get_network().policy_asset());
     let mut ft = FinalTransaction::new();
@@ -93,7 +91,7 @@ fn lock(context: &simplex::TestContext, script: &Script, blinded: bool) -> anyho
 }
 
 #[simplex::test]
-fn strict_fee_pays_a_p2pk_spend(context: simplex::TestContext) -> anyhow::Result<()> {
+fn strict_fee_pays_a_p2pk_spend(context: simplex::elements::TestContext) -> anyhow::Result<()> {
     let p2pk = P2pkProgram::new(P2pkArguments {
         public_key: context.get_default_signer().get_schnorr_public_key().serialize(),
     });
@@ -108,7 +106,7 @@ fn strict_fee_pays_a_p2pk_spend(context: simplex::TestContext) -> anyhow::Result
 }
 
 #[simplex::test]
-fn strict_fee_pays_a_spend_of_a_blinded_program_output(context: simplex::TestContext) -> anyhow::Result<()> {
+fn strict_fee_pays_a_spend_of_a_blinded_program_output(context: simplex::elements::TestContext) -> anyhow::Result<()> {
     let p2pk = P2pkProgram::new(P2pkArguments {
         public_key: context.get_default_signer().get_schnorr_public_key().serialize(),
     });
@@ -125,7 +123,7 @@ fn strict_fee_pays_a_spend_of_a_blinded_program_output(context: simplex::TestCon
 }
 
 #[simplex::test]
-fn strict_fee_pays_a_spend_with_pruned_branches(context: simplex::TestContext) -> anyhow::Result<()> {
+fn strict_fee_pays_a_spend_with_pruned_branches(context: simplex::elements::TestContext) -> anyhow::Result<()> {
     let nested_sig = NestedSigProgram::new(NestedSigArguments {
         public_key: context.get_default_signer().get_schnorr_public_key().serialize(),
     });

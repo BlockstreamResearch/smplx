@@ -8,7 +8,7 @@ use proptest::prelude::TestCaseError;
 use proptest::strategy::Strategy;
 use proptest::test_runner::{Config as ProptestConfig, FailurePersistence, PersistedSeed, TestError, TestRunner};
 
-use smplx_sdk::signer::Signer;
+use smplx_sdk::elements::Signer;
 
 use crate::execution::SignedTransaction;
 use crate::execution::{Outcome, SetupError};
@@ -378,8 +378,8 @@ impl FailurePersistence for SkipSetupErrors {
 mod tests {
     use proptest::test_runner::RngSeed;
 
+    use smplx_sdk::elements::{ElementsNetwork, EsploraProvider};
     use smplx_sdk::global::Verbosity;
-    use smplx_sdk::provider::{EsploraProvider, SimplicityNetwork};
 
     use crate::config::{DEFAULT_TEST_MNEMONIC, EsploraConfig, FuzzConfig, TestConfig};
     use crate::context::TestContext;
@@ -410,7 +410,7 @@ mod tests {
             .unwrap();
 
         let engine = context.engine(Scenario::default());
-        let network = SimplicityNetwork::Liquid;
+        let network = ElementsNetwork::Liquid;
 
         assert_eq!(*engine.signer.get_network(), network);
         assert_eq!(engine.signer.get_address().params, network.address_params());
@@ -431,7 +431,7 @@ mod tests {
             .fuzz("crate::default_network_fuzz_test", file!())
             .unwrap();
 
-        let network = SimplicityNetwork::default_regtest();
+        let network = ElementsNetwork::default_regtest();
 
         assert_eq!(*context.get_network(), network);
         assert_eq!(*context.random_signer().get_network(), network);
@@ -457,7 +457,7 @@ mod tests {
             .fuzz("crate::custom_fuzz_test", file!())
             .unwrap();
 
-        let network = SimplicityNetwork::LiquidTestnet;
+        let network = ElementsNetwork::LiquidTestnet;
         let custom_signer = Signer::new(
             DEFAULT_TEST_MNEMONIC,
             Box::new(EsploraProvider::new("http://localhost:3001".to_string(), network)),

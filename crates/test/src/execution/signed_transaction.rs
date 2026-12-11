@@ -3,16 +3,14 @@ use std::collections::HashMap;
 use simplicityhl::WitnessValues;
 use simplicityhl::elements::pset::PartiallySignedTransaction;
 
-use smplx_sdk::provider::SimplicityNetwork;
-use smplx_sdk::signer::Signer;
-use smplx_sdk::transaction::FinalTransaction;
+use smplx_sdk::elements::{ElementsNetwork, FinalTransaction, Signer};
 
 use super::outcome::{Outcome, SetupError};
 
 /// A transaction signed by one signer, ready to run its program inputs.
 pub(crate) struct SignedTransaction<'a> {
     transaction: &'a FinalTransaction,
-    network: &'a SimplicityNetwork,
+    network: &'a ElementsNetwork,
     pst: PartiallySignedTransaction,
     witnesses: HashMap<usize, WitnessValues>,
 }

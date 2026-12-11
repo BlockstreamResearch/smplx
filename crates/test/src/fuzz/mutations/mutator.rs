@@ -4,7 +4,7 @@ use rand::RngExt;
 
 use simplicityhl::elements::{AssetId, LockTime, Sequence};
 
-use smplx_sdk::transaction::FinalTransaction;
+use smplx_sdk::elements::FinalTransaction;
 
 use crate::execution::SetupError;
 use crate::fuzz::mutations::{Mutation, Mutations, UtxoMap};
@@ -396,7 +396,7 @@ impl Mutator {
 
     fn locktime(transaction: &FinalTransaction) -> Result<u32, SetupError> {
         let (pst, _) = transaction
-            .extract_pst()
+            .extract_pset()
             .map_err(|err| SetupError::Transaction(err.to_string()))?;
 
         Ok(pst
@@ -410,8 +410,7 @@ mod tests {
     use simplicityhl::elements::confidential::{AssetBlindingFactor, ValueBlindingFactor};
     use simplicityhl::elements::{AssetId, OutPoint, Script, TxOut, TxOutSecrets};
 
-    use smplx_sdk::transaction::partial_input::IssuanceInput;
-    use smplx_sdk::transaction::{PartialInput, PartialOutput, UTXO};
+    use smplx_sdk::elements::{IssuanceInput, PartialInput, PartialOutput, UTXO};
 
     use super::*;
 

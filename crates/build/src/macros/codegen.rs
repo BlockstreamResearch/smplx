@@ -82,7 +82,7 @@ impl SimfContractMeta {
             });
 
         let program_helpers_impl = quote! {
-            impl ProgramFactory<#program_name> for #program_name {
+            impl ProgramFactory<Elements, #program_name> for #program_name {
                 fn instantiate_program(args: impl Into<Arguments>) -> Box<#program_name> {
                     Box::new(#program_name::new(args))
                 }
@@ -109,7 +109,8 @@ impl SimfContractMeta {
         Ok(GeneratedProgramTraitHelperTokens {
             imports: quote! {
                 use super::{super::#program_name, #args_struct_name, #witness_struct_name};
-                use simplex::program::{Program, ProgramFactory, ProgramSchema};
+                use simplex::elements::{Elements, Program};
+                use simplex::program::{ProgramFactory, ProgramSchema};
                 use simplex::simplicityhl::{Arguments, ResolvedType, TemplateProgramWitness};
                 use simplex::simplicityhl::num::{NonZeroPow2Usize, U256};
                 use simplex::simplicityhl::types::TypeConstructible;

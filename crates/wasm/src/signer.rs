@@ -1,5 +1,4 @@
-use smplx_sdk::provider::SimplicityNetwork;
-use smplx_sdk::signer::Signer as SdkSigner;
+use smplx_sdk::elements::{ElementsNetwork, Signer as SdkSigner};
 
 use wasm_bindgen::prelude::*;
 
@@ -11,7 +10,7 @@ use crate::transaction_builder::TransactionBuilder;
 #[wasm_bindgen]
 pub struct Signer {
     signer: SdkSigner,
-    network: SimplicityNetwork,
+    network: ElementsNetwork,
 }
 
 #[wasm_bindgen]

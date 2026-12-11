@@ -1,5 +1,5 @@
 #[simplex::test]
-fn test_blocks_mining(context: simplex::TestContext) -> anyhow::Result<()> {
+fn test_blocks_mining(context: simplex::elements::TestContext) -> anyhow::Result<()> {
     const DESIRED_HEIGHT: u64 = 1_234;
 
     let network_utils = context.get_network_utils();

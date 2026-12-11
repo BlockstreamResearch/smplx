@@ -1,6 +1,6 @@
-use simplex::simplicityhl::elements::OutPoint;
-use simplex::transaction::{FinalTransaction, PartialInput, ProgramInput, ProgramSignature, UTXO};
-use simplex::{Outcome, Rejection, TestContext, UnitMode};
+use simplex::elements::{FinalTransaction, OutPoint, PartialInput, ProgramInput, TestContext, UTXO, UnitMode};
+use simplex::transaction::ProgramSignature;
+use simplex::{Outcome, Rejection};
 
 use simplex_example::artifacts::mocks::verify_sig::VerifySigProgram;
 use simplex_example::artifacts::mocks::verify_sig::derived_verify_sig::{VerifySigArguments, VerifySigWitness};

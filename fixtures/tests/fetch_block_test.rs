@@ -1,5 +1,5 @@
 #[simplex::test]
-fn fetch_block_test(context: simplex::TestContext) -> anyhow::Result<()> {
+fn fetch_block_test(context: simplex::elements::TestContext) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
     let signer = context.get_default_signer();
 

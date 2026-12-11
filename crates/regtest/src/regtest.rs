@@ -1,9 +1,6 @@
 use std::time::Duration;
 
-use smplx_sdk::provider::ElementsRpc;
-use smplx_sdk::provider::SimplexProvider;
-use smplx_sdk::provider::SimplicityNetwork;
-use smplx_sdk::signer::Signer;
+use smplx_sdk::elements::{ElementsNetwork, ElementsRpc, Signer, SimplexProvider};
 use smplx_sdk::utils::btc2sat;
 
 use super::RegtestConfig;
@@ -30,7 +27,7 @@ impl Regtest {
             client.esplora_url(),
             client.rpc_url(),
             client.auth(),
-            SimplicityNetwork::default_regtest(),
+            ElementsNetwork::default_regtest(),
         ));
 
         let signer = Signer::new(config.mnemonic.as_str(), provider);

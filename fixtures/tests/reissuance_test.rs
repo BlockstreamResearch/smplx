@@ -1,13 +1,11 @@
+use simplex::elements::{
+    AssetId, FinalTransaction, IssuanceDetails, IssuanceInput, OutPoint, PartialInput, PartialOutput, ProgramInput,
+    Script, Signer, TxReceipt, Txid, UTXO,
+};
 use simplex::simplicityhl::elements::confidential::AssetBlindingFactor;
 use simplex::simplicityhl::elements::secp256k1_zkp::SECP256K1;
-use simplex::simplicityhl::elements::{AssetId, OutPoint, Script, Txid};
 
-use simplex::signer::Signer;
-use simplex::transaction::partial_input::IssuanceInput;
-use simplex::transaction::{
-    FinalTransaction, IssuanceDetails, NativeSignature, PartialInput, PartialOutput, ProgramInput, ProgramSignature,
-    TxReceipt, UTXO,
-};
+use simplex::transaction::{NativeSignature, ProgramSignature};
 
 use simplex_fixtures::artifacts::p2pk::P2pkProgram;
 use simplex_fixtures::artifacts::p2pk::derived_p2pk::{P2pkArguments, P2pkWitness};
@@ -97,7 +95,7 @@ fn reissue_tokens_to_bob<'a>(
 }
 
 #[simplex::test]
-fn reissuance_test(context: simplex::TestContext) -> anyhow::Result<()> {
+fn reissuance_test(context: simplex::elements::TestContext) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
     let alice = context.get_default_signer();
     let bob = context.random_signer();
@@ -136,7 +134,7 @@ fn factor(n: u8) -> AssetBlindingFactor {
 }
 
 /// The reissuance token at output 1 of `txid`, unblinded with the signer's blinding key.
-fn token_of(context: &simplex::TestContext, txid: Txid) -> anyhow::Result<UTXO> {
+fn token_of(context: &simplex::elements::TestContext, txid: Txid) -> anyhow::Result<UTXO> {
     let txout = context.get_default_provider().fetch_transaction(&txid)?.output[1].clone();
     let secrets = txout.unblind(SECP256K1, context.get_default_signer().get_blinding_private_key().inner)?;
 
@@ -150,7 +148,7 @@ fn token_of(context: &simplex::TestContext, txid: Txid) -> anyhow::Result<UTXO> 
 /// Reissues 500 of the asset from the token `program` holds, and locks the token back blinded
 /// with `next_asset_bf`, at the fee the estimate gives. Returns the reissuance's txid.
 fn reissue_from_program(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     program: &P2pkProgram,
     token: UTXO,
     issuance_details: &IssuanceDetails,
@@ -194,7 +192,7 @@ fn locked_token(
 }
 
 #[simplex::test]
-fn reissuance_from_a_token_a_program_holds(context: simplex::TestContext) -> anyhow::Result<()> {
+fn reissuance_from_a_token_a_program_holds(context: simplex::elements::TestContext) -> anyhow::Result<()> {
     let signer = context.get_default_signer();
     let p2pk = P2pkProgram::new(P2pkArguments {
         public_key: signer.get_schnorr_public_key().serialize(),

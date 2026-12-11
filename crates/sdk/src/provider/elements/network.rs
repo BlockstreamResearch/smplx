@@ -6,7 +6,7 @@ use simplicityhl::simplicity::elements;
 use elements_miniscript::bitcoin::NetworkKind;
 
 use crate::constants::{LIQUID_DEFAULT_REGTEST_ASSET_STR, LIQUID_POLICY_ASSET_STR, LIQUID_TESTNET_POLICY_ASSET_STR};
-use crate::provider::error::NetworkConvertError;
+use crate::provider::NetworkConvertError;
 
 /// The policy `AssetId` of Liquid mainnet.
 pub static LIQUID_POLICY_ASSET: LazyLock<elements::AssetId> =
@@ -50,9 +50,9 @@ pub static LIQUID_REGTEST_GENESIS: LazyLock<elements::BlockHash> = LazyLock::new
 /// genesis block hash that Simplicity's `sighash_all` commits to, and the address format.
 ///
 /// `FromStr` accepts `"Liquid"`, `"LiquidTestnet"` and `"ElementsRegtest"`, which gives
-/// [`SimplicityNetwork::default_regtest`]. Construct `ElementsCustom` directly.
+/// [`ElementsNetwork::default_regtest`]. Construct `ElementsCustom` directly.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum SimplicityNetwork {
+pub enum ElementsNetwork {
     /// Liquid mainnet.
     Liquid,
     /// Liquid testnet.
@@ -72,7 +72,7 @@ pub enum SimplicityNetwork {
     },
 }
 
-impl SimplicityNetwork {
+impl ElementsNetwork {
     /// Elements regtest with the default policy asset,
     /// [`LIQUID_DEFAULT_REGTEST_ASSET_STR`].
     #[must_use]
@@ -121,14 +121,14 @@ impl SimplicityNetwork {
     }
 }
 
-impl From<SimplicityNetwork> for NetworkKind {
-    fn from(value: SimplicityNetwork) -> Self {
+impl From<ElementsNetwork> for NetworkKind {
+    fn from(value: ElementsNetwork) -> Self {
         (&value).into()
     }
 }
 
-impl From<&SimplicityNetwork> for NetworkKind {
-    fn from(value: &SimplicityNetwork) -> Self {
+impl From<&ElementsNetwork> for NetworkKind {
+    fn from(value: &ElementsNetwork) -> Self {
         if value.is_mainnet() {
             NetworkKind::Main
         } else {
@@ -137,14 +137,14 @@ impl From<&SimplicityNetwork> for NetworkKind {
     }
 }
 
-impl FromStr for SimplicityNetwork {
+impl FromStr for ElementsNetwork {
     type Err = NetworkConvertError;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s {
-            "Liquid" => Ok(SimplicityNetwork::Liquid),
-            "LiquidTestnet" => Ok(SimplicityNetwork::LiquidTestnet),
-            "ElementsRegtest" => Ok(SimplicityNetwork::default_regtest()),
+            "Liquid" => Ok(ElementsNetwork::Liquid),
+            "LiquidTestnet" => Ok(ElementsNetwork::LiquidTestnet),
+            "ElementsRegtest" => Ok(ElementsNetwork::default_regtest()),
             other => Err(NetworkConvertError::BadNetworkName(other.to_string())),
         }
     }
@@ -156,9 +156,9 @@ mod tests {
 
     #[test]
     fn supported_networks_expose_policy_and_address_metadata() {
-        let liquid = SimplicityNetwork::Liquid;
-        let testnet = SimplicityNetwork::LiquidTestnet;
-        let regtest = SimplicityNetwork::default_regtest();
+        let liquid = ElementsNetwork::Liquid;
+        let testnet = ElementsNetwork::LiquidTestnet;
+        let regtest = ElementsNetwork::default_regtest();
 
         assert!(liquid.is_mainnet());
         assert!(!testnet.is_mainnet());

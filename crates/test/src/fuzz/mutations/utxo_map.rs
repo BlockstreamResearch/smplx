@@ -1,4 +1,4 @@
-use smplx_sdk::transaction::FinalTransaction;
+use smplx_sdk::elements::FinalTransaction;
 
 use crate::fuzz::mutations::Mutation;
 

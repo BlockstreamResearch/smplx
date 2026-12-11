@@ -1,23 +1,13 @@
-use std::collections::HashMap;
-use std::fmt::{Debug, Formatter};
-use std::sync::Arc;
-
 use elements_miniscript::bitcoin::bip32::DerivationPath;
 
 use simplicityhl::elements::confidential::{self, AssetBlindingFactor, ValueBlindingFactor};
 use simplicityhl::elements::pset::Input;
 use simplicityhl::elements::secp256k1_zkp::SECP256K1;
-use simplicityhl::elements::{AssetEntropy, AssetId, LockTime, OutPoint, Sequence, TxOut, TxOutSecrets};
-use simplicityhl::value::ValueConstructible;
-use simplicityhl::{TemplateProgramWitness, Value, WitnessNameToValueMap, WitnessValues};
+use simplicityhl::elements::{AssetId, LockTime, OutPoint, Sequence, TxOut, TxOutSecrets};
 
-use crate::program::ProgramTrait;
-use crate::utils;
+use crate::transaction::PartialInputError;
 
 use super::UTXO;
-use super::error::{PartialInputError, ProgramInputError, WitnessWrappingError};
-use super::required_signature::ProgramSignature;
-use super::witness_injector::WitnessInjector;
 
 /// The output an input spends, with the input's own sequence, locktime and signing key.
 ///
@@ -29,10 +19,10 @@ pub struct PartialInput {
     /// The output being spent.
     pub witness_utxo: TxOut,
     /// This input's sequence. `None` takes the transaction's,
-    /// [`FinalTransaction::sequence`](super::FinalTransaction::sequence).
+    /// [`FinalTransaction::sequence`](crate::transaction::FinalTransaction::sequence).
     pub sequence: Option<Sequence>,
     /// This input's locktime. `None` takes the transaction's,
-    /// [`FinalTransaction::locktime`](super::FinalTransaction::locktime).
+    /// [`FinalTransaction::locktime`](crate::transaction::FinalTransaction::locktime).
     pub locktime: Option<LockTime>,
     /// The unblinded asset, amount and blinding factors of a confidential output.
     ///
@@ -45,64 +35,6 @@ pub struct PartialInput {
     /// A wallet whose UTXOs sit at different derivation indices must set this on each input, or
     /// the signer signs with the wrong key.
     pub derivation_path: Option<DerivationPath>,
-}
-
-/// The Simplicity program that locks an input's spent output, and the witness that satisfies the
-/// program.
-#[derive(Clone)]
-pub struct ProgramInput {
-    /// The program. Its address must be the spent output's script.
-    pub program: Box<dyn ProgramTrait>,
-    /// The witness. A field that a [`ProgramSignature`] names holds a
-    /// placeholder, which the signer replaces with the signature.
-    pub witness: WitnessValues,
-}
-
-impl Debug for ProgramInput {
-    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ProgramInput")
-            .field("witness", &self.witness)
-            .finish_non_exhaustive()
-    }
-}
-
-/// The assets an issuance creates, or a reissuance mints again.
-///
-/// Returned by [`FinalTransaction::add_issuance_input`](super::FinalTransaction::add_issuance_input)
-/// and [`FinalTransaction::add_program_issuance_input`](super::FinalTransaction::add_program_issuance_input).
-#[derive(Debug, Clone)]
-pub struct IssuanceDetails {
-    /// The issued asset.
-    pub asset_id: AssetId,
-    /// The reissuance token, which a later reissuance of the asset must spend.
-    pub inflation_asset_id: AssetId,
-    /// The asset entropy both IDs derive from. Pass its bytes to
-    /// [`IssuanceInput::new_reissuance`] to reissue the asset.
-    pub asset_entropy: AssetEntropy,
-}
-
-/// An asset issuance or reissuance carried by an input.
-///
-/// Issued amounts are always explicit.
-#[derive(Clone, Debug)]
-pub enum IssuanceInput {
-    /// Issues a new asset, whose ID derives from the input's outpoint and `asset_entropy`.
-    Issuance {
-        /// The amount of the asset to issue.
-        issuance_amount: u64,
-        /// The amount of reissuance tokens to issue. With 0, the asset can't be reissued.
-        inflation_amount: u64,
-        /// The contract hash.
-        asset_entropy: [u8; 32],
-    },
-    /// Mints more of an existing asset. The input must spend a confidential output that holds the
-    /// asset's reissuance token.
-    Reissuance {
-        /// The amount of the asset to mint.
-        issuance_amount: u64,
-        /// The asset entropy, from [`IssuanceDetails::asset_entropy`].
-        asset_entropy: [u8; 32],
-    },
 }
 
 impl Default for PartialInput {
@@ -220,7 +152,7 @@ impl PartialInput {
     ///
     /// An unset sequence becomes `Sequence::MAX` and an unset locktime becomes zero. The
     /// transaction-wide values aren't applied here;
-    /// [`FinalTransaction::extract_pst`](super::FinalTransaction::extract_pst) applies them.
+    /// [`FinalTransaction::extract_pset`](crate::transaction::FinalTransaction::extract_pset) applies them.
     #[must_use]
     pub fn to_input(&self) -> Input {
         let locktime = self.locktime.unwrap_or(LockTime::ZERO);
@@ -258,142 +190,9 @@ impl PartialInput {
     }
 }
 
-impl ProgramInput {
-    /// Pairs a program with its witness.
-    #[must_use]
-    pub fn new(program: Box<dyn ProgramTrait>, witness: impl Into<WitnessValues>) -> Self {
-        Self {
-            program,
-            witness: witness.into(),
-        }
-    }
-
-    /// The witness with `signature` put where `program_signature` says.
-    ///
-    /// # Errors
-    /// For a signature with a path, returns `ProgramInputError::Program` if the program doesn't
-    /// compile, and `ProgramInputError::Injection` if the program or the witness has no field the
-    /// signature names, or the path doesn't fit the field.
-    pub(crate) fn signed_witness(
-        &self,
-        program_signature: &ProgramSignature,
-        signature: [u8; 64],
-    ) -> Result<WitnessValues, ProgramInputError> {
-        let witness_name = TemplateProgramWitness::witness_from_str(program_signature.name());
-        let sig_path = program_signature.path();
-
-        // Inject the signature into the witness field directly if the path is not provided
-        let sig_val = if sig_path.is_empty() {
-            Value::byte_array(signature)
-        } else {
-            let witness_types = self.program.get_witness_types()?;
-            let witness_type = witness_types
-                .get(&witness_name)
-                .ok_or(WitnessWrappingError::WitnessFieldNotFound(
-                    program_signature.name().to_string(),
-                ))?;
-            let local_witness = self
-                .witness
-                .get(&witness_name)
-                .ok_or_else(|| WitnessWrappingError::WitnessFieldNotFound(program_signature.name().to_string()))?;
-
-            WitnessInjector::inject_value(
-                &Arc::new(local_witness.clone()),
-                witness_type,
-                sig_path,
-                Value::byte_array(signature),
-            )?
-        };
-
-        let mut hm: HashMap<_, _> = self
-            .witness
-            .iter()
-            .map(|(name, value)| (name.clone(), value.clone()))
-            .collect();
-
-        hm.insert(witness_name, sig_val);
-
-        Ok(WitnessValues::from_map(hm))
-    }
-}
-
-impl IssuanceInput {
-    /// Issues `issuance_amount` of a new asset and `inflation_amount` of its reissuance token.
-    ///
-    /// `asset_entropy` is the contract hash. The asset's entropy derives from it and the
-    /// outpoint of the input that carries the issuance.
-    #[must_use]
-    pub fn new_issuance(issuance_amount: u64, inflation_amount: u64, asset_entropy: [u8; 32]) -> Self {
-        Self::Issuance {
-            issuance_amount,
-            inflation_amount,
-            asset_entropy,
-        }
-    }
-
-    /// Mints `issuance_amount` more of the asset whose entropy is `asset_entropy`.
-    ///
-    /// `asset_entropy` is the already derived entropy, such as
-    /// `details.asset_entropy.to_byte_array()` for the [`IssuanceDetails`] of the first issuance.
-    #[must_use]
-    pub fn new_reissuance(issuance_amount: u64, asset_entropy: [u8; 32]) -> Self {
-        Self::Reissuance {
-            issuance_amount,
-            asset_entropy,
-        }
-    }
-
-    /// The issuance fields of a PSET input. The other fields are left at their defaults.
-    #[must_use]
-    pub fn to_input(&self) -> Input {
-        let (issuance_amount, asset_entropy, inflation_amount) = match self {
-            Self::Issuance {
-                issuance_amount,
-                inflation_amount,
-                asset_entropy,
-            } => {
-                let inflation_amount = (*inflation_amount > 0).then_some(*inflation_amount);
-
-                (*issuance_amount, *asset_entropy, inflation_amount)
-            }
-            Self::Reissuance {
-                issuance_amount,
-                asset_entropy,
-            } => (*issuance_amount, *asset_entropy, None),
-        };
-
-        Input {
-            // Elements encodes a zero amount as null, an explicit zero is invalid
-            issuance_value_amount: (issuance_amount > 0).then_some(issuance_amount),
-            issuance_asset_entropy: Some(AssetEntropy::from_byte_array(asset_entropy)),
-            issuance_inflation_keys: inflation_amount,
-            blinded_issuance: Some(0x00),
-            ..Default::default()
-        }
-    }
-
-    /// The assets an issuance spending `outpoint` creates, or a reissuance mints again.
-    pub(crate) fn details(&self, outpoint: &OutPoint) -> IssuanceDetails {
-        let asset_entropy = match self {
-            Self::Issuance { asset_entropy, .. } => utils::asset_entropy(outpoint, *asset_entropy),
-            Self::Reissuance { asset_entropy, .. } => AssetEntropy::from_byte_array(*asset_entropy),
-        };
-
-        IssuanceDetails {
-            asset_id: AssetId::from_entropy(asset_entropy),
-            inflation_asset_id: AssetId::reissuance_token_from_entropy(asset_entropy, false),
-            asset_entropy,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use bip39::rand::thread_rng;
-
-    use simplicityhl::Arguments;
-
-    use crate::program::Program;
 
     use super::*;
 
@@ -450,24 +249,5 @@ mod tests {
             ),
             Err(PartialInputError::AmountMismatch(OutPoint::default()))
         );
-    }
-
-    #[test]
-    fn signature_into_a_missing_witness_value_is_an_error() {
-        let program = Program::new(
-            "fn main() {
-                match witness::PATH {
-                    Left(signature: Signature) => {},
-                    Right(unit: ()) => {},
-                }
-            }",
-            Arguments::default(),
-        );
-        let input = ProgramInput::new(Box::new(program), WitnessValues::default());
-
-        assert!(matches!(
-            input.signed_witness(&ProgramSignature::new("PATH").at_path(["Left"]), [0; 64]),
-            Err(ProgramInputError::Injection(WitnessWrappingError::WitnessFieldNotFound(name))) if name == "PATH"
-        ));
     }
 }

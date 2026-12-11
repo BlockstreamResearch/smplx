@@ -7,8 +7,7 @@ use proptest::prelude::Strategy;
 use simplicityhl::num::U256;
 use simplicityhl::{Arguments, ResolvedType, TemplateProgramWitness, WitnessValues};
 
-use smplx_sdk::program::Program;
-use smplx_sdk::transaction::FinalTransaction;
+use smplx_sdk::elements::{FinalTransaction, Program};
 
 use crate::execution::SetupError;
 use crate::fuzz::case::FuzzCase;

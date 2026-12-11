@@ -311,10 +311,8 @@ impl ArtifactsGenerator {
         let target_simf_str = target_simf.to_string_lossy().into_owned();
 
         let code = quote! {
+            use simplex::elements::{ElementsNetwork, Program, Script};
             use simplex::include_simf;
-            use simplex::program::{Program};
-            use simplex::provider::SimplicityNetwork;
-            use simplex::simplicityhl::elements::Script;
             use simplex::simplicityhl::elements::secp256k1_zkp::XOnlyPublicKey;
             use simplex::simplicityhl::Arguments;
 
@@ -366,12 +364,12 @@ impl ArtifactsGenerator {
                 }
 
                 #[must_use]
-                pub fn get_script_pubkey(&self, network: &SimplicityNetwork) -> Script {
+                pub fn get_script_pubkey(&self, network: &ElementsNetwork) -> Script {
                     self.program.get_script_pubkey(network)
                 }
 
                 #[must_use]
-                pub fn get_script_hash(&self, network: &SimplicityNetwork) -> [u8; 32] {
+                pub fn get_script_hash(&self, network: &ElementsNetwork) -> [u8; 32] {
                     self.program.get_script_hash(network)
                 }
 

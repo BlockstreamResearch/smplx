@@ -3,10 +3,8 @@ use std::collections::HashMap;
 #[cfg(feature = "provider")]
 use bitcoincore_rpc::Auth;
 
-use simplicityhl::elements::{Address, Block, Script, Transaction, Txid};
-
-use crate::provider::SimplicityNetwork;
-use crate::transaction::{TxReceipt, UTXO};
+use crate::target::Target;
+use crate::transaction::TxReceipt;
 
 use super::error::ProviderError;
 
@@ -19,30 +17,29 @@ pub const DEFAULT_ESPLORA_TIMEOUT_SECS: u64 = 10;
 pub const DEFAULT_CONFIRMATION_ATTEMPTS: u32 = 9;
 
 /// The endpoints of a provider: an Esplora URL, and for a regtest node, its RPC URL and
-/// credentials. Neither the SDK nor the test framework reads these.
+/// credentials. The test framework builds its signers' providers from these.
 #[cfg(feature = "provider")]
 #[derive(Debug, Clone)]
 pub struct ProviderInfo {
     /// URL of the target Esplora REST service.
     pub esplora_url: String,
-    /// URL of the `elementsd` JSON-RPC interface.
-    pub elements_url: Option<String>,
+    /// URL of the node's JSON-RPC interface.
+    pub rpc_url: Option<String>,
     /// Authentication settings (e.g. cookie or username/password) for the RPC backend.
     pub auth: Option<Auth>,
 }
 
-/// Access to a Liquid or Elements network: broadcasting, confirmation, chain queries and UTXO
-/// lookups.
+/// Access to a network of target `T`: broadcasting, confirmation, chain queries and UTXO lookups.
 ///
 /// All methods block. `EsploraProvider` and `SimplexProvider` implement this trait with the
 /// `provider` feature. The trait itself doesn't need the feature, so a host without the feature
 /// can still implement the trait.
 ///
-/// UTXOs come back as the chain has them: a confidential output has `secrets: None`. A
+/// UTXOs come back as the chain has them: a confidential Elements output has `secrets: None`. A
 /// [`Signer`](crate::signer::Signer) unblinds its own outputs.
-pub trait ProviderTrait: Send + Sync {
+pub trait ProviderTrait<T: Target>: Send + Sync {
     /// The network this provider talks to.
-    fn get_network(&self) -> &SimplicityNetwork;
+    fn get_network(&self) -> &T::Network;
 
     /// Broadcasts `tx` and returns the transaction's receipt.
     ///
@@ -50,14 +47,14 @@ pub trait ProviderTrait: Send + Sync {
     /// Returns `ProviderError::BroadcastRejected` if the provider answers with an error status,
     /// as it does when the node refuses the transaction, and `ProviderError::Request` if the
     /// request fails.
-    fn broadcast_transaction(&self, tx: &Transaction) -> Result<TxReceipt<'_>, ProviderError>;
+    fn broadcast_transaction(&self, tx: &T::Transaction) -> Result<TxReceipt<'_, T>, ProviderError>;
 
     /// Blocks until transaction `txid` has one confirmation.
     ///
     /// # Errors
     /// Returns `ProviderError::Confirmation` if the transaction doesn't confirm before the
     /// provider stops waiting, and another `ProviderError` if a request fails.
-    fn wait(&self, txid: &Txid) -> Result<(), ProviderError>;
+    fn wait(&self, txid: &T::Txid) -> Result<(), ProviderError>;
 
     /// Retrieves the current block height of the network tip.
     ///
@@ -87,7 +84,7 @@ pub trait ProviderTrait: Send + Sync {
     ///
     /// # Errors
     /// Returns a `ProviderError` if the passed block hash does not exist or the returned data cannot be parsed.
-    fn fetch_block_txids(&self, block_hash: &str) -> Result<Vec<Txid>, ProviderError>;
+    fn fetch_block_txids(&self, block_hash: &str) -> Result<Vec<T::Txid>, ProviderError>;
 
     /// The block with hex hash `block_hash`, with all its transactions.
     ///
@@ -95,19 +92,19 @@ pub trait ProviderTrait: Send + Sync {
     /// Returns `ProviderError::InvalidBlockHash` if `block_hash` isn't a block hash,
     /// `ProviderError::UnexpectedBlockHash` if the provider answers with another block, and another
     /// `ProviderError` if the block doesn't exist, the request fails or the block can't be parsed.
-    fn fetch_block(&self, block_hash: &str) -> Result<Block, ProviderError>;
+    fn fetch_block(&self, block_hash: &str) -> Result<T::Block, ProviderError>;
 
     /// The transaction with ID `txid`.
     ///
     /// # Errors
     /// Returns a `ProviderError` if the node fails to locate the transaction or serialization fails.
-    fn fetch_transaction(&self, txid: &Txid) -> Result<Transaction, ProviderError>;
+    fn fetch_transaction(&self, txid: &T::Txid) -> Result<T::Transaction, ProviderError>;
 
     /// The unspent outputs paying to `address`'s script, confidential ones not unblinded.
     ///
     /// # Errors
     /// Returns a `ProviderError` if the backend request fails or if UTXO parsing fails.
-    fn fetch_address_utxos(&self, address: &Address) -> Result<Vec<UTXO>, ProviderError>;
+    fn fetch_address_utxos(&self, address: &T::Address) -> Result<Vec<T::Utxo>, ProviderError>;
 
     /// The unspent outputs locked by `script`, confidential ones not unblinded.
     ///
@@ -117,7 +114,7 @@ pub trait ProviderTrait: Send + Sync {
     ///
     /// # Errors
     /// Returns a `ProviderError` if the backend request fails or if UTXO parsing fails.
-    fn fetch_scripthash_utxos(&self, script: &Script) -> Result<Vec<UTXO>, ProviderError>;
+    fn fetch_scripthash_utxos(&self, script: &T::Script) -> Result<Vec<T::Utxo>, ProviderError>;
 
     /// The provider's fee estimates: keys are confirmation targets in blocks, as strings, and
     /// values are fee rates in sat/vB.

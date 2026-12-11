@@ -5,7 +5,7 @@ use serde::Deserialize;
 
 use smplx_build::{BuildConfig, CONFIG_FILENAME, DependencyConfig};
 use smplx_regtest::RegtestConfig;
-use smplx_sdk::provider::SimplicityNetwork;
+use smplx_sdk::elements::ElementsNetwork;
 use smplx_test::TestConfig;
 
 use super::error::ConfigError;
@@ -110,7 +110,7 @@ impl Config {
     }
 
     fn validate_network(network: &str) -> Result<(), ConfigError> {
-        let _ = network.parse::<SimplicityNetwork>()?;
+        let _ = network.parse::<ElementsNetwork>()?;
 
         Ok(())
     }

@@ -1,6 +1,6 @@
 use simplicityhl::num::U256;
 
-use smplx_sdk::transaction::FinalTransaction;
+use smplx_sdk::elements::FinalTransaction;
 use smplx_sdk::utils::hash_script;
 
 /// What guided generation draws from the scenario's transaction.
