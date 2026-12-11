@@ -68,6 +68,7 @@ mod tests {
 
     struct StubProvider {
         utxos: Vec<UTXO>,
+        fee_estimates: HashMap<String, f64>,
     }
 
     impl ProviderTrait<Bitcoin> for StubProvider {
@@ -80,7 +81,7 @@ mod tests {
         }
 
         fn fetch_fee_estimates(&self) -> Result<HashMap<String, f64>, ProviderError> {
-            Ok(HashMap::from([("1".to_string(), FEE_RATE)]))
+            Ok(self.fee_estimates.clone())
         }
 
         fn broadcast_transaction(&self, _: &Transaction) -> Result<TxReceipt<'_>, ProviderError> {
@@ -144,7 +145,8 @@ mod tests {
             coin(&offline, 1, 200_000),
             coin(&offline, 2, 80_000),
         ];
-        let wallet = Wallet::<Bitcoin>::new(MNEMONIC, Box::new(StubProvider { utxos }));
+        let fee_estimates = HashMap::from([("1".to_string(), FEE_RATE)]);
+        let wallet = Wallet::<Bitcoin>::new(MNEMONIC, Box::new(StubProvider { utxos, fee_estimates }));
 
         let mut ft = FinalTransaction::new();
         ft.add_output(PartialOutput::new(ScriptBuf::new_op_return([]), 100_000));
@@ -160,6 +162,21 @@ mod tests {
         #[allow(clippy::cast_precision_loss)]
         let paid_rate = fee as f64 / tx.vsize() as f64;
         assert!(paid_rate >= FEE_RATE, "{paid_rate} sat/vB");
+    }
+
+    #[test]
+    fn finalize_without_estimates_pays_the_minimum_relay_rate() {
+        let offline = Wallet::<Bitcoin>::from_mnemonic(MNEMONIC, BitcoinNetwork::Regtest);
+        let utxos = vec![coin(&offline, 0, 200_000)];
+        let fee_estimates = HashMap::new();
+        let wallet = Wallet::<Bitcoin>::new(MNEMONIC, Box::new(StubProvider { utxos, fee_estimates }));
+
+        let mut ft = FinalTransaction::new();
+        ft.add_output(PartialOutput::new(ScriptBuf::new_op_return([]), 100_000));
+
+        let (tx, fee) = wallet.finalize(&ft).unwrap();
+
+        assert!(fee >= tx.vsize() as u64, "{fee} sats for {} vB", tx.vsize());
     }
 
     #[test]

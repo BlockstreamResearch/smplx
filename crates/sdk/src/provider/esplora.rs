@@ -1,3 +1,4 @@
+use std::fmt::Display;
 use std::time::Duration;
 
 use serde::Deserialize;
@@ -29,21 +30,21 @@ pub struct EsploraProvider<T: Target> {
     /// How many times `wait` polls for a confirmation before giving up. Default:
     /// [`DEFAULT_CONFIRMATION_ATTEMPTS`].
     ///
-    /// `wait` polls every 100 ms on [`ElementsNetwork::ElementsRegtest`](crate::elements::ElementsNetwork::ElementsRegtest) and every 10 seconds on
-    /// other networks, so by default it gives up after about 1 second or about 90 seconds.
+    /// `wait` polls every 100 ms on regtest and every 10 seconds on other networks, so by default
+    /// it gives up after about 1 second or about 90 seconds.
     pub confirmation_attempts: u32,
     /// The HTTP client, which keeps the connection pool.
     pub(super) agent: Agent,
 }
 
 #[derive(Deserialize)]
-pub(super) struct TxStatus {
-    pub(super) confirmed: bool,
+struct TxStatus {
+    confirmed: bool,
 }
 
 #[derive(Deserialize)]
-pub(super) struct EsploraBlock {
-    pub(super) timestamp: u64,
+struct EsploraBlock {
+    timestamp: u64,
 }
 
 impl<T: Target> EsploraProvider<T> {
@@ -66,6 +67,81 @@ impl<T: Target> EsploraProvider<T> {
                 .build()
                 .new_agent(),
         }
+    }
+
+    /// Posts the hex of a transaction to `/tx`, returning the txid the API answers with.
+    pub(super) fn post_transaction(&self, tx_hex: String) -> Result<String, ProviderError> {
+        let url = format!("{}/tx", self.esplora_url);
+
+        let mut response = self
+            .agent
+            .post(&url)
+            .config()
+            .timeout_global(Some(self.timeout))
+            .build()
+            .send(tx_hex)
+            .map_err(|e| ProviderError::Request(e.to_string()))?;
+
+        let status = response.status();
+        let body = response
+            .body_mut()
+            .read_to_string()
+            .unwrap_or_default()
+            .trim()
+            .to_owned();
+
+        if !status.is_success() {
+            return Err(ProviderError::BroadcastRejected {
+                status: status.as_u16(),
+                url,
+                message: body,
+            });
+        }
+
+        Ok(body)
+    }
+
+    /// Polls the status of `txid` every `poll` until the transaction confirms, at most
+    /// `confirmation_attempts` times.
+    pub(super) fn wait_confirmed(&self, txid: &impl Display, poll: Duration) -> Result<(), ProviderError> {
+        let path = format!("/tx/{txid}/status");
+
+        for _ in 0..self.confirmation_attempts {
+            let mut response = self.request(&path)?;
+
+            // Esplora answers 404 for a transaction it hasn't indexed yet
+            if response.status() == StatusCode::OK {
+                let status: TxStatus = response
+                    .body_mut()
+                    .read_json()
+                    .map_err(|e| ProviderError::Deserialize(e.to_string()))?;
+
+                if status.confirmed {
+                    return Ok(());
+                }
+            } else {
+                // Read the error body to the end, so that the connection goes back to the pool.
+                let _ = response.body_mut().read_to_vec();
+            }
+
+            std::thread::sleep(poll);
+        }
+
+        Err(ProviderError::Confirmation)
+    }
+
+    /// The height of the chain tip.
+    pub(super) fn tip_height(&self) -> Result<u32, ProviderError> {
+        self.get_text("/blocks/tip/height")?
+            .parse()
+            .map_err(|e: std::num::ParseIntError| ProviderError::Deserialize(e.to_string()))
+    }
+
+    /// The timestamp of the block with `block_hash`.
+    pub(super) fn block_timestamp(&self, block_hash: &str) -> Result<u64, ProviderError> {
+        let block: EsploraBlock = self.get_json(&format!("/block/{block_hash}"))?;
+
+        Ok(block.timestamp)
     }
 
     /// Sends a GET to `path` under the Esplora URL, whatever the response status.
@@ -112,7 +188,8 @@ impl<T: Target> EsploraProvider<T> {
             .map_err(|e| ProviderError::Deserialize(e.to_string()))
     }
 
-    /// The body of a 200 response to a GET of `path`, up to 10 MiB, which holds any Liquid block.
+    /// The body of a 200 response to a GET of `path`, up to 10 MiB, which holds any Liquid or
+    /// Bitcoin block.
     pub(super) fn get_bytes(&self, path: &str) -> Result<Vec<u8>, ProviderError> {
         self.get(path)?
             .body_mut()

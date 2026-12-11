@@ -50,6 +50,10 @@ pub trait Target: sealed::TargetHooks + Copy + Debug + Default + Send + Sync + '
     /// The smallest explicit output the chain relays by default. On Elements 22 sats, the limit
     /// for P2PKH and P2SH (14 for P2WPKH, 15 for P2TR). On Bitcoin 330 sats, the P2TR limit.
     const DUST_THRESHOLD: u64;
+    /// The fee rate, in sats/kvb, that `ProviderTrait::fetch_fee_rate` returns when the provider
+    /// doesn't report any estimate: the default minimum relay fee rate of the chain's node. On
+    /// Elements 100 sats/kvb, on Bitcoin 1,000.
+    const DEFAULT_FEE_RATE: f32;
 
     /// The networks of the chain. The kind, mainnet or not, is what keys encode.
     type Network: Copy + Debug + Eq + Hash + FromStr + Into<NetworkKind> + Send + Sync;

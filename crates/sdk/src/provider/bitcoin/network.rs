@@ -11,7 +11,8 @@ use crate::provider::NetworkConvertError;
 pub enum BitcoinNetwork {
     /// A local regtest node, with `bcrt1` addresses.
     Regtest,
-    /// The public Simplicity signet, with `tb1` addresses.
+    /// The public Simplicity signet, with `tb1` addresses. Its Esplora API is at
+    /// <https://signet.simplicity-lang.org/explorer/api>.
     Signet,
 }
 

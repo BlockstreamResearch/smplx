@@ -8,9 +8,6 @@ use crate::transaction::TxReceipt;
 
 use super::error::ProviderError;
 
-/// The fee rate, in sats/kvb, that [`ProviderTrait::fetch_fee_rate`] returns when the provider
-/// doesn't report any estimate.
-pub const DEFAULT_FEE_RATE: f32 = 100.0;
 /// The default timeout, in seconds, of each request an `EsploraProvider` makes.
 pub const DEFAULT_ESPLORA_TIMEOUT_SECS: u64 = 10;
 /// How many times `EsploraProvider::wait` polls for a confirmation by default.
@@ -128,7 +125,7 @@ pub trait ProviderTrait<T: Target>: Send + Sync {
     /// Uses the estimate for `target_blocks` if there is one. Otherwise it looks only at the
     /// targets 1 to 25, 144, 504 and 1008: the smallest of them that is at least `target_blocks`
     /// and has an estimate, else the smallest that has one. Without any, it returns
-    /// [`DEFAULT_FEE_RATE`].
+    /// [`Target::DEFAULT_FEE_RATE`].
     ///
     /// # Errors
     /// Passes along `ProviderError` if `fetch_fee_estimates` fails.
@@ -161,6 +158,6 @@ pub trait ProviderTrait<T: Target>: Send + Sync {
             }
         }
 
-        Ok(DEFAULT_FEE_RATE)
+        Ok(T::DEFAULT_FEE_RATE)
     }
 }

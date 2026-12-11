@@ -5,12 +5,9 @@ use std::time::Duration;
 
 use serde::Deserialize;
 
-use ureq::http::StatusCode;
-
 use simplicityhl::elements::encode;
 use simplicityhl::elements::{Address, AssetId, Block, BlockHash, OutPoint, Script, Transaction, Txid};
 
-use crate::provider::esplora::{EsploraBlock, TxStatus};
 use crate::provider::{EsploraProvider, ProviderError, ProviderTrait};
 use crate::target::Elements;
 use crate::transaction::TxReceipt;
@@ -33,40 +30,13 @@ impl ProviderTrait<Elements> for EsploraProvider<Elements> {
     }
 
     fn broadcast_transaction(&self, tx: &Transaction) -> Result<TxReceipt<'_, Elements>, ProviderError> {
-        let tx_hex = encode::serialize_hex(tx);
-        let url = format!("{}/tx", self.esplora_url);
-
-        let mut response = self
-            .agent
-            .post(&url)
-            .config()
-            .timeout_global(Some(self.timeout))
-            .build()
-            .send(tx_hex)
-            .map_err(|e| ProviderError::Request(e.to_string()))?;
-
-        let status = response.status();
-        let body = response
-            .body_mut()
-            .read_to_string()
-            .unwrap_or_default()
-            .trim()
-            .to_owned();
-
-        if !status.is_success() {
-            return Err(ProviderError::BroadcastRejected {
-                status: status.as_u16(),
-                url,
-                message: body,
-            });
-        }
-
+        let body = self.post_transaction(encode::serialize_hex(tx))?;
         let returned = Txid::from_str(&body).map_err(|e| ProviderError::InvalidTxid(e.to_string()))?;
 
         if returned != tx.txid() {
             return Err(ProviderError::UnexpectedTxid {
-                expected: tx.txid(),
-                returned,
+                expected: tx.txid().to_string(),
+                returned: returned.to_string(),
             });
         }
 
@@ -74,41 +44,16 @@ impl ProviderTrait<Elements> for EsploraProvider<Elements> {
     }
 
     fn wait(&self, txid: &Txid) -> Result<(), ProviderError> {
-        let path = format!("/tx/{txid}/status");
-
-        let confirmation_poll = match self.network {
+        let poll = match self.network {
             ElementsNetwork::ElementsRegtest { .. } => Duration::from_millis(100),
             _ => Duration::from_secs(10),
         };
 
-        for _ in 0..self.confirmation_attempts {
-            let mut response = self.request(&path)?;
-
-            // Esplora answers 404 for a transaction it hasn't indexed yet
-            if response.status() == StatusCode::OK {
-                let status: TxStatus = response
-                    .body_mut()
-                    .read_json()
-                    .map_err(|e| ProviderError::Deserialize(e.to_string()))?;
-
-                if status.confirmed {
-                    return Ok(());
-                }
-            } else {
-                // Read the error body to the end, so that the connection goes back to the pool.
-                let _ = response.body_mut().read_to_vec();
-            }
-
-            std::thread::sleep(confirmation_poll);
-        }
-
-        Err(ProviderError::Confirmation)
+        self.wait_confirmed(txid, poll)
     }
 
     fn fetch_tip_height(&self) -> Result<u32, ProviderError> {
-        self.get_text("/blocks/tip/height")?
-            .parse()
-            .map_err(|e: std::num::ParseIntError| ProviderError::Deserialize(e.to_string()))
+        self.tip_height()
     }
 
     fn fetch_tip_block_hash(&self) -> Result<String, ProviderError> {
@@ -116,10 +61,7 @@ impl ProviderTrait<Elements> for EsploraProvider<Elements> {
     }
 
     fn fetch_tip_timestamp(&self) -> Result<u64, ProviderError> {
-        let tip_hash = self.fetch_tip_block_hash()?;
-        let block: EsploraBlock = self.get_json(&format!("/block/{tip_hash}"))?;
-
-        Ok(block.timestamp)
+        self.block_timestamp(&self.fetch_tip_block_hash()?)
     }
 
     fn fetch_block_hash_at_height(&self, block_height: u32) -> Result<String, ProviderError> {
@@ -138,8 +80,8 @@ impl ProviderTrait<Elements> for EsploraProvider<Elements> {
 
         if block.block_hash() != expected {
             return Err(ProviderError::UnexpectedBlockHash {
-                expected,
-                returned: block.block_hash(),
+                expected: expected.to_string(),
+                returned: block.block_hash().to_string(),
             });
         }
 
@@ -153,8 +95,8 @@ impl ProviderTrait<Elements> for EsploraProvider<Elements> {
 
         if transaction.txid() != *txid {
             return Err(ProviderError::UnexpectedTxid {
-                expected: *txid,
-                returned: transaction.txid(),
+                expected: txid.to_string(),
+                returned: transaction.txid().to_string(),
             });
         }
 
@@ -207,7 +149,7 @@ impl EsploraProvider<Elements> {
                     .ok_or(ProviderError::BadResponse)?;
 
                 if txout.script_pubkey != *script {
-                    return Err(ProviderError::UnexpectedScript(outpoint));
+                    return Err(ProviderError::UnexpectedScript(outpoint.to_string()));
                 }
 
                 Ok(UTXO {
