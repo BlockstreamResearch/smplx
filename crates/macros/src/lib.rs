@@ -1,9 +1,9 @@
-//! Procedural macros for Simplex projects: `include_simf!`, `#[simplex::test]` and
-//! `#[simplex::fuzz]`.
+//! Procedural macros for Simplex projects: `include_simf!`, `#[simplex::test]`,
+//! `#[simplex::unit]` and `#[simplex::fuzz]`.
 //!
-//! Projects use them through `smplx-std`, as `simplex::include_simf!`, `#[simplex::test]` and
-//! `#[simplex::fuzz]`. The test attributes need the `test` feature, which `smplx-std` enables by
-//! default.
+//! Projects use them through `smplx-std`, as `simplex::include_simf!`, `#[simplex::test]`,
+//! `#[simplex::unit]` and `#[simplex::fuzz]`. The test attributes need the `test` feature, which
+//! `smplx-std` enables by default.
 #![warn(clippy::all, clippy::pedantic, missing_docs)]
 
 use proc_macro::TokenStream;
@@ -78,6 +78,30 @@ pub fn fuzz(args: TokenStream, input: TokenStream) -> TokenStream {
     }
 }
 
+/// Marks a function as a Simplex unit test, which runs programs locally without a node.
+///
+/// The function takes a `simplex::TestContext<simplex::UnitMode>` and may return a `Result`. The
+/// attribute wraps it in a `#[test]` function named with the suffix `__smplx_unit`. Both plain
+/// `simplex test` and `simplex test --unit` run these tests; `--unit` runs only them.
+///
+/// A unit test usually checks a SimplicityHL library function through a small mock contract whose
+/// `main` calls it:
+///
+/// ```ignore
+/// #[simplex::unit]
+/// fn verify_sig_rejects_a_dummy_signature(context: TestContext<UnitMode>) {
+///     let public_key = context.get_default_signer().get_schnorr_public_key().serialize();
+///
+///     context.rejects_with(
+///         VerifySigProgram::new(VerifySigArguments::default()),
+///         VerifySigWitness { public_key, signature: [0; 64] },
+///         Rejection::Assertion,
+///     );
+/// }
+/// ```
+///
+/// Like `#[simplex::test]`, these tests panic under plain `cargo test`, because they read their
+/// configuration from `simplex test`.
 #[cfg(feature = "test")]
 #[proc_macro_attribute]
 pub fn unit(args: TokenStream, input: TokenStream) -> TokenStream {

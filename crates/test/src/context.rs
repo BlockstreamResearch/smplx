@@ -55,10 +55,10 @@ pub struct FuzzMode {
     proptest_config: ProptestConfig,
 }
 
-/// Runs programs locally for unit tests, without a node.
+/// A [`TestContext`] for a `#[simplex::unit]` test. It runs programs locally, without a node.
 ///
-/// The default signer comes from the config's mnemonic and has no provider. Programs always run on
-/// regtest.
+/// The default signer comes from the configured mnemonic and has no provider. Programs always run
+/// with regtest network parameters, whatever the configuration says.
 pub struct UnitMode {
     signer: Signer,
 }
@@ -68,8 +68,8 @@ impl ContextMode for RegularMode {}
 impl ContextMode for FuzzMode {}
 impl ContextMode for UnitMode {}
 
-/// What a `#[simplex::test]` or `#[simplex::fuzz]` test function receives: the test's signers,
-/// network and configuration.
+/// What a `#[simplex::test]`, `#[simplex::unit]` or `#[simplex::fuzz]` test function receives:
+/// the test's signers, network and configuration.
 ///
 /// The attribute builds a new context for every test from the configuration `simplex test`
 /// passes in [`TEST_ENV_NAME`](crate::TEST_ENV_NAME). In [`RegularMode`], unless `[test.esplora]`
@@ -445,6 +445,8 @@ impl TestContext<FuzzMode> {
 }
 
 impl TestContext<UnitMode> {
+    /// Creates a signer for `mnemonic` with regtest network parameters. It has no provider, so it
+    /// can sign but can't fetch UTXOs or broadcast.
     pub fn create_signer(&self, mnemonic: &str) -> Signer {
         Signer::from_mnemonic(mnemonic, *self.get_network())
     }
@@ -522,8 +524,10 @@ impl TestContext<UnitMode> {
         outcome.map_err(|error| TestError::Setup(error.to_string()))
     }
 
+    /// Asserts that `program` accepts `witness`, run as in [`run`](Self::run).
+    ///
     /// # Panics
-    /// Panics unless `program` accepts `witness`.
+    /// Panics unless `program` accepts `witness`, including when the test setup is broken.
     #[track_caller]
     pub fn accepts(&self, program: impl AsRef<Program>, witness: impl Into<WitnessValues>) {
         let outcome = self.expect_run(program, witness);
@@ -531,8 +535,12 @@ impl TestContext<UnitMode> {
         assert!(outcome.is_accepted(), "expected accepted, got {outcome}");
     }
 
+    /// Asserts that `program` rejects `witness` for any [`Rejection`], run as in
+    /// [`run`](Self::run).
+    ///
     /// # Panics
-    /// Panics unless `program` rejects `witness`, for any reason.
+    /// Panics unless `program` rejects `witness`. A broken test setup isn't a rejection, so it
+    /// panics too.
     #[track_caller]
     pub fn rejects(&self, program: impl AsRef<Program>, witness: impl Into<WitnessValues>) {
         let outcome = self.expect_run(program, witness);
@@ -540,8 +548,11 @@ impl TestContext<UnitMode> {
         assert!(!outcome.is_accepted(), "expected rejected, got {outcome}");
     }
 
+    /// Asserts that `program` rejects `witness` for `rejection`, run as in [`run`](Self::run).
+    ///
     /// # Panics
-    /// Panics unless `program` rejects `witness` for `rejection`.
+    /// Panics unless `program` rejects `witness` for `rejection`, including when the test setup is
+    /// broken.
     #[track_caller]
     pub fn rejects_with(&self, program: impl AsRef<Program>, witness: impl Into<WitnessValues>, rejection: Rejection) {
         let outcome = self.expect_run(program, witness);

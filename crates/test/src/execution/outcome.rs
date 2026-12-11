@@ -7,7 +7,9 @@ use smplx_sdk::program::ProgramError;
 /// Result of executing one program input.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
+    /// The program accepted the input.
     Accepted,
+    /// The program rejected the input, for the given reason.
     Rejected(Rejection),
 }
 
@@ -45,6 +47,7 @@ impl Rejection {
 }
 
 impl Outcome {
+    /// Whether the program accepted the input.
     #[must_use]
     pub fn is_accepted(&self) -> bool {
         matches!(self, Self::Accepted)

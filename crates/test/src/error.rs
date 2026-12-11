@@ -33,6 +33,8 @@ pub enum TestError {
     #[error("Network utils failed: '{0}'")]
     NetworkUtilsExecution(#[from] NetworkUtilsError),
 
+    /// A unit test couldn't run its program for a reason unrelated to the program's logic, such
+    /// as a witness that doesn't fit the program or a transaction the signer can't sign.
     #[error("The test setup is broken: {0}")]
     Setup(String),
 }

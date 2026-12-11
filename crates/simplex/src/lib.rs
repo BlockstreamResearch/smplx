@@ -7,7 +7,7 @@
 //! | --- | --- | --- |
 //! | `program`, `provider`, `signer`, `transaction` and the other SDK modules | `smplx-sdk` | Building, signing and broadcasting transactions that spend from contracts |
 //! | [`include_simf!`] | `smplx-macros` | The Rust bindings that `simplex build` generates in `src/artifacts` |
-//! | [`TestContext`], [`TestConfig`], the [`fuzz`](mod@fuzz) module, `#[simplex::test]`, `#[simplex::fuzz]` | `smplx-test`, `smplx-macros` | Integration and fuzz tests that `simplex test` runs |
+//! | [`TestContext`], [`TestConfig`], [`Outcome`], [`Rejection`], the [`fuzz`](mod@fuzz) module, `#[simplex::test]`, `#[simplex::unit]`, `#[simplex::fuzz]` | `smplx-test`, `smplx-macros` | Integration, unit and fuzz tests that `simplex test` runs |
 //! | [`either`], [`simplicityhl`], [`serde`], [`rand`], [`rand_core`] | Their own crates | Types that appear in the APIs above, such as `simplex::either::Either` for an `Either` witness |
 //!
 //! The test items need the `test` feature, which is on by default. An application that doesn't

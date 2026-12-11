@@ -3,13 +3,14 @@ use syn::parse::Parser;
 
 use crate::TEST_ENV_NAME;
 
-/// Expands to the suffix that `#[simplex::test]` adds to a test's name, or with `fuzz`, the one
-/// `#[simplex::fuzz]` adds.
+/// Expands to the suffix that `#[simplex::test]` adds to a test's name, or with `fuzz` or `unit`,
+/// the one `#[simplex::fuzz]` or `#[simplex::unit]` adds.
 ///
 /// The attribute joins the function name and the suffix with `_`, so `fn owner_spends` runs
 /// as `owner_spends__smplx_test`, the name that test output and test filters show.
 /// `simplex test` uses the suffix to select tests: plain `simplex test` runs the `_smplx_test`
-/// tests, `--fuzz` the `_smplx_fuzz` tests, and `--no-simplex` only tests that have neither.
+/// and `_smplx_unit` tests, `--unit` only the `_smplx_unit` tests, `--fuzz` only the
+/// `_smplx_fuzz` tests, and `--no-simplex` only tests that have none of the three.
 #[macro_export]
 macro_rules! smplx_test_marker {
     () => {
@@ -27,6 +28,7 @@ macro_rules! smplx_test_marker {
 pub const SMPLX_TEST_MARKER: &str = smplx_test_marker!();
 /// The name suffix of `#[simplex::fuzz]` tests. See [`smplx_test_marker!`].
 pub const SMPLX_FUZZ_MARKER: &str = smplx_test_marker!(fuzz);
+/// The name suffix of `#[simplex::unit]` tests. See [`smplx_test_marker!`].
 pub const SMPLX_UNIT_MARKER: &str = smplx_test_marker!(unit);
 
 type AttributeArgs = syn::punctuated::Punctuated<syn::Meta, syn::Token![,]>;
@@ -63,6 +65,14 @@ pub fn expand_fuzz(args: TokenStream, input: syn::ItemFn) -> syn::Result<TokenSt
     expand_fuzz_inner(&input, args)
 }
 
+/// Expands `#[simplex::unit]` on `input`. `smplx-macros` calls this; test code uses the attribute.
+///
+/// Like [`expand_test`], but the test is named with [`SMPLX_UNIT_MARKER`] and receives a
+/// [`TestContext`](crate::TestContext) in [`UnitMode`](crate::UnitMode).
+///
+/// # Errors
+///
+/// Returns an error if `args` isn't a comma-separated list of attribute arguments.
 pub fn expand_unit(args: TokenStream, input: syn::ItemFn) -> syn::Result<TokenStream> {
     let parser = AttributeArgs::parse_terminated;
     let args = parser.parse2(args)?;
