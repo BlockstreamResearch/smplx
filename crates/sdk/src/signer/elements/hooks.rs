@@ -47,23 +47,6 @@ impl SignerHooks for Elements {
         }
     }
 
-    #[cfg(feature = "provider")]
-    fn fetch_utxos(signer: &Signer<Elements>) -> Result<Vec<UTXO>, SignerError> {
-        signer.get_utxos_filter(&|_| true, &|_| true)
-    }
-
-    #[cfg(feature = "provider")]
-    fn funding_utxos(signer: &Signer<Elements>, tx: &FinalTransaction) -> Result<Vec<UTXO>, SignerError> {
-        let mut utxos = signer.get_utxos_asset(signer.network.policy_asset())?;
-
-        // An explicit change target can't balance a confidential input unless another output is confidential
-        if tx.change().is_some_and(|change| change.blinding_key.is_none()) && !tx.needs_blinding() {
-            utxos.retain(UTXO::is_explicit);
-        }
-
-        Ok(utxos)
-    }
-
     fn sign_native_inputs(
         signer: &Signer<Elements>,
         pst: &PartiallySignedTransaction,
@@ -82,6 +65,23 @@ impl SignerHooks for Elements {
                 signer.sign_input_with(pst, &mut sighash_cache, *input_index, *derivation_path)
             })
             .collect()
+    }
+
+    #[cfg(feature = "provider")]
+    fn fetch_utxos(signer: &Signer<Elements>) -> Result<Vec<UTXO>, SignerError> {
+        signer.get_utxos_filter(&|_| true, &|_| true)
+    }
+
+    #[cfg(feature = "provider")]
+    fn funding_utxos(signer: &Signer<Elements>, tx: &FinalTransaction) -> Result<Vec<UTXO>, SignerError> {
+        let mut utxos = signer.get_utxos_asset(signer.network.policy_asset())?;
+
+        // An explicit change target can't balance a confidential input unless another output is confidential
+        if tx.change().is_some_and(|change| change.blinding_key.is_none()) && !tx.needs_blinding() {
+            utxos.retain(UTXO::is_explicit);
+        }
+
+        Ok(utxos)
     }
 
     fn native_input_weight() -> usize {

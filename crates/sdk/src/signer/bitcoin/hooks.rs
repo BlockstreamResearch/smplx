@@ -25,6 +25,14 @@ impl SignerHooks for Bitcoin {
 
     fn blinding(_seed: &[u8], _address: &Address, _network: &BitcoinNetwork) {}
 
+    fn sign_native_inputs(
+        _signer: &Signer<Bitcoin>,
+        _pst: &Psbt,
+        _inputs: &[(usize, Option<&DerivationPath>)],
+    ) -> Result<Vec<(PublicKey, ecdsa::Signature)>, SignerError> {
+        todo!("Bitcoin signer")
+    }
+
     #[cfg(feature = "provider")]
     fn fetch_utxos(_signer: &Signer<Bitcoin>) -> Result<Vec<UTXO>, SignerError> {
         todo!("Bitcoin signer")
@@ -32,14 +40,6 @@ impl SignerHooks for Bitcoin {
 
     #[cfg(feature = "provider")]
     fn funding_utxos(_signer: &Signer<Bitcoin>, _tx: &FinalTransaction) -> Result<Vec<UTXO>, SignerError> {
-        todo!("Bitcoin signer")
-    }
-
-    fn sign_native_inputs(
-        _signer: &Signer<Bitcoin>,
-        _pst: &Psbt,
-        _inputs: &[(usize, Option<&DerivationPath>)],
-    ) -> Result<Vec<(PublicKey, ecdsa::Signature)>, SignerError> {
         todo!("Bitcoin signer")
     }
 

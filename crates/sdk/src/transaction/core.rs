@@ -3,6 +3,7 @@ use std::collections::HashSet;
 use crate::target::Target;
 
 use super::error::{FinalTransactionError, PartialInputError};
+use super::hooks::{PartialInputHooks, PartialOutputHooks};
 use super::program_input::ProgramInput;
 use super::required_signature::{NativeSignature, ProgramSignature, RequiredSignature};
 
@@ -234,11 +235,16 @@ impl<T: Target> FinalTransaction<T> {
         let mut delta: i128 = 0;
 
         for (input_index, input) in self.inputs.iter().enumerate() {
-            delta += i128::from(T::input_fee_amount(input, input_index, network)?);
+            let amount = input
+                .partial_input
+                .fee_amount(network)
+                .ok_or(FinalTransactionError::MissingInputSecrets { input_index })?;
+
+            delta += i128::from(amount);
         }
 
         for output in &self.outputs {
-            delta -= i128::from(T::output_fee_amount(output, network));
+            delta -= i128::from(output.fee_amount(network));
         }
 
         i64::try_from(delta).map_err(|_| FinalTransactionError::AmountOverflow)
@@ -272,7 +278,7 @@ impl<T: Target> FinalTransaction<T> {
         match self
             .inputs
             .iter()
-            .position(|input| !seen.insert(T::input_outpoint(&input.partial_input)))
+            .position(|input| !seen.insert(input.partial_input.outpoint()))
         {
             Some(input_index) => Err(FinalTransactionError::DuplicateInput { input_index }),
             None => Ok(()),

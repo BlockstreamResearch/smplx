@@ -31,6 +31,19 @@ impl Signer<Elements> {
         self.blinding.confidential_address.clone()
     }
 
+    /// The public key of [`Signer::get_blinding_private_key`].
+    #[must_use]
+    pub fn get_blinding_public_key(&self) -> PublicKey {
+        self.get_blinding_private_key().public_key(&self.secp)
+    }
+
+    /// The private key linked to confidential payload blinding, derived from the master SLIP77 key
+    /// and the script public key of the address.
+    #[must_use]
+    pub fn get_blinding_private_key(&self) -> PrivateKey {
+        self.blinding.key
+    }
+
     /// Finds usable UTXOs belonging to the specific `AssetId`, skipping unreadable outputs.
     ///
     /// # Errors
@@ -95,19 +108,6 @@ impl Signer<Elements> {
         all_utxos.extend(confidential_utxos);
 
         Ok(all_utxos)
-    }
-
-    /// The public key of [`Signer::get_blinding_private_key`].
-    #[must_use]
-    pub fn get_blinding_public_key(&self) -> PublicKey {
-        self.get_blinding_private_key().public_key(&self.secp)
-    }
-
-    /// The private key linked to confidential payload blinding, derived from the master SLIP77 key
-    /// and the script public key of the address.
-    #[must_use]
-    pub fn get_blinding_private_key(&self) -> PrivateKey {
-        self.blinding.key
     }
 
     pub(super) fn sign_input_with(

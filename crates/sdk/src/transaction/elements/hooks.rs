@@ -7,64 +7,12 @@ use elements_miniscript::bitcoin::bip32::DerivationPath;
 
 use crate::provider::elements::ElementsNetwork;
 use crate::target::Elements;
-use crate::transaction::hooks::TransactionHooks;
-use crate::transaction::{FinalInput, FinalTransaction, FinalTransactionError, PartialInputError, UtxoError};
+use crate::transaction::hooks::{PartialInputHooks, PartialOutputHooks, TransactionHooks, UtxoHooks};
+use crate::transaction::{FinalTransaction, FinalTransactionError, PartialInputError, UtxoError};
 
 use super::{IssuanceInput, PartialInput, PartialOutput, UTXO};
 
 impl TransactionHooks for Elements {
-    fn utxo_outpoint(utxo: &UTXO) -> OutPoint {
-        utxo.outpoint
-    }
-
-    fn utxo_amount(utxo: &UTXO) -> Result<u64, UtxoError> {
-        utxo.amount()
-    }
-
-    fn outpoint_txid(outpoint: OutPoint) -> Txid {
-        outpoint.txid
-    }
-
-    fn utxo_input(utxo: UTXO) -> PartialInput {
-        PartialInput::new(utxo)
-    }
-
-    fn input_outpoint(input: &PartialInput) -> OutPoint {
-        input.outpoint
-    }
-
-    fn input_derivation_path(input: &PartialInput) -> Option<&DerivationPath> {
-        input.derivation_path.as_ref()
-    }
-
-    fn payment_output(to: Script, amount: u64, network: &ElementsNetwork) -> PartialOutput {
-        PartialOutput::new(to, amount, network.policy_asset())
-    }
-
-    fn output_amount_mut(output: &mut PartialOutput) -> &mut u64 {
-        &mut output.amount
-    }
-
-    fn input_fee_amount(
-        input: &FinalInput<Elements>,
-        input_index: usize,
-        network: &ElementsNetwork,
-    ) -> Result<u64, FinalTransactionError> {
-        let (asset, amount) = input
-            .get_asset_and_amount()
-            .ok_or(FinalTransactionError::MissingInputSecrets { input_index })?;
-
-        Ok(if asset == network.policy_asset() { amount } else { 0 })
-    }
-
-    fn output_fee_amount(output: &PartialOutput, network: &ElementsNetwork) -> u64 {
-        if output.asset == network.policy_asset() {
-            output.amount
-        } else {
-            0
-        }
-    }
-
     fn is_balanced(tx: &FinalTransaction<Elements>) -> Result<bool, FinalTransactionError> {
         let mut transfers: HashMap<AssetId, i128> = HashMap::new();
 
@@ -141,5 +89,56 @@ impl TransactionHooks for Elements {
 
     fn fee_weight(tx: &Transaction) -> usize {
         tx.discount_weight()
+    }
+}
+
+impl UtxoHooks<Elements> for UTXO {
+    fn outpoint(&self) -> OutPoint {
+        self.outpoint
+    }
+
+    fn txid(&self) -> Txid {
+        self.outpoint.txid
+    }
+
+    fn amount(&self) -> Result<u64, UtxoError> {
+        UTXO::amount(self)
+    }
+
+    fn into_input(self) -> PartialInput {
+        PartialInput::new(self)
+    }
+}
+
+impl PartialInputHooks<Elements> for PartialInput {
+    fn outpoint(&self) -> OutPoint {
+        self.outpoint
+    }
+
+    fn derivation_path(&self) -> Option<&DerivationPath> {
+        self.derivation_path.as_ref()
+    }
+
+    fn fee_amount(&self, network: &ElementsNetwork) -> Option<u64> {
+        self.asset_and_amount()
+            .map(|(asset, amount)| if asset == network.policy_asset() { amount } else { 0 })
+    }
+}
+
+impl PartialOutputHooks<Elements> for PartialOutput {
+    fn new_payment(to: Script, amount: u64, network: &ElementsNetwork) -> Self {
+        PartialOutput::new(to, amount, network.policy_asset())
+    }
+
+    fn fee_amount(&self, network: &ElementsNetwork) -> u64 {
+        if self.asset == network.policy_asset() {
+            self.amount
+        } else {
+            0
+        }
+    }
+
+    fn amount_mut(&mut self) -> &mut u64 {
+        &mut self.amount
     }
 }

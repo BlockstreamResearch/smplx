@@ -3,56 +3,12 @@ use simplicityhl::simplicity::bitcoin::{OutPoint, Psbt, ScriptBuf, Transaction, 
 
 use crate::bitcoin::BitcoinNetwork;
 use crate::target::Bitcoin;
-use crate::transaction::hooks::TransactionHooks;
-use crate::transaction::{FinalInput, FinalTransaction, FinalTransactionError, PartialInputError, UtxoError};
+use crate::transaction::hooks::{PartialInputHooks, PartialOutputHooks, TransactionHooks, UtxoHooks};
+use crate::transaction::{FinalTransaction, FinalTransactionError, PartialInputError, UtxoError};
 
 use super::{PartialInput, PartialOutput, UTXO};
 
 impl TransactionHooks for Bitcoin {
-    fn utxo_outpoint(utxo: &UTXO) -> OutPoint {
-        utxo.outpoint
-    }
-
-    fn utxo_amount(utxo: &UTXO) -> Result<u64, UtxoError> {
-        Ok(utxo.amount())
-    }
-
-    fn outpoint_txid(outpoint: OutPoint) -> Txid {
-        outpoint.txid
-    }
-
-    fn utxo_input(utxo: UTXO) -> PartialInput {
-        PartialInput::new(utxo)
-    }
-
-    fn input_outpoint(input: &PartialInput) -> OutPoint {
-        input.outpoint
-    }
-
-    fn input_derivation_path(input: &PartialInput) -> Option<&DerivationPath> {
-        input.derivation_path.as_ref()
-    }
-
-    fn payment_output(to: ScriptBuf, amount: u64, _network: &BitcoinNetwork) -> PartialOutput {
-        PartialOutput::new(to, amount)
-    }
-
-    fn output_amount_mut(output: &mut PartialOutput) -> &mut u64 {
-        &mut output.amount
-    }
-
-    fn input_fee_amount(
-        input: &FinalInput<Bitcoin>,
-        _input_index: usize,
-        _network: &BitcoinNetwork,
-    ) -> Result<u64, FinalTransactionError> {
-        Ok(input.partial_input.amount())
-    }
-
-    fn output_fee_amount(output: &PartialOutput, _network: &BitcoinNetwork) -> u64 {
-        output.amount
-    }
-
     fn is_balanced(tx: &FinalTransaction<Bitcoin>) -> Result<bool, FinalTransactionError> {
         let inputs: u128 = tx
             .inputs
@@ -89,5 +45,51 @@ impl TransactionHooks for Bitcoin {
             .to_wu()
             .try_into()
             .expect("a transaction's weight fits usize")
+    }
+}
+
+impl UtxoHooks<Bitcoin> for UTXO {
+    fn outpoint(&self) -> OutPoint {
+        self.outpoint
+    }
+
+    fn txid(&self) -> Txid {
+        self.outpoint.txid
+    }
+
+    fn amount(&self) -> Result<u64, UtxoError> {
+        Ok(UTXO::amount(self))
+    }
+
+    fn into_input(self) -> PartialInput {
+        PartialInput::new(self)
+    }
+}
+
+impl PartialInputHooks<Bitcoin> for PartialInput {
+    fn outpoint(&self) -> OutPoint {
+        self.outpoint
+    }
+
+    fn derivation_path(&self) -> Option<&DerivationPath> {
+        self.derivation_path.as_ref()
+    }
+
+    fn fee_amount(&self, _network: &BitcoinNetwork) -> Option<u64> {
+        Some(self.amount())
+    }
+}
+
+impl PartialOutputHooks<Bitcoin> for PartialOutput {
+    fn new_payment(to: ScriptBuf, amount: u64, _network: &BitcoinNetwork) -> Self {
+        PartialOutput::new(to, amount)
+    }
+
+    fn fee_amount(&self, _network: &BitcoinNetwork) -> u64 {
+        self.amount
+    }
+
+    fn amount_mut(&mut self) -> &mut u64 {
+        &mut self.amount
     }
 }

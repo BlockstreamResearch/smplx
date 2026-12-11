@@ -108,34 +108,6 @@ pub enum SignerError {
     /// derivation path.
     #[error("Input {0} is locked to a different key than the one at its derivation path")]
     KeyMismatch(usize),
-
-    /// Error indicating an invalid upstream `secp256k1` secret key.
-    #[error("Invalid secret key")]
-    InvalidSecretKey(#[from] simplicityhl::elements::secp256k1_zkp::UpstreamError),
-
-    /// Error thrown when HD wallet private key derivation fails.
-    #[error("Failed to derive a private key: {0}")]
-    PrivateKeyDerivation(#[from] elements_miniscript::bitcoin::bip32::Error),
-
-    /// Error thrown when constructing a derivation path string fails.
-    #[error("Failed to construct a derivation path: {0}")]
-    DerivationPath(String),
-
-    /// Error indicating failure to construct a valid WPKH (Witness Public Key Hash) descriptor.
-    #[error("Failed to construct a wpkh descriptor: {0}")]
-    WpkhDescriptor(String),
-
-    /// Error indicating failure to construct a valid SLIP77 blinding key descriptor.
-    #[error("Failed to construct a slip77 descriptor: {0}")]
-    Slip77Descriptor(String),
-
-    /// Error thrown if there's a problem during descriptor conversion.
-    #[error("Failed to convert a descriptor: {0}")]
-    DescriptorConversion(#[from] elements_miniscript::descriptor::ConversionError),
-
-    /// Error thrown when WPKH address creation fails.
-    #[error("Failed to construct a wpkh address: {0}")]
-    WpkhAddressConstruction(#[from] elements_miniscript::Error),
 }
 
 impl From<ProgramInputError> for SignerError {

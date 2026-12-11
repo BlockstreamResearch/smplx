@@ -9,8 +9,8 @@ use crate::transaction::FinalTransaction;
 use super::core::Signer;
 use super::error::SignerError;
 
-/// Where signers differ between targets: keys and addresses, the UTXOs that fund a transaction,
-/// native signatures, and the change.
+/// Where signers differ between targets: keys and addresses, native signatures, the UTXOs that
+/// fund a transaction, and the change.
 #[doc(hidden)]
 pub trait SignerHooks {
     /// What the signer keeps beside its keys: the blinding key on Elements.
@@ -31,6 +31,19 @@ pub trait SignerHooks {
     where
         Self: Target;
 
+    /// The public key and ECDSA signature of each P2WPKH input in `inputs`, by index and
+    /// derivation path, in order.
+    ///
+    /// # Errors
+    /// Returns a `SignerError` if a sighash can't be computed or a key doesn't own its input.
+    fn sign_native_inputs(
+        signer: &Signer<Self>,
+        pst: &Self::Pst,
+        inputs: &[(usize, Option<&DerivationPath>)],
+    ) -> Result<Vec<(PublicKey, ecdsa::Signature)>, SignerError>
+    where
+        Self: Target;
+
     /// Every UTXO of the signer's address.
     ///
     /// # Errors
@@ -46,19 +59,6 @@ pub trait SignerHooks {
     /// Returns a `SignerError` if querying the provider fails.
     #[cfg(feature = "provider")]
     fn funding_utxos(signer: &Signer<Self>, tx: &FinalTransaction<Self>) -> Result<Vec<Self::Utxo>, SignerError>
-    where
-        Self: Target;
-
-    /// The public key and ECDSA signature of each P2WPKH input in `inputs`, by index and
-    /// derivation path, in order.
-    ///
-    /// # Errors
-    /// Returns a `SignerError` if a sighash can't be computed or a key doesn't own its input.
-    fn sign_native_inputs(
-        signer: &Signer<Self>,
-        pst: &Self::Pst,
-        inputs: &[(usize, Option<&DerivationPath>)],
-    ) -> Result<Vec<(PublicKey, ecdsa::Signature)>, SignerError>
     where
         Self: Target;
 

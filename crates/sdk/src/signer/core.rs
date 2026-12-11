@@ -17,6 +17,9 @@ use crate::program::{ProgramError, ProgramTrait};
 #[cfg(feature = "provider")]
 use crate::provider::ProviderTrait;
 use crate::target::Target;
+#[cfg(feature = "provider")]
+use crate::transaction::hooks::UtxoHooks;
+use crate::transaction::hooks::{PartialInputHooks, PartialOutputHooks};
 use crate::transaction::{FinalTransaction, ProgramInput, ProgramSignature, RequiredSignature, SigMessage};
 #[cfg(feature = "provider")]
 use crate::transaction::{NativeSignature, TxReceipt};
@@ -246,7 +249,7 @@ impl<T: Target> Signer<T> {
     pub fn send(&self, to: T::Script, amount: u64) -> Result<TxReceipt<'_, T>, SignerError> {
         let mut ft = FinalTransaction::new();
 
-        ft.add_output(T::payment_output(to, amount, &self.network));
+        ft.add_output(T::PartialOutput::new_payment(to, amount, &self.network));
 
         let (tx, _fee) = self.finalize(&ft)?;
 
@@ -486,7 +489,7 @@ impl<T: Target> Signer<T> {
         let mut native_inputs = Vec::new();
 
         for (index, input_i) in inputs.iter().enumerate() {
-            let derivation_path = T::input_derivation_path(&input_i.partial_input);
+            let derivation_path = input_i.partial_input.derivation_path();
 
             if let Some(program_input) = &input_i.program_input {
                 let signed_witness = match &input_i.required_sig {
@@ -611,7 +614,7 @@ impl<T: Target> Signer<T> {
     pub fn get_utxos_txid(&self, txid: T::Txid) -> Result<Vec<T::Utxo>, SignerError> {
         let mut utxos = self.get_utxos()?;
 
-        utxos.retain(|utxo| T::outpoint_txid(T::utxo_outpoint(utxo)) == txid);
+        utxos.retain(|utxo| utxo.txid() == txid);
 
         Ok(utxos)
     }
@@ -626,19 +629,15 @@ impl<T: Target> Signer<T> {
         Self::check_fee_rate(fee_rate)?;
 
         let mut signer_utxos = T::funding_utxos(self, tx)?;
-        let mut spent: HashSet<T::OutPoint> = tx
-            .inputs()
-            .iter()
-            .map(|input| T::input_outpoint(&input.partial_input))
-            .collect();
+        let mut spent: HashSet<T::OutPoint> = tx.inputs().iter().map(|input| input.partial_input.outpoint()).collect();
 
         // Skips the outpoints the transaction spends already and the ones the provider lists twice
-        signer_utxos.retain(|utxo| spent.insert(T::utxo_outpoint(utxo)));
+        signer_utxos.retain(|utxo| spent.insert(utxo.outpoint()));
 
         // Resolve amounts before sorting so an unreadable UTXO returns an error.
         let mut signer_utxos = signer_utxos
             .into_iter()
-            .map(|utxo| T::utxo_amount(&utxo).map(|amount| (amount, utxo)))
+            .map(|utxo| utxo.amount().map(|amount| (amount, utxo)))
             .collect::<Result<Vec<_>, _>>()?;
         signer_utxos.sort_by_key(|(amount, _)| std::cmp::Reverse(*amount));
 
@@ -675,7 +674,7 @@ impl<T: Target> Signer<T> {
 
             // IMPORTANT: must be added to the end of the transaction.
             // Otherwise, the logging of execution traces will be broken
-            fee_tx.add_input(T::utxo_input(utxo), Some(NativeSignature::Ecdsa));
+            fee_tx.add_input(utxo.into_input(), Some(NativeSignature::Ecdsa));
             inputs_since_estimate += 1;
         }
 
@@ -751,7 +750,7 @@ impl<T: Target> Signer<T> {
             .is_some_and(|change| change >= change_minimum)
         {
             // We have enough funds to cover the change UTXO
-            *T::output_amount_mut(&mut fee_tx.outputs_mut()[change_index]) = available_delta - fee;
+            *fee_tx.outputs_mut()[change_index].amount_mut() = available_delta - fee;
             fee_tx.set_fee(fee);
 
             if !fee_tx.is_balanced()? {

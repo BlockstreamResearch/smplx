@@ -2,73 +2,13 @@ use elements_miniscript::bitcoin::bip32::DerivationPath;
 
 use crate::target::Target;
 
-use super::core::{FinalInput, FinalTransaction};
+use super::core::FinalTransaction;
 use super::error::{FinalTransactionError, PartialInputError, UtxoError};
 
-/// Where transactions differ between targets: the model types, fee amounts, the balance rule, the
-/// fee output and the PST.
+/// Where transactions differ between targets: the balance rule, the input check, the fee output
+/// and the PST.
 #[doc(hidden)]
 pub trait TransactionHooks {
-    /// The outpoint of `utxo`.
-    fn utxo_outpoint(utxo: &Self::Utxo) -> Self::OutPoint
-    where
-        Self: Target;
-
-    /// The amount of `utxo`.
-    ///
-    /// # Errors
-    /// Returns a `UtxoError` if the amount is unknown.
-    fn utxo_amount(utxo: &Self::Utxo) -> Result<u64, UtxoError>
-    where
-        Self: Target;
-
-    /// The transaction `outpoint` refers to.
-    fn outpoint_txid(outpoint: Self::OutPoint) -> Self::Txid
-    where
-        Self: Target;
-
-    /// An input spending `utxo`.
-    fn utxo_input(utxo: Self::Utxo) -> Self::PartialInput
-    where
-        Self: Target;
-
-    /// The outpoint `input` spends.
-    fn input_outpoint(input: &Self::PartialInput) -> Self::OutPoint
-    where
-        Self: Target;
-
-    /// The path of the key that signs `input`, relative to the account path.
-    fn input_derivation_path(input: &Self::PartialInput) -> Option<&DerivationPath>
-    where
-        Self: Target;
-
-    /// An output paying `amount` of the fee currency on `network` to `to`.
-    fn payment_output(to: Self::Script, amount: u64, network: &Self::Network) -> Self::PartialOutput
-    where
-        Self: Target;
-
-    /// The amount `output` pays, to change in place.
-    fn output_amount_mut(output: &mut Self::PartialOutput) -> &mut u64
-    where
-        Self: Target;
-
-    /// The amount `input` brings in to pay the fee on `network`.
-    ///
-    /// # Errors
-    /// Returns a `FinalTransactionError` if the amount is unknown.
-    fn input_fee_amount(
-        input: &FinalInput<Self>,
-        input_index: usize,
-        network: &Self::Network,
-    ) -> Result<u64, FinalTransactionError>
-    where
-        Self: Target;
-
-    /// The amount `output` takes from what pays the fee on `network`.
-    fn output_fee_amount(output: &Self::PartialOutput, network: &Self::Network) -> u64
-    where
-        Self: Target;
-
     /// Whether `tx` balances, as [`FinalTransaction::is_balanced`] describes.
     ///
     /// # Errors
@@ -120,4 +60,50 @@ pub trait TransactionHooks {
     fn fee_weight(tx: &Self::Transaction) -> usize
     where
         Self: Target;
+}
+
+/// What generic code reads from a target's UTXO.
+#[doc(hidden)]
+pub trait UtxoHooks<T: Target> {
+    /// The outpoint of this UTXO.
+    fn outpoint(&self) -> T::OutPoint;
+
+    /// The transaction that created this UTXO.
+    fn txid(&self) -> T::Txid;
+
+    /// The amount of this UTXO.
+    ///
+    /// # Errors
+    /// Returns a `UtxoError` if the amount is unknown.
+    fn amount(&self) -> Result<u64, UtxoError>;
+
+    /// An input spending this UTXO.
+    fn into_input(self) -> T::PartialInput;
+}
+
+/// What generic code reads from a target's partial input.
+#[doc(hidden)]
+pub trait PartialInputHooks<T: Target> {
+    /// The outpoint this input spends.
+    fn outpoint(&self) -> T::OutPoint;
+
+    /// The path of the key that signs this input, relative to the account path.
+    fn derivation_path(&self) -> Option<&DerivationPath>;
+
+    /// The amount this input brings in to pay the fee on `network`, `None` when the amount is
+    /// unknown.
+    fn fee_amount(&self, network: &T::Network) -> Option<u64>;
+}
+
+/// What generic code builds and changes in a target's partial output.
+#[doc(hidden)]
+pub trait PartialOutputHooks<T: Target> {
+    /// An output paying `amount` of the fee currency on `network` to `to`.
+    fn new_payment(to: T::Script, amount: u64, network: &T::Network) -> Self;
+
+    /// The amount this output takes from what pays the fee on `network`.
+    fn fee_amount(&self, network: &T::Network) -> u64;
+
+    /// The amount this output pays, to change in place.
+    fn amount_mut(&mut self) -> &mut u64;
 }

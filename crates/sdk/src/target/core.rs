@@ -8,6 +8,8 @@ use simplicityhl::ast::JetHinter;
 use simplicityhl::simplicity::bitcoin::NetworkKind;
 use simplicityhl::simplicity::jet::JetEnvironment;
 
+use crate::transaction::hooks::{PartialInputHooks, PartialOutputHooks, UtxoHooks};
+
 /// The kind of chain a project targets, as named in `Simplex.toml`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -75,11 +77,11 @@ pub trait Target: sealed::TargetHooks + Copy + Debug + Default + Send + Sync + '
     type Env: JetEnvironment;
 
     /// An unspent output.
-    type Utxo: Clone + Debug;
+    type Utxo: Clone + Debug + UtxoHooks<Self>;
     /// An input under construction.
-    type PartialInput: Clone + Debug;
+    type PartialInput: Clone + Debug + PartialInputHooks<Self>;
     /// An output under construction.
-    type PartialOutput: Clone + Debug;
+    type PartialOutput: Clone + Debug + PartialOutputHooks<Self>;
     /// Where the signer sends the change.
     type ChangeOutput: Clone + Debug;
     /// An asset issuance carried by an input.
