@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use bip39::rand::thread_rng;
 
@@ -7,10 +7,9 @@ use simplicityhl::elements::confidential::{AssetBlindingFactor, ValueBlindingFac
 use simplicityhl::elements::pset::{Input, PartiallySignedTransaction, PsetBlindError};
 use simplicityhl::elements::secp256k1_zkp::{SECP256K1, SecretKey};
 use simplicityhl::elements::{
-    AssetBlindingNonce, AssetId, LockTime, RangeProof, Sequence, SurjectionInput, SurjectionProof, TxOut, TxOutSecrets,
+    AssetBlindingNonce, AssetId, LockTime, RangeProof, SurjectionInput, SurjectionProof, TxOut, TxOutSecrets,
 };
 
-use crate::provider::elements::ElementsNetwork;
 use crate::target::Elements;
 use crate::transaction::{
     FinalInput, FinalTransaction, FinalTransactionError, NativeSignature, PartialInputError, ProgramInput,
@@ -106,34 +105,6 @@ impl FinalInput<Elements> {
 }
 
 impl FinalTransaction<Elements> {
-    /// Creates an empty transaction with no change target, no transaction-wide sequence, and a
-    /// zero locktime.
-    #[must_use]
-    #[allow(clippy::new_without_default)]
-    pub fn new() -> Self {
-        Self {
-            inputs: Vec::new(),
-            outputs: Vec::new(),
-            change: None,
-            sequence: None,
-            locktime: LockTime::ZERO,
-        }
-    }
-
-    /// The sequence of the inputs that don't set their own.
-    ///
-    /// This is the value given to [`FinalTransaction::set_sequence`]. Without one, it is
-    /// `Sequence::ENABLE_LOCKTIME_NO_RBF` if the transaction or any input sets a non-zero locktime,
-    /// so that the locktime is enforced, and `Sequence::MAX` otherwise.
-    #[must_use]
-    pub fn sequence(&self) -> Sequence {
-        self.sequence.unwrap_or(if self.has_locktime() {
-            Sequence::ENABLE_LOCKTIME_NO_RBF
-        } else {
-            Sequence::MAX
-        })
-    }
-
     /// Adds a native input, as [`FinalTransaction::add_input`] does, that also issues or reissues
     /// an asset.
     ///
@@ -195,97 +166,6 @@ impl FinalTransaction<Elements> {
         })
     }
 
-    /// The amount of `network`'s policy asset that the inputs bring in, minus the amount the
-    /// outputs pay. This is what remains for the fee and change.
-    ///
-    /// Only the outputs the inputs spend count. Amounts an input issues don't.
-    ///
-    /// # Errors
-    /// Returns [`FinalTransactionError::MissingInputSecrets`] if an input's asset or
-    /// amount is unknown and no unblinding secrets are available.
-    /// Returns [`FinalTransactionError::AmountOverflow`] if the delta doesn't fit `i64`.
-    pub fn calculate_fee_delta(&self, network: &ElementsNetwork) -> Result<i64, FinalTransactionError> {
-        let mut available_amount: i128 = 0;
-
-        for (input_index, input) in self.inputs.iter().enumerate() {
-            let (asset, amount) = input
-                .get_asset_and_amount()
-                .ok_or(FinalTransactionError::MissingInputSecrets { input_index })?;
-            if asset == network.policy_asset() {
-                available_amount += i128::from(amount);
-            }
-        }
-
-        let consumed_amount: i128 = self
-            .outputs
-            .iter()
-            .filter(|output| output.asset == network.policy_asset())
-            .map(|output| i128::from(output.amount))
-            .sum();
-
-        i64::try_from(available_amount - consumed_amount).map_err(|_| FinalTransactionError::AmountOverflow)
-    }
-
-    /// Whether, for every asset, the inputs bring in exactly what the outputs pay.
-    ///
-    /// Issued and reissued amounts count as inputs, so a newly created asset is balanced against
-    /// its declared `issuance_amount` and `inflation_amount`. Zero-value `OP_RETURN` outputs are
-    /// skipped. An output paying an asset that no input brings in makes the transaction
-    /// unbalanced.
-    ///
-    /// The fee is an output, so a transaction is balanced only once its fee output is present.
-    ///
-    /// # Errors
-    /// Returns [`FinalTransactionError::MissingInputSecrets`] if an input's asset or
-    /// amount is unknown and no unblinding secrets are available.
-    pub fn is_balanced(&self) -> Result<bool, FinalTransactionError> {
-        let mut transfers: HashMap<AssetId, i128> = HashMap::new();
-
-        // Collecting all inputs
-        for (input_index, input) in self.inputs.iter().enumerate() {
-            let (asset, amount) = input
-                .get_asset_and_amount()
-                .ok_or(FinalTransactionError::MissingInputSecrets { input_index })?;
-
-            let transfer_entry = transfers.entry(asset).or_insert(0);
-            *transfer_entry += i128::from(amount);
-
-            // Issuance brings new assets into the transaction, so the declared amounts count as inputs.
-            // A reissuance mints no new inflation tokens
-            if let Some(issuance_details) = input.get_issuance_details()
-                && let Some(issuance_input) = &input.issuance_input
-            {
-                let (issuance_amount, inflation_amount) = match issuance_input {
-                    IssuanceInput::Issuance {
-                        issuance_amount,
-                        inflation_amount,
-                        ..
-                    } => (*issuance_amount, *inflation_amount),
-                    IssuanceInput::Reissuance { issuance_amount, .. } => (*issuance_amount, 0),
-                };
-
-                *transfers.entry(issuance_details.asset_id).or_insert(0) += i128::from(issuance_amount);
-                *transfers.entry(issuance_details.inflation_asset_id).or_insert(0) += i128::from(inflation_amount);
-            }
-        }
-
-        for output in &self.outputs {
-            if output.script_pubkey.is_op_return() && output.amount == 0 {
-                continue;
-            }
-
-            match transfers.get_mut(&output.asset) {
-                Some(value) => {
-                    *value -= i128::from(output.amount);
-                }
-                None => return Ok(false),
-            }
-        }
-
-        // All transfers including fee should sum up to 0
-        Ok(transfers.values().all(|&value| value == 0))
-    }
-
     /// Checks every input with [`PartialInput::check_asset_and_amount`].
     ///
     /// # Errors
@@ -294,23 +174,6 @@ impl FinalTransaction<Elements> {
         self.inputs
             .iter()
             .try_for_each(|input| input.partial_input.check_asset_and_amount())
-    }
-
-    /// Checks that no two inputs spend the same outpoint.
-    ///
-    /// # Errors
-    /// Returns [`FinalTransactionError::DuplicateInput`] with the first outpoint spent twice.
-    pub fn check_unique_inputs(&self) -> Result<(), FinalTransactionError> {
-        let mut seen = HashSet::new();
-
-        match self
-            .inputs
-            .iter()
-            .find(|input| !seen.insert(input.partial_input.outpoint))
-        {
-            Some(input) => Err(FinalTransactionError::DuplicateInput(input.partial_input.outpoint)),
-            None => Ok(()),
-        }
     }
 
     /// Checks that the signer can blind the outputs with the factors they choose.
@@ -353,8 +216,8 @@ impl FinalTransaction<Elements> {
     /// Converts the transaction into an unsigned PSET, and returns it with each input's secrets,
     /// by input index.
     ///
-    /// Each input without its own sequence or locktime gets [`FinalTransaction::sequence`] and
-    /// [`FinalTransaction::locktime`]. An explicit input gets secrets with zero blinding
+    /// The PSET takes [`FinalTransaction::locktime`], and each input without its own sequence gets
+    /// [`FinalTransaction::sequence`]. An explicit input gets secrets with zero blinding
     /// factors, so that blinding can balance against the explicit amount. Outputs are converted
     /// as they are: this doesn't add any change or fee output.
     ///
@@ -373,12 +236,16 @@ impl FinalTransaction<Elements> {
         let mut pst = PartiallySignedTransaction::new_v2();
         let sequence = self.sequence();
 
+        // A PSET without a locktime has a zero one
+        if self.locktime != LockTime::ZERO {
+            pst.global.tx_data.fallback_locktime = Some(self.locktime);
+        }
+
         for i in 0..self.inputs.len() {
             let mut final_input = self.inputs[i].clone();
 
-            // An input that sets no sequence or locktime takes the transaction's
+            // An input that sets no sequence takes the transaction's
             final_input.partial_input.sequence.get_or_insert(sequence);
-            final_input.partial_input.locktime.get_or_insert(self.locktime);
 
             let secrets = if let Some(secrets) = final_input.partial_input.secrets {
                 secrets
@@ -539,17 +406,6 @@ impl FinalTransaction<Elements> {
         Ok(())
     }
 
-    /// If the transaction or any of its inputs sets a non-zero locktime.
-    fn has_locktime(&self) -> bool {
-        self.locktime != LockTime::ZERO
-            || self.inputs.iter().any(|input| {
-                input
-                    .partial_input
-                    .locktime
-                    .is_some_and(|locktime| locktime != LockTime::ZERO)
-            })
-    }
-
     /// If an input or an issuance carries `asset` with the asset blinding factor `asset_bf`.
     /// Explicit inputs and issuances carry their assets with a zero factor.
     fn has_input_with_asset_blinding_factor(&self, asset: AssetId, asset_bf: AssetBlindingFactor) -> bool {
@@ -570,9 +426,9 @@ impl FinalTransaction<Elements> {
 
 #[cfg(test)]
 mod tests {
-    use simplicityhl::elements::{AssetEntropy, LockTime, OutPoint, Script, TxOut, Txid};
+    use simplicityhl::elements::{AssetEntropy, LockTime, OutPoint, Script, Sequence, TxOut, Txid};
 
-    use crate::elements::{FinalTransaction, PartialInput, PartialOutput, UTXO};
+    use crate::elements::{ElementsNetwork, FinalTransaction, PartialInput, PartialOutput, UTXO};
 
     use super::*;
 
@@ -727,7 +583,7 @@ mod tests {
     }
 
     #[test]
-    fn locktime_height_applies_to_every_input() {
+    fn locktime_height_applies_to_the_transaction() {
         let policy = dummy_asset_id(0xAA);
         let mut ft = FinalTransaction::new();
 
@@ -742,9 +598,11 @@ mod tests {
             pst.locktime().expect("one height, so no conflict"),
             LockTime::from_height(2_580_990).unwrap()
         );
-        assert!(pst.inputs().iter().all(|input| {
-            input.required_height_locktime.is_some() && input.sequence == Some(Sequence::ENABLE_LOCKTIME_NO_RBF)
-        }));
+        assert!(
+            pst.inputs()
+                .iter()
+                .all(|input| input.sequence == Some(Sequence::ENABLE_LOCKTIME_NO_RBF))
+        );
     }
 
     #[test]

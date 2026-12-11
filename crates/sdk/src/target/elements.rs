@@ -17,6 +17,9 @@ pub struct Elements;
 
 impl Target for Elements {
     const KIND: TargetKind = TargetKind::Elements;
+    const ZERO_LOCKTIME: LockTime = LockTime::ZERO;
+    const FINAL_SEQUENCE: Sequence = Sequence::MAX;
+    const LOCKTIME_SEQUENCE: Sequence = Sequence::ENABLE_LOCKTIME_NO_RBF;
 
     type Network = ElementsNetwork;
     type Transaction = Transaction;

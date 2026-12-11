@@ -29,6 +29,7 @@ pub mod core;
 pub(crate) mod elements;
 /// Errors for transaction accounting and UTXO data access.
 pub mod error;
+pub(crate) mod hooks;
 /// The program and witness of an input that spends a Simplicity program's output.
 pub mod program_input;
 /// Describes the signatures the signer puts on inputs.

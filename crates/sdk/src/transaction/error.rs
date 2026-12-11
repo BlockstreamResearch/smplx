@@ -27,9 +27,12 @@ pub enum FinalTransactionError {
     /// The difference of the policy asset amounts of the inputs and outputs overflows `i64`.
     #[error("The policy asset amounts overflow the fee delta")]
     AmountOverflow,
-    /// The transaction spends the same outpoint more than once.
-    #[error("The transaction spends {0} more than once")]
-    DuplicateInput(OutPoint),
+    /// An input spends the outpoint an earlier input spends.
+    #[error("Input {input_index} spends an outpoint an earlier input spends")]
+    DuplicateInput {
+        /// The index of the later input.
+        input_index: usize,
+    },
     /// An output without a blinding key chooses a blinding factor.
     #[error("Output {output_index} chooses a blinding factor but has no blinding key")]
     ChosenFactorOnExplicitOutput {

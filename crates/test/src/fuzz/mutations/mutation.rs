@@ -14,7 +14,7 @@ pub enum Mutation {
     /// Pays output `output` in `asset`. An attacker input of `asset` and an attacker output
     /// taking the leftover amount are appended, so the transaction stays balanced.
     SwapAsset { output: usize, asset: AssetId },
-    /// Sets the locktime of the transaction and of every input.
+    /// Sets the transaction's locktime.
     SetLocktime(LockTime),
     /// Sets the sequence of input `input`.
     SetSequence { input: usize, sequence: Sequence },
@@ -62,10 +62,6 @@ impl Mutation {
                 Self::add_attacker_utxos(transaction, asset, freed, amount);
             }
             Self::SetLocktime(locktime) => {
-                for input in transaction.inputs_mut() {
-                    input.partial_input.locktime = Some(locktime);
-                }
-
                 transaction.set_locktime(locktime);
             }
             Self::SetSequence { input, sequence } => {

@@ -1,5 +1,6 @@
 mod change_output;
 mod core;
+mod hooks;
 mod issuance_input;
 mod partial_input;
 mod partial_output;

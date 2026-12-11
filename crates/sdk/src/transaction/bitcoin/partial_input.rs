@@ -1,10 +1,9 @@
-use simplicityhl::simplicity::bitcoin::absolute::LockTime;
 use simplicityhl::simplicity::bitcoin::bip32::DerivationPath;
 use simplicityhl::simplicity::bitcoin::{OutPoint, Sequence, TxOut};
 
 use super::UTXO;
 
-/// The output an input spends, with the input's own sequence, locktime and signing key.
+/// The output an input spends, with the input's own sequence and signing key.
 ///
 /// Create one from a [`UTXO`] with [`PartialInput::new`].
 #[derive(Debug, Clone)]
@@ -16,9 +15,6 @@ pub struct PartialInput {
     /// This input's sequence. `None` takes the transaction's,
     /// [`FinalTransaction::sequence`](crate::transaction::FinalTransaction::sequence).
     pub sequence: Option<Sequence>,
-    /// This input's locktime. `None` takes the transaction's,
-    /// [`FinalTransaction::locktime`](crate::transaction::FinalTransaction::locktime).
-    pub locktime: Option<LockTime>,
     /// The path of the key that signs this input, relative to the signer's account path
     /// `m/84h/1h/0h`. `None` means the default path, `0/0`.
     pub derivation_path: Option<DerivationPath>,
@@ -32,15 +28,13 @@ impl Default for PartialInput {
 }
 
 impl PartialInput {
-    /// Creates an input that spends `utxo`, with no sequence, locktime or derivation path of its
-    /// own.
+    /// Creates an input that spends `utxo`, with no sequence or derivation path of its own.
     #[must_use]
     pub fn new(utxo: UTXO) -> Self {
         Self {
             outpoint: utxo.outpoint,
             witness_utxo: utxo.txout,
             sequence: None,
-            locktime: None,
             derivation_path: None,
         }
     }
@@ -61,14 +55,6 @@ impl PartialInput {
     #[must_use]
     pub fn with_sequence(mut self, sequence: Sequence) -> Self {
         self.sequence = Some(sequence);
-
-        self
-    }
-
-    /// Sets this input's locktime, overriding the transaction's.
-    #[must_use]
-    pub fn with_locktime(mut self, locktime: LockTime) -> Self {
-        self.locktime = Some(locktime);
 
         self
     }

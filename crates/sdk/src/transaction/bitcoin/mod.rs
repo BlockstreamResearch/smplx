@@ -1,4 +1,6 @@
 mod change_output;
+mod core;
+mod hooks;
 mod partial_input;
 mod partial_output;
 mod utxo;

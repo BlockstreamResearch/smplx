@@ -1,5 +1,8 @@
+use std::collections::HashSet;
+
 use crate::target::Target;
 
+use super::error::FinalTransactionError;
 use super::program_input::ProgramInput;
 use super::required_signature::{NativeSignature, ProgramSignature, RequiredSignature};
 
@@ -49,12 +52,13 @@ impl<T: Target> FinalInput<T> {
 ///
 /// Build one with [`FinalTransaction::new`] and the `add_*` methods, then hand it to a
 /// [`Signer`](crate::signer::Signer). The signer can add wallet inputs to pay the fee, appends a
-/// fee output and, unless the change is too small to keep, a change output before it, then
-/// blinds, signs, and runs every program input. Inputs and outputs keep the order in which they
-/// were added, and anything the signer adds comes after them.
+/// change output unless the change is too small to keep, then signs and runs every program input.
+/// On Elements it also appends a fee output after the change and blinds the transaction. On
+/// Bitcoin the fee is what the inputs bring in beyond the outputs. Inputs and outputs keep the
+/// order in which they were added, and anything the signer adds comes after them.
 ///
-/// The policy-asset amounts are what pay the fee. Every other asset must already balance: add an
-/// output for every non-policy asset the inputs bring in.
+/// On Elements the policy-asset amounts are what pay the fee. Every other asset must already
+/// balance: add an output for every non-policy asset the inputs bring.
 #[derive(Clone, Debug)]
 pub struct FinalTransaction<T: Target> {
     pub(super) inputs: Vec<FinalInput<T>>,
@@ -65,14 +69,41 @@ pub struct FinalTransaction<T: Target> {
 }
 
 impl<T: Target> FinalTransaction<T> {
-    /// Sets the sequence of every input that doesn't set its own with
+    /// Creates an empty transaction with no change target, no transaction-wide sequence, and a
+    /// zero locktime.
+    #[must_use]
+    #[allow(clippy::new_without_default)]
+    pub fn new() -> Self {
+        Self {
+            inputs: Vec::new(),
+            outputs: Vec::new(),
+            change: None,
+            sequence: None,
+            locktime: T::ZERO_LOCKTIME,
+        }
+    }
+
+    /// Sets the sequence of every input that doesn't set its own, such as with
     /// [`elements::PartialInput::with_sequence`](crate::elements::PartialInput::with_sequence).
     pub fn set_sequence(&mut self, sequence: T::Sequence) {
         self.sequence = Some(sequence);
     }
 
-    /// Sets the locktime of every input that doesn't set its own with
-    /// [`elements::PartialInput::with_locktime`](crate::elements::PartialInput::with_locktime).
+    /// The sequence of the inputs that don't set their own.
+    ///
+    /// This is the value given to [`FinalTransaction::set_sequence`]. Without one, it is
+    /// `Sequence::ENABLE_LOCKTIME_NO_RBF` under a non-zero locktime, so that the locktime is
+    /// enforced, and `Sequence::MAX` otherwise.
+    #[must_use]
+    pub fn sequence(&self) -> T::Sequence {
+        self.sequence.unwrap_or(if self.locktime == T::ZERO_LOCKTIME {
+            T::FINAL_SEQUENCE
+        } else {
+            T::LOCKTIME_SEQUENCE
+        })
+    }
+
+    /// Sets the transaction's locktime.
     ///
     /// A non-zero locktime also makes [`FinalTransaction::sequence`] default to
     /// `Sequence::ENABLE_LOCKTIME_NO_RBF`, because nodes ignore the locktime of a transaction whose
@@ -81,8 +112,7 @@ impl<T: Target> FinalTransaction<T> {
         self.locktime = locktime;
     }
 
-    /// The locktime of the inputs that don't set their own, as given to
-    /// [`FinalTransaction::set_locktime`].
+    /// The transaction's locktime, as given to [`FinalTransaction::set_locktime`].
     #[must_use]
     pub fn locktime(&self) -> T::LockTime {
         self.locktime
@@ -188,6 +218,65 @@ impl<T: Target> FinalTransaction<T> {
     #[must_use]
     pub fn n_outputs(&self) -> usize {
         self.outputs.len()
+    }
+
+    /// What the inputs bring in to pay the fee, minus what the outputs take from the same amount:
+    /// what remains for the fee and change.
+    ///
+    /// On Elements only `network`'s policy asset counts, and amounts an input issues don't. On
+    /// Bitcoin every amount counts.
+    ///
+    /// # Errors
+    /// Returns [`FinalTransactionError::MissingInputSecrets`] if an input's asset or
+    /// amount is unknown and no unblinding secrets are available.
+    /// Returns [`FinalTransactionError::AmountOverflow`] if the delta doesn't fit `i64`.
+    pub fn calculate_fee_delta(&self, network: &T::Network) -> Result<i64, FinalTransactionError> {
+        let mut delta: i128 = 0;
+
+        for (input_index, input) in self.inputs.iter().enumerate() {
+            delta += i128::from(T::input_fee_amount(input, input_index, network)?);
+        }
+
+        for output in &self.outputs {
+            delta -= i128::from(T::output_fee_amount(output, network));
+        }
+
+        i64::try_from(delta).map_err(|_| FinalTransactionError::AmountOverflow)
+    }
+
+    /// Whether the inputs pay for the outputs.
+    ///
+    /// On Elements, every asset must balance exactly. Issued and reissued amounts count as
+    /// inputs, so a newly created asset is balanced against its declared `issuance_amount` and
+    /// `inflation_amount`. Zero-value `OP_RETURN` outputs are skipped. An output paying an asset
+    /// that no input brings in makes the transaction unbalanced. The fee is an output, so a
+    /// transaction is balanced only once its fee output is present.
+    ///
+    /// On Bitcoin, the outputs must not exceed the inputs. The rest is the fee.
+    ///
+    /// # Errors
+    /// Returns [`FinalTransactionError::MissingInputSecrets`] if an input's asset or
+    /// amount is unknown and no unblinding secrets are available.
+    pub fn is_balanced(&self) -> Result<bool, FinalTransactionError> {
+        T::is_balanced(self)
+    }
+
+    /// Checks that no two inputs spend the same outpoint.
+    ///
+    /// # Errors
+    /// Returns [`FinalTransactionError::DuplicateInput`] with the index of the first input that
+    /// spends an outpoint an earlier input spends.
+    pub fn check_unique_inputs(&self) -> Result<(), FinalTransactionError> {
+        let mut seen = HashSet::new();
+
+        match self
+            .inputs
+            .iter()
+            .position(|input| !seen.insert(T::input_outpoint(&input.partial_input)))
+        {
+            Some(input_index) => Err(FinalTransactionError::DuplicateInput { input_index }),
+            None => Ok(()),
+        }
     }
 
     /// The fee in satoshis for `weight` at `fee_rate` sats/kvb, both rounded up.

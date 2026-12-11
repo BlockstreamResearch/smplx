@@ -80,38 +80,6 @@ impl TransactionBuilder {
         Ok(())
     }
 
-    /// Sets the block height input `input_index` alone may not be mined before, overriding
-    /// `setLocktimeHeight`. Unless a sequence is set, the inputs get one that enforces the
-    /// locktime.
-    ///
-    /// # Errors
-    /// Returns an error if there is no input at `input_index`, or if `height` is `500_000_000` or
-    /// greater, which Elements reads as a time.
-    #[wasm_bindgen(js_name = setInputLocktimeHeight)]
-    pub fn set_input_locktime_height(&mut self, input_index: usize, height: u32) -> Result<(), JsError> {
-        let locktime = LockTime::from_height(height).map_err(|e| JsError::new(&format!("Invalid height: {e}")))?;
-
-        self.partial_input_mut(input_index)?.locktime = Some(locktime);
-
-        Ok(())
-    }
-
-    /// Sets the block time input `input_index` alone may not be mined before, overriding
-    /// `setLocktimeTime`. Unless a sequence is set, the inputs get one that enforces the
-    /// locktime.
-    ///
-    /// # Errors
-    /// Returns an error if there is no input at `input_index`, or if `time` is below
-    /// `500_000_000`, which Elements reads as a height.
-    #[wasm_bindgen(js_name = setInputLocktimeTime)]
-    pub fn set_input_locktime_time(&mut self, input_index: usize, time: u32) -> Result<(), JsError> {
-        let locktime = LockTime::from_time(time).map_err(|e| JsError::new(&format!("Invalid time: {e}")))?;
-
-        self.partial_input_mut(input_index)?.locktime = Some(locktime);
-
-        Ok(())
-    }
-
     /// Gives each witness in `names` of program input `input_index` the zero value of its type.
     ///
     /// For witnesses on branches the spend doesn't take: satisfying the program needs a value for
@@ -798,8 +766,7 @@ mod tests {
     use simplicityhl::elements::confidential::{Asset, AssetBlindingFactor, Value, ValueBlindingFactor};
     use simplicityhl::elements::secp256k1_zkp::SECP256K1;
     use simplicityhl::elements::{
-        AssetBlindingNonce, AssetEntropy, AssetId, ContractHash, LockTime, OutPoint, Script, Sequence, TxOut,
-        TxOutSecrets, Txid,
+        AssetBlindingNonce, AssetEntropy, AssetId, ContractHash, OutPoint, Script, Sequence, TxOut, TxOutSecrets, Txid,
     };
 
     use smplx_sdk::elements::{ElementsNetwork, IssuanceDetails as SdkIssuanceDetails, PartialInput, UTXO};
@@ -1346,26 +1313,6 @@ mod tests {
         assert_eq!(builder.transaction.inputs()[0].partial_input.outpoint.vout, 1);
         assert_eq!(builder.output_count(), 1);
         assert_eq!(builder.transaction.outputs()[0].amount, 2_000);
-    }
-
-    #[test]
-    fn input_locktime_overrides_the_transaction_locktime() {
-        let mut builder = TransactionBuilder::new();
-
-        builder
-            .add_input(ON_CHAIN[0].0, 0, &spent_output(), None, None)
-            .unwrap();
-        builder
-            .add_input(ON_CHAIN[0].0, 1, &spent_output(), None, None)
-            .unwrap();
-        builder.set_locktime_height(100);
-        builder.set_input_locktime_height(0, 200).unwrap();
-
-        let locktime_of = |index: usize| builder.transaction.inputs()[index].partial_input.locktime;
-
-        assert_eq!(locktime_of(0), Some(LockTime::from_height(200).unwrap()));
-        assert_eq!(locktime_of(1), None);
-        assert_eq!(builder.transaction.sequence(), Sequence::ENABLE_LOCKTIME_NO_RBF);
     }
 
     #[test]

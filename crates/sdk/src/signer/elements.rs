@@ -1456,7 +1456,9 @@ mod tests {
 
         assert!(matches!(
             signer.finalize_strict(&ft, 100.0),
-            Err(SignerError::FinalTransaction(FinalTransactionError::DuplicateInput(_)))
+            Err(SignerError::FinalTransaction(
+                FinalTransactionError::DuplicateInput { .. }
+            ))
         ));
     }
 

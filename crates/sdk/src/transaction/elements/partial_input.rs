@@ -3,13 +3,13 @@ use elements_miniscript::bitcoin::bip32::DerivationPath;
 use simplicityhl::elements::confidential::{self, AssetBlindingFactor, ValueBlindingFactor};
 use simplicityhl::elements::pset::Input;
 use simplicityhl::elements::secp256k1_zkp::SECP256K1;
-use simplicityhl::elements::{AssetId, LockTime, OutPoint, Sequence, TxOut, TxOutSecrets};
+use simplicityhl::elements::{AssetId, OutPoint, Sequence, TxOut, TxOutSecrets};
 
 use crate::transaction::PartialInputError;
 
 use super::UTXO;
 
-/// The output an input spends, with the input's own sequence, locktime and signing key.
+/// The output an input spends, with the input's own sequence and signing key.
 ///
 /// Create one from a [`UTXO`] with [`PartialInput::new`].
 #[derive(Debug, Clone)]
@@ -21,9 +21,6 @@ pub struct PartialInput {
     /// This input's sequence. `None` takes the transaction's,
     /// [`FinalTransaction::sequence`](crate::transaction::FinalTransaction::sequence).
     pub sequence: Option<Sequence>,
-    /// This input's locktime. `None` takes the transaction's,
-    /// [`FinalTransaction::locktime`](crate::transaction::FinalTransaction::locktime).
-    pub locktime: Option<LockTime>,
     /// The unblinded asset, amount and blinding factors of a confidential output.
     ///
     /// A confidential input needs these, because the signer must know every input's asset and
@@ -45,15 +42,14 @@ impl Default for PartialInput {
 }
 
 impl PartialInput {
-    /// Creates an input that spends `utxo`, keeping its secrets, with no sequence, locktime or
-    /// derivation path of its own.
+    /// Creates an input that spends `utxo`, keeping its secrets, with no sequence or derivation
+    /// path of its own.
     #[must_use]
     pub fn new(utxo: UTXO) -> Self {
         Self {
             outpoint: utxo.outpoint,
             witness_utxo: utxo.txout,
             sequence: None,
-            locktime: None,
             secrets: utxo.secrets,
             derivation_path: None,
         }
@@ -75,14 +71,6 @@ impl PartialInput {
     #[must_use]
     pub fn with_sequence(mut self, sequence: Sequence) -> Self {
         self.sequence = Some(sequence);
-
-        self
-    }
-
-    /// Sets this input's locktime, overriding the transaction's.
-    #[must_use]
-    pub fn with_locktime(mut self, locktime: LockTime) -> Self {
-        self.locktime = Some(locktime);
 
         self
     }
@@ -150,29 +138,16 @@ impl PartialInput {
 
     /// Converts this input into a PSET input.
     ///
-    /// An unset sequence becomes `Sequence::MAX` and an unset locktime becomes zero. The
-    /// transaction-wide values aren't applied here;
+    /// An unset sequence becomes `Sequence::MAX`. The transaction-wide sequence and the locktime
+    /// aren't applied here;
     /// [`FinalTransaction::extract_pset`](crate::transaction::FinalTransaction::extract_pset) applies them.
     #[must_use]
     pub fn to_input(&self) -> Input {
-        let locktime = self.locktime.unwrap_or(LockTime::ZERO);
-
-        let time_locktime = match locktime {
-            LockTime::Seconds(value) => Some(value),
-            LockTime::Blocks(_) => None,
-        };
-        let height_locktime = match locktime {
-            LockTime::Blocks(value) if value.to_consensus_u32() > 0 => Some(value),
-            LockTime::Blocks(_) | LockTime::Seconds(_) => None,
-        };
-
         Input {
             previous_txid: self.outpoint.txid,
             previous_output_index: self.outpoint.vout,
             witness_utxo: Some(self.witness_utxo.clone()),
             sequence: Some(self.sequence.unwrap_or_default()),
-            required_time_locktime: time_locktime,
-            required_height_locktime: height_locktime,
             amount: self.explicit_amount(),
             asset: self.explicit_asset(),
             ..Default::default()

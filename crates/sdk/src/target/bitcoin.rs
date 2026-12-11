@@ -19,6 +19,9 @@ pub struct Bitcoin;
 
 impl Target for Bitcoin {
     const KIND: TargetKind = TargetKind::Bitcoin;
+    const ZERO_LOCKTIME: LockTime = LockTime::ZERO;
+    const FINAL_SEQUENCE: Sequence = Sequence::MAX;
+    const LOCKTIME_SEQUENCE: Sequence = Sequence::ENABLE_LOCKTIME_NO_RBF;
 
     type Network = BitcoinNetwork;
     type Transaction = Transaction;

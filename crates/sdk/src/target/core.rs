@@ -28,6 +28,19 @@ pub trait Target: sealed::TargetHooks + Copy + Debug + Default + Send + Sync + '
     /// The runtime value of this target.
     const KIND: TargetKind;
 
+    // Generic `FinalTransaction::new` and `FinalTransaction::sequence` need these values, and
+    // neither library's `LockTime` implements `Default`. They can't be hidden in
+    // `TransactionHooks`: a constant there would need `where Self: Target` to name
+    // `Self::LockTime`, which is the unstable `generic_const_items` feature
+    // (https://github.com/rust-lang/rust/issues/113521).
+    /// The zero locktime of a new transaction.
+    const ZERO_LOCKTIME: Self::LockTime;
+    /// `Sequence::MAX`, the final sequence, which disables the locktime.
+    const FINAL_SEQUENCE: Self::Sequence;
+    /// `Sequence::ENABLE_LOCKTIME_NO_RBF`, which enforces the locktime without signalling
+    /// replace-by-fee.
+    const LOCKTIME_SEQUENCE: Self::Sequence;
+
     /// The networks of the chain.
     type Network: Copy + Debug + Eq + Hash + FromStr + Send + Sync;
     /// A transaction.
@@ -70,9 +83,10 @@ pub trait Target: sealed::TargetHooks + Copy + Debug + Default + Send + Sync + '
 
 pub(crate) mod sealed {
     use crate::program::hooks::ProgramHooks;
+    use crate::transaction::hooks::TransactionHooks;
 
     #[doc(hidden)]
-    pub trait TargetHooks: ProgramHooks {
+    pub trait TargetHooks: ProgramHooks + TransactionHooks {
         type Blinding: Send + Sync;
     }
 }
