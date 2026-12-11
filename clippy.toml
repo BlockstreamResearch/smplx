@@ -1,0 +1,3 @@
+# Words that `clippy::doc_markdown` would otherwise ask to put in backticks. These are proper
+# nouns in prose, not code identifiers. ".." keeps clippy's default list.
+doc-valid-idents = ["SimplicityHL", ".."]
