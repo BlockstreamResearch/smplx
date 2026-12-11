@@ -42,15 +42,13 @@ const SIGHASH_ALL: u8 = 0x01;
 /// A wallet that completes, signs and broadcasts [`FinalTransaction`]s.
 ///
 /// The wallet holds a [`Signer`], which keeps the keys and makes the signatures, and an optional
-/// provider for blockchain access. The keys derive from a BIP-39 mnemonic with an empty passphrase. The account path is
-/// `m/84h/1776h/0h` on Liquid mainnet and `m/84h/1h/0h` on other networks. The wallet has one
-/// address, the P2WPKH address at `0/0` under the account, with a SLIP-77 blinding key.
-/// [`PartialInput::with_derivation_path`](crate::elements::PartialInput::with_derivation_path)
-/// can sign an input with another key, but the wallet only finds and spends its own funds at
-/// that one address.
+/// provider for blockchain access. The [`Signer`] describes how the keys derive. The wallet has one
+/// address, the P2WPKH address at `0/0` under the account, with a SLIP-77 blinding key on
+/// Elements. A partial input's `with_derivation_path` can sign the input with another key, but the
+/// wallet only finds and spends its own funds at that one address.
 ///
-/// Without the `provider` feature the wallet has no blockchain access: it can assemble,
-/// blind, sign and finalize a transaction it is handed, but it cannot discover UTXOs,
+/// Without the `provider` feature the wallet has no blockchain access: it can assemble, sign and
+/// finalize a transaction it is handed, blinding it on Elements, but it cannot discover UTXOs,
 /// look up a fee rate, or broadcast.
 ///
 /// # Completing a transaction

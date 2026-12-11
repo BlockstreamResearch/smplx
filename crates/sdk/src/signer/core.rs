@@ -15,11 +15,12 @@ use super::error::SignerError;
 /// The keys of a wallet and the two signatures it makes: Schnorr for a program input, ECDSA for a
 /// native one.
 ///
-/// The keys derive from a BIP-39 mnemonic with an empty passphrase, under the account path that
-/// [`Descriptor`] describes. [`Wallet::sign_witnesses`](crate::wallet::Wallet::sign_witnesses)
-/// and [`Wallet::sign_tx`](crate::wallet::Wallet::sign_tx) make these signatures for every input
-/// that needs one. Call [`Signer::sign_program`] and [`Signer::sign_input`] directly to sign a PSET
-/// built some other way.
+/// The keys derive from a BIP-39 mnemonic with an empty passphrase, under a BIP84 account path:
+/// `m/84h/1776h/0h` on Liquid mainnet and `m/84h/1h/0h` on every other network.
+/// [`Wallet::sign_witnesses`](crate::wallet::Wallet::sign_witnesses) and
+/// [`Wallet::sign_tx`](crate::wallet::Wallet::sign_tx) make these signatures for every input that
+/// needs one. Call [`Signer::sign_program`] and [`Signer::sign_input`] directly to sign a PSET or
+/// PSBT built some other way.
 pub struct Signer<T: Target> {
     pub(super) secp: Secp256k1<All>,
     /// The account key at `m/84h/{coin}h/0h`, derived once from the seed.

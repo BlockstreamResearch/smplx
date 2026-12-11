@@ -12,7 +12,6 @@ use crate::target::Target;
 /// The public side of a signer's keys: its network, account xpub and, on Elements, its SLIP-77
 /// master blinding key. It holds no private signing key.
 ///
-/// The account path is `m/84h/1776h/0h` on Liquid mainnet and `m/84h/1h/0h` on other networks.
 /// The address is the P2WPKH address of the key at the default path, `0/0` under the account.
 pub struct Descriptor<T: Target> {
     pub(super) network: T::Network,
