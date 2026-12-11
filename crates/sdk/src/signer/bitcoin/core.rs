@@ -1,0 +1,122 @@
+use std::borrow::Borrow;
+
+use simplicityhl::simplicity::bitcoin::bip32::DerivationPath;
+use simplicityhl::simplicity::bitcoin::secp256k1::ecdsa;
+use simplicityhl::simplicity::bitcoin::sighash::SighashCache;
+use simplicityhl::simplicity::bitcoin::{Psbt, PublicKey, ScriptBuf, Transaction};
+
+use crate::signer::core::Signer;
+use crate::signer::error::SignerError;
+use crate::target::Bitcoin;
+
+impl Signer<Bitcoin> {
+    pub(super) fn sign_input_with(
+        &self,
+        pst: &Psbt,
+        sighash_cache: &mut SighashCache<impl Borrow<Transaction>>,
+        input_index: usize,
+        derivation_path: Option<&DerivationPath>,
+    ) -> Result<(PublicKey, ecdsa::Signature), SignerError> {
+        let (message, _) = pst.sighash_ecdsa(input_index, sighash_cache)?;
+
+        let private_key = self.get_private_key_at(derivation_path)?;
+        let public_key = private_key.public_key(&self.secp);
+
+        let script_pubkey = pst.inputs[input_index]
+            .witness_utxo
+            .as_ref()
+            .map(|utxo| &utxo.script_pubkey);
+
+        if let Some(script_pubkey) = script_pubkey.filter(|script| script.is_p2wpkh())
+            && *script_pubkey != ScriptBuf::new_p2wpkh(&public_key.wpubkey_hash().expect("the key is compressed"))
+        {
+            return Err(SignerError::KeyMismatch(input_index));
+        }
+
+        let signature = self.secp.sign_ecdsa_low_r(&message, &private_key.inner);
+
+        Ok((public_key, signature))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::str::FromStr;
+
+    use simplicityhl::simplicity::bitcoin::hashes::Hash;
+    use simplicityhl::simplicity::bitcoin::secp256k1::{Message, SECP256K1};
+    use simplicityhl::simplicity::bitcoin::{Amount, EcdsaSighashType, OutPoint, Txid};
+
+    use crate::bitcoin::{BitcoinNetwork, FinalTransaction, PartialInput, PartialOutput, Signer, UTXO};
+
+    use super::*;
+
+    const MNEMONIC: &str =
+        "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+
+    fn spend(signer: &Signer, derivation_path: Option<&str>) -> Psbt {
+        let utxo = UTXO::new(
+            OutPoint::new(Txid::from_byte_array([0x01; 32]), 0),
+            signer.get_descriptor().get_address().script_pubkey(),
+            100_000,
+        );
+        let mut input = PartialInput::new(utxo);
+
+        if let Some(path) = derivation_path {
+            input = input.with_derivation_path(DerivationPath::from_str(path).unwrap());
+        }
+
+        let mut ft = FinalTransaction::new();
+
+        ft.add_input(input, None);
+        ft.add_output(PartialOutput::new(ScriptBuf::new(), 99_000));
+
+        ft.extract_psbt()
+    }
+
+    #[test]
+    fn address_is_the_bip84_test_network_address() {
+        let signer = Signer::from_mnemonic(MNEMONIC, BitcoinNetwork::Signet);
+
+        assert_eq!(
+            signer.get_descriptor().get_address().to_string(),
+            "tb1q6rz28mcfaxtmd6v789l9rrlrusdprr9pqcpvkl"
+        );
+    }
+
+    #[test]
+    fn native_input_signature_is_over_the_bip143_sighash() {
+        let signer = Signer::from_mnemonic(MNEMONIC, BitcoinNetwork::Regtest);
+        let psbt = spend(&signer, None);
+
+        let (public_key, signature) = signer.sign_input(&psbt, 0, None).unwrap();
+
+        let sighash = SighashCache::new(&psbt.unsigned_tx)
+            .p2wpkh_signature_hash(
+                0,
+                &signer.get_descriptor().get_address().script_pubkey(),
+                Amount::from_sat(100_000),
+                EcdsaSighashType::All,
+            )
+            .unwrap();
+
+        assert_eq!(public_key, signer.get_descriptor().get_ecdsa_public_key());
+        assert!(
+            SECP256K1
+                .verify_ecdsa(&Message::from(sighash), &signature, &public_key.inner)
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn derivation_path_must_own_the_input() {
+        let signer = Signer::from_mnemonic(MNEMONIC, BitcoinNetwork::Regtest);
+        let psbt = spend(&signer, Some("0/7"));
+        let path = DerivationPath::from_str("0/7").unwrap();
+
+        assert!(matches!(
+            signer.sign_input(&psbt, 0, Some(&path)),
+            Err(SignerError::KeyMismatch(0))
+        ));
+    }
+}

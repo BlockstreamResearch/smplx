@@ -21,6 +21,10 @@ pub enum SignerError {
     #[error("Failed to construct a message for the input spending: {0}")]
     SighashConstruction(#[from] elements_miniscript::psbt::SighashError),
 
+    /// Error indicating failure to construct the sighash of a Bitcoin PSBT input.
+    #[error("Failed to construct a message for the input spending: {0}")]
+    PsbtSighash(#[from] simplicityhl::simplicity::bitcoin::psbt::SignError),
+
     /// A derivation path doesn't have exactly two unhardened steps, such as `0/5`.
     #[error("The derivation path `{0}` must have exactly two unhardened steps, such as 0/5")]
     InvalidDerivationPath(DerivationPath),
