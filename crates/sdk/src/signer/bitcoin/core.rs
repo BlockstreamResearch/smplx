@@ -57,7 +57,7 @@ mod tests {
     fn spend(signer: &Signer) -> Psbt {
         let utxo = UTXO::new(
             OutPoint::new(Txid::from_byte_array([0x01; 32]), 0),
-            signer.get_descriptor().get_address().script_pubkey(),
+            signer.get_address().script_pubkey(),
             100_000,
         );
         let mut ft = FinalTransaction::new();
@@ -78,13 +78,13 @@ mod tests {
         let sighash = SighashCache::new(&psbt.unsigned_tx)
             .p2wpkh_signature_hash(
                 0,
-                &signer.get_descriptor().get_address().script_pubkey(),
+                &signer.get_address().script_pubkey(),
                 Amount::from_sat(100_000),
                 EcdsaSighashType::All,
             )
             .unwrap();
 
-        assert_eq!(public_key, signer.get_descriptor().get_ecdsa_public_key());
+        assert_eq!(public_key, signer.get_ecdsa_public_key());
         assert!(
             SECP256K1
                 .verify_ecdsa(&Message::from(sighash), &signature, &public_key.inner)

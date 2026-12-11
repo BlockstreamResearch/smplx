@@ -36,7 +36,7 @@ impl WalletHooks for Elements {
         let change = match tx.change() {
             Some(target) => target.clone(),
             None => ChangeOutput::new(wallet.get_address().script_pubkey())
-                .with_blinding_key(wallet.get_descriptor().get_blinding_public_key()),
+                .with_blinding_key(wallet.get_blinding_public_key()),
         };
 
         // A confidential input with an explicit change target and no blinded

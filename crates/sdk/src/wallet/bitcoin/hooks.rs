@@ -16,9 +16,10 @@ impl WalletHooks for Bitcoin {
         Ok(wallet.get_provider()?.fetch_address_utxos(&wallet.get_address())?)
     }
 
+    /// Every UTXO can pay the fee: Bitcoin has no other assets and no confidential outputs.
     #[cfg(feature = "provider")]
     fn funding_utxos(wallet: &Wallet<Bitcoin>, _tx: &FinalTransaction) -> Result<Vec<UTXO>, WalletError> {
-        wallet.get_utxos()
+        Self::fetch_utxos(wallet)
     }
 
     fn native_input_weight() -> usize {

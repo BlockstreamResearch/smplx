@@ -7,7 +7,7 @@ fn make_confidential_to_bob<'a>(alice: &'a Wallet, bob: &Wallet, asset: AssetId)
 
     ft.add_output(
         PartialOutput::new(bob.get_address().script_pubkey(), 1000, asset)
-            .with_blinding_key(bob.get_descriptor().get_blinding_public_key()),
+            .with_blinding_key(bob.get_blinding_public_key()),
     );
 
     let tx_receipt = alice.broadcast(&ft)?;
@@ -29,7 +29,7 @@ fn issue_confidential_to_alice<'a>(alice: &Wallet, bob: &'a Wallet) -> anyhow::R
 
     ft.add_output(
         PartialOutput::new(alice.get_address().script_pubkey(), 1000, issuance_details.asset_id)
-            .with_blinding_key(alice.get_descriptor().get_blinding_public_key()),
+            .with_blinding_key(alice.get_blinding_public_key()),
     );
     ft.add_output(
         PartialOutput::new(
@@ -37,7 +37,7 @@ fn issue_confidential_to_alice<'a>(alice: &Wallet, bob: &'a Wallet) -> anyhow::R
             100,
             issuance_details.inflation_asset_id,
         )
-        .with_blinding_key(alice.get_descriptor().get_blinding_public_key()),
+        .with_blinding_key(alice.get_blinding_public_key()),
     );
 
     let tx_receipt = bob.broadcast(&ft)?;

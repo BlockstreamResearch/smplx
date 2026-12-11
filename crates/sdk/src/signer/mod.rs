@@ -1,5 +1,5 @@
 pub(crate) mod bitcoin;
-/// The keys of a wallet and the signatures it makes.
+/// The keys of a wallet, its address and the signatures it makes.
 pub mod core;
 pub(crate) mod elements;
 /// Errors from a [`Signer`].

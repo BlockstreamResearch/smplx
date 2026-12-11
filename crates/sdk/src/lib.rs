@@ -9,7 +9,6 @@ pub mod bitcoin;
 /// Common constants and identifiers used across the Simplex SDK.
 pub mod constants;
 /// The public side of a signer's keys: addresses, public keys and derivation paths.
-pub mod descriptor;
 /// Elements model types and the generic types on Elements.
 pub mod elements;
 /// Global state, configuration, and shared context used throughout the SDK.

@@ -1,7 +1,10 @@
+use simplicityhl::elements::Address;
 #[cfg(feature = "provider")]
 use simplicityhl::elements::AssetId;
 #[cfg(feature = "provider")]
 use simplicityhl::simplicity::bitcoin::secp256k1::SECP256K1;
+
+use elements_miniscript::bitcoin::{PrivateKey, PublicKey};
 
 #[cfg(feature = "provider")]
 use crate::elements::UTXO;
@@ -11,6 +14,24 @@ use crate::wallet::core::Wallet;
 use crate::wallet::error::WalletError;
 
 impl Wallet<Elements> {
+    /// The wallet's address with its SLIP-77 blinding key. Funds sent here arrive confidential.
+    #[must_use]
+    pub fn get_confidential_address(&self) -> Address {
+        self.signer.get_confidential_address()
+    }
+
+    /// The public key that blinds outputs to the wallet's address.
+    #[must_use]
+    pub fn get_blinding_public_key(&self) -> PublicKey {
+        self.signer.get_blinding_public_key()
+    }
+
+    /// The private key that unblinds the wallet's outputs.
+    #[must_use]
+    pub fn get_blinding_private_key(&self) -> PrivateKey {
+        self.signer.get_blinding_private_key()
+    }
+
     /// Finds usable UTXOs belonging to the specific `AssetId`, skipping unreadable outputs.
     ///
     /// # Errors
@@ -40,7 +61,7 @@ impl Wallet<Elements> {
         // Fetch explicit and confidential utxos
         let fetched_utxos = self
             .get_provider()?
-            .fetch_address_utxos(&self.get_descriptor().get_confidential_address())?;
+            .fetch_address_utxos(&self.get_confidential_address())?;
 
         let mut all_utxos = Vec::new();
         let mut confidential_utxos = Vec::new();
@@ -56,7 +77,7 @@ impl Wallet<Elements> {
             }
 
             if utxo.secrets.is_none() {
-                let blinding_key = self.get_descriptor().get_blinding_private_key();
+                let blinding_key = self.get_blinding_private_key();
                 let Ok(secrets) = utxo.txout.unblind(SECP256K1, blinding_key.inner) else {
                     // Payments to this script may use a foreign blinding key or
                     // an asset-only commitment. Neither can fund this wallet.
@@ -92,7 +113,7 @@ mod tests {
     use elements_miniscript::bitcoin::bip32::DerivationPath;
 
     use crate::elements::{
-        ChangeOutput, Descriptor, ElementsNetwork, EsploraProvider, FinalTransaction, PartialInput, PartialOutput,
+        ChangeOutput, ElementsNetwork, EsploraProvider, FinalTransaction, PartialInput, PartialOutput, Signer,
         TxReceipt, Wallet,
     };
     use crate::program::ProgramTrait;
@@ -192,7 +213,7 @@ mod tests {
             &mut thread_rng(),
             SECP256K1,
             amount,
-            &wallet.get_descriptor().get_confidential_address(),
+            &wallet.get_confidential_address(),
             asset,
             &spent,
         )
@@ -247,7 +268,7 @@ mod tests {
                 50_000,
                 wallet.get_network().policy_asset(),
             )
-            .with_blinding_key(wallet.get_descriptor().get_blinding_public_key()),
+            .with_blinding_key(wallet.get_blinding_public_key()),
         );
 
         for result in [
@@ -292,7 +313,7 @@ mod tests {
                 50_000,
                 wallet.get_network().policy_asset(),
             )
-            .with_blinding_key(wallet.get_descriptor().get_blinding_public_key()),
+            .with_blinding_key(wallet.get_blinding_public_key()),
         );
         ft.add_change(ChangeOutput::new(wallet.get_address().script_pubkey()));
 
@@ -328,7 +349,7 @@ mod tests {
             50_000,
             wallet.get_network().policy_asset(),
         )
-        .with_blinding_key(wallet.get_descriptor().get_blinding_public_key());
+        .with_blinding_key(wallet.get_blinding_public_key());
         let mut ft = FinalTransaction::new();
 
         ft.add_input(
@@ -345,31 +366,6 @@ mod tests {
         ft.add_output(blinded);
 
         assert!(Wallet::estimate_strict_fee(&ft, wallet.get_network(), 1.0).is_ok());
-    }
-
-    #[test]
-    fn keys_correspond_to_address() {
-        let wallet = create_wallet();
-
-        let descriptor = wallet.get_descriptor();
-        let public_key = wallet.get_signer().get_private_key().public_key(SECP256K1);
-
-        let derived_addr = Address::p2wpkh(
-            &public_key,
-            None,
-            wallet.get_provider().unwrap().get_network().address_params(),
-        );
-
-        assert_eq!(descriptor.get_ecdsa_public_key(), public_key);
-        assert_eq!(derived_addr.to_string(), descriptor.get_address().to_string());
-    }
-
-    #[test]
-    fn prints_addresses() {
-        let wallet = create_wallet();
-
-        println!("{}", wallet.get_address());
-        println!("{}", wallet.get_descriptor().get_confidential_address());
     }
 
     #[test]
@@ -608,10 +604,7 @@ mod tests {
         // Without change, the inputs minus the fee would reveal the only blinded output
         let mut ft = FinalTransaction::new();
         ft.add_input(PartialInput::new(coin), Some(NativeSignature::Ecdsa));
-        ft.add_output(
-            PartialOutput::new(script, 99_970, policy)
-                .with_blinding_key(wallet.get_descriptor().get_blinding_public_key()),
-        );
+        ft.add_output(PartialOutput::new(script, 99_970, policy).with_blinding_key(wallet.get_blinding_public_key()));
 
         assert!(matches!(
             wallet.finalize_strict(&ft, 100.0),
@@ -625,10 +618,10 @@ mod tests {
         let path = |path: &str| DerivationPath::from_str(path).unwrap();
 
         for valid in ["0/0", "0/7", "1/3", "2/7"] {
-            assert!(Descriptor::check_derivation_path(&path(valid)).is_ok(), "{valid}");
+            assert!(Signer::check_derivation_path(&path(valid)).is_ok(), "{valid}");
         }
         for invalid in ["", "m", "7", "0/7h", "84h/1h/0h/0/7"] {
-            assert!(Descriptor::check_derivation_path(&path(invalid)).is_err(), "{invalid}");
+            assert!(Signer::check_derivation_path(&path(invalid)).is_err(), "{invalid}");
         }
 
         let sign_with = |relative: &str| {
@@ -645,16 +638,6 @@ mod tests {
 
             wallet.sign_tx(&ft)
         };
-
-        let relative = path("0/7");
-        assert_eq!(
-            wallet.get_descriptor().get_public_key_at(Some(&relative)).unwrap(),
-            wallet
-                .get_signer()
-                .get_private_key_at(Some(&relative))
-                .unwrap()
-                .public_key(SECP256K1)
-        );
 
         assert!(sign_with("0/0").is_ok());
         assert!(matches!(

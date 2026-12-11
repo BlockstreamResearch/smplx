@@ -15,7 +15,7 @@ fn make_confidential_to_bob<'a>(alice: &'a Wallet, bob: &Wallet, asset: AssetId)
 
     ft.add_output(
         PartialOutput::new(bob.get_address().script_pubkey(), 1000, asset)
-            .with_blinding_key(bob.get_descriptor().get_blinding_public_key()),
+            .with_blinding_key(bob.get_blinding_public_key()),
     );
 
     let tx_receipt = alice.broadcast(&ft)?;
@@ -49,7 +49,7 @@ fn issue_explicit_to_alice_with_reissuance<'a>(
             100,
             issuance_details.inflation_asset_id,
         )
-        .with_blinding_key(bob.get_descriptor().get_blinding_public_key()),
+        .with_blinding_key(bob.get_blinding_public_key()),
     );
 
     let tx_receipt = bob.broadcast(&ft)?;
@@ -73,7 +73,7 @@ fn reissue_tokens_to_bob<'a>(
             reissuance_token_utxo.unblinded_amount(),
             reissuance_token_utxo.unblinded_asset(),
         )
-        .with_blinding_key(bob.get_descriptor().get_blinding_public_key()),
+        .with_blinding_key(bob.get_blinding_public_key()),
     );
 
     ft.add_issuance_input(
@@ -136,14 +136,7 @@ fn factor(n: u8) -> AssetBlindingFactor {
 /// The reissuance token at output 1 of `txid`, unblinded with the wallet's blinding key.
 fn token_of(context: &simplex::elements::TestContext, txid: Txid) -> anyhow::Result<UTXO> {
     let txout = context.get_default_provider().fetch_transaction(&txid)?.output[1].clone();
-    let secrets = txout.unblind(
-        SECP256K1,
-        context
-            .get_default_wallet()
-            .get_descriptor()
-            .get_blinding_private_key()
-            .inner,
-    )?;
+    let secrets = txout.unblind(SECP256K1, context.get_default_wallet().get_blinding_private_key().inner)?;
 
     Ok(UTXO {
         outpoint: OutPoint::new(txid, 1),
@@ -194,7 +187,7 @@ fn locked_token(
     asset_bf: AssetBlindingFactor,
 ) -> PartialOutput {
     PartialOutput::new(script, 1, issuance_details.inflation_asset_id)
-        .with_blinding_key(wallet.get_descriptor().get_blinding_public_key())
+        .with_blinding_key(wallet.get_blinding_public_key())
         .with_asset_blinding_factor(asset_bf)
 }
 

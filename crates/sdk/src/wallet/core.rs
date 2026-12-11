@@ -7,7 +7,6 @@ use simplicityhl::{WitnessNameToValueMap, WitnessValues};
 
 use elements_miniscript::bitcoin::PublicKey;
 
-use crate::descriptor::Descriptor;
 use crate::program::ProgramError;
 use crate::program::logger::ProgramLogger;
 #[cfg(feature = "provider")]
@@ -437,12 +436,6 @@ impl<T: Target> Wallet<T> {
         &self.signer
     }
 
-    /// The public side of the wallet's keys.
-    #[must_use]
-    pub const fn get_descriptor(&self) -> &Descriptor<T> {
-        self.signer.get_descriptor()
-    }
-
     /// Returns a reference to the active configured network provider.
     ///
     /// # Errors
@@ -455,26 +448,26 @@ impl<T: Target> Wallet<T> {
     /// Returns the network used to derive keys and finalize transactions.
     #[must_use]
     pub const fn get_network(&self) -> &T::Network {
-        self.get_descriptor().get_network()
+        self.signer.get_network()
     }
 
     /// The wallet's P2WPKH address, at `0/0` under the account, without a blinding key.
     #[must_use]
     pub fn get_address(&self) -> T::Address {
-        self.get_descriptor().get_address()
+        self.signer.get_address()
     }
 
     /// The x-only public key at the default path, for a contract that checks the wallet's
     /// Schnorr signatures.
     #[must_use]
     pub fn get_schnorr_public_key(&self) -> XOnlyPublicKey {
-        self.get_descriptor().get_schnorr_public_key()
+        self.signer.get_schnorr_public_key()
     }
 
     /// The public key at the default path, for ECDSA.
     #[must_use]
     pub const fn get_ecdsa_public_key(&self) -> PublicKey {
-        self.get_descriptor().get_ecdsa_public_key()
+        self.signer.get_ecdsa_public_key()
     }
 
     /// The wallet's UTXOs, with confidential ones unblinded. Skips outputs that can't be
