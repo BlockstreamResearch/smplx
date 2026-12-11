@@ -36,8 +36,8 @@ pub fn include_simf(tokenstream: TokenStream) -> TokenStream {
 /// The function takes a `simplex::TestContext` and may return a `Result`. The attribute wraps it
 /// in a `#[test]` function named with the suffix `__smplx_test`, so `fn owner_spends` appears as
 /// `owner_spends__smplx_test` in test output. The wrapper builds the context from the
-/// configuration `simplex test` passes, which, by default, starts a new regtest node for the test
-/// with a funded default signer.
+/// configuration that `simplex test` passes. By default, building the context starts a new regtest
+/// node for the test, with a funded default signer.
 ///
 /// ```ignore
 /// #[simplex::test]

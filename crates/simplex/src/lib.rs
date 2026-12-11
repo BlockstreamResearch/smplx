@@ -1,7 +1,7 @@
 //! The library that Simplex projects depend on, imported as `simplex`.
 //!
 //! `simplex init` adds it to a new project as `smplx-std`. Its library name is `simplex`, so code
-//! refers to its items as `simplex::...`. It gathers the other Simplex crates in one place:
+//! refers to its items as `simplex::...`. It re-exports items from the other Simplex crates:
 //!
 //! | Items | From | Purpose |
 //! | --- | --- | --- |

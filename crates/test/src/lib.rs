@@ -16,7 +16,7 @@
 
 /// The `[test]` section of `Simplex.toml`.
 pub mod config;
-/// [`TestContext`], what a test function receives, and its modes.
+/// [`TestContext`], which test functions receive, and its modes.
 pub mod context;
 /// Errors from setting up a test context, from running a program in a unit test, and from
 /// [`NetworkUtils`].

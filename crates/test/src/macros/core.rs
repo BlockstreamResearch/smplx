@@ -3,11 +3,11 @@ use syn::parse::Parser;
 
 use crate::TEST_ENV_NAME;
 
-/// Expands to the suffix that `#[simplex::test]` adds to a test's name, or with `fuzz` or `unit`,
-/// the one `#[simplex::fuzz]` or `#[simplex::unit]` adds.
+/// Expands to the suffix that `#[simplex::test]` adds to a test's name. With the argument `fuzz`
+/// or `unit`, it expands to the suffix that `#[simplex::fuzz]` or `#[simplex::unit]` adds.
 ///
 /// The attribute joins the function name and the suffix with `_`, so `fn owner_spends` runs
-/// as `owner_spends__smplx_test`, the name that test output and test filters show.
+/// as `owner_spends__smplx_test`, the name that test output shows and test filters match.
 /// `simplex test` uses the suffix to select tests: plain `simplex test` runs the `_smplx_test`
 /// and `_smplx_unit` tests, `--unit` only the `_smplx_unit` tests, `--fuzz` only the
 /// `_smplx_fuzz` tests, and `--no-simplex` only tests that have none of the three.

@@ -33,12 +33,12 @@ pub use crate::context::sealed::ContextMode;
 mod sealed {
     /// The state a [`TestContext`](super::TestContext) is in: [`InitMode`](super::InitMode),
     /// [`RegularMode`](super::RegularMode), [`FuzzMode`](super::FuzzMode) or
-    /// [`UnitMode`](super::UnitMode). It can't be implemented outside this crate.
+    /// [`UnitMode`](super::UnitMode). Other crates can't implement it.
     pub trait ContextMode {}
 }
 
-/// A [`TestContext`] that has read its configuration but isn't connected to a network. Call
-/// [`TestContext::regular`], [`TestContext::fuzz`] or [`TestContext::unit`].
+/// A [`TestContext`] that has read its configuration but isn't connected to a network. To prepare
+/// it for a test, call [`TestContext::regular`], [`TestContext::fuzz`] or [`TestContext::unit`].
 pub struct InitMode;
 
 /// A [`TestContext`] for a `#[simplex::test]` test, connected to a network. On a regtest node that
@@ -58,7 +58,7 @@ pub struct FuzzMode {
 /// A [`TestContext`] for a `#[simplex::unit]` test. It runs programs locally, without a node.
 ///
 /// The default signer comes from the configured mnemonic and has no provider. The context's
-/// signers use regtest network parameters, whatever the configuration says, and a program runs
+/// signers use regtest network parameters, regardless of the configured network. A program runs
 /// with the network parameters of the signer that signs its transaction.
 pub struct UnitMode {
     signer: Signer,
@@ -76,10 +76,10 @@ impl ContextMode for UnitMode {}
 /// passes in [`TEST_ENV_NAME`](crate::TEST_ENV_NAME). In [`RegularMode`], unless `[test.esplora]`
 /// points at an external network, that means each test gets its own regtest node: Simplex starts
 /// it, funds the default signer, and stops it when the test ends. The chain starts at height 102,
-/// and each broadcast through a test signer, including [`Signer::send`], mines one more block.
-/// Mining blocks or spending funds in one test doesn't affect another, including when
-/// `simplex test --test-threads` runs several at once. By default, `simplex test` runs one test at
-/// a time.
+/// and Simplex mines one more block after each broadcast through a test signer, including
+/// [`Signer::send`]. Mining blocks or spending funds in one test doesn't affect another, including
+/// when `simplex test --test-threads` runs several at once. By default, `simplex test` runs one
+/// test at a time.
 ///
 /// A regtest test usually funds a contract with the default signer and then spends from it:
 ///
@@ -172,9 +172,10 @@ impl TestContext<InitMode> {
 
     /// Prepares the context for a `#[simplex::fuzz]` test, without connecting to any network.
     ///
-    /// The proptest configuration takes its case count and seed from `[test.fuzz]`. Failing cases
-    /// are saved in a `fuzz-failures` directory and replayed on later runs. `#[simplex::fuzz]`
-    /// passes `test_name` and `source_file`, which identify the test and locate that directory.
+    /// The proptest configuration takes its case count and seed from `[test.fuzz]`. Proptest saves
+    /// failing cases in a `fuzz-failures` directory and replays them on later runs.
+    /// `#[simplex::fuzz]` passes `test_name` and `source_file`, which identify the test and locate
+    /// that directory.
     ///
     /// # Errors
     ///
@@ -265,8 +266,8 @@ impl RegularMode {
 impl TestContext<RegularMode> {
     /// Creates a signer for `mnemonic` on the same network as the default signer.
     ///
-    /// Its wallet starts empty unless the mnemonic already has funds. To fund it, send from the
-    /// default signer, as shown for [`random_signer`](Self::random_signer).
+    /// Its wallet starts empty unless the mnemonic's addresses already hold funds. To fund it, send
+    /// from the default signer, as shown for [`random_signer`](Self::random_signer).
     pub fn create_signer(&self, mnemonic: &str) -> Signer {
         let provider: Box<dyn ProviderTrait> = if self.mode._provider_info.elements_url.is_some() {
             // local regtest or external regtest
@@ -295,9 +296,9 @@ impl TestContext<RegularMode> {
     /// A [`ProgramSignature`](smplx_sdk::transaction::ProgramSignature) in a transaction is made
     /// by the signer that finalizes or broadcasts it, with its default key unless the input sets
     /// [`PartialInput::with_derivation_path`](smplx_sdk::transaction::PartialInput::with_derivation_path).
-    /// To spend from a contract as this key, broadcast with this signer. If the contract inputs
-    /// don't cover the outputs and the fee, it adds UTXOs from its own wallet, which starts empty,
-    /// so fund it first:
+    /// To spend from a contract with this key, broadcast with this signer. If the contract inputs
+    /// don't cover the outputs and the fee, the signer adds UTXOs from its own wallet. That wallet
+    /// starts empty, so fund it first:
     ///
     /// ```ignore
     /// let other = context.random_signer();
@@ -307,8 +308,8 @@ impl TestContext<RegularMode> {
     ///     .wait()?;
     /// ```
     ///
-    /// To use its key only in a contract's parameters, `other.get_schnorr_public_key()` is
-    /// enough; it doesn't need funds for that.
+    /// A signer that only supplies a public key for a contract's parameters, through
+    /// `other.get_schnorr_public_key()`, doesn't need any funds.
     pub fn random_signer(&self) -> Signer {
         self.create_signer(random_mnemonic().as_str())
     }
@@ -525,7 +526,8 @@ impl TestContext<UnitMode> {
         outcome.map_err(|error| TestError::Setup(error.to_string()))
     }
 
-    /// Asserts that `program` accepts `witness`, run as in [`run`](Self::run).
+    /// Runs `program` with `witness` as [`run`](Self::run) does, and asserts that the program
+    /// accepts it.
     ///
     /// # Panics
     /// Panics if the test setup is broken or `program` doesn't accept `witness`.
@@ -536,8 +538,8 @@ impl TestContext<UnitMode> {
         assert!(outcome.is_accepted(), "expected accepted, got {outcome}");
     }
 
-    /// Asserts that `program` rejects `witness` for any [`Rejection`], run as in
-    /// [`run`](Self::run).
+    /// Runs `program` with `witness` as [`run`](Self::run) does, and asserts that the program
+    /// rejects it for any [`Rejection`].
     ///
     /// # Panics
     /// Panics if the test setup is broken or `program` doesn't reject `witness`.
@@ -548,7 +550,8 @@ impl TestContext<UnitMode> {
         assert!(!outcome.is_accepted(), "expected rejected, got {outcome}");
     }
 
-    /// Asserts that `program` rejects `witness` for `rejection`, run as in [`run`](Self::run).
+    /// Runs `program` with `witness` as [`run`](Self::run) does, and asserts that the program
+    /// rejects it for `rejection`.
     ///
     /// # Panics
     /// Panics if the test setup is broken or `program` doesn't reject `witness` for `rejection`.

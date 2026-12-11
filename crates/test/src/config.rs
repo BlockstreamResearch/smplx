@@ -12,9 +12,9 @@ use smplx_sdk::global::Verbosity;
 use super::error::TestError;
 
 /// The environment variable that `simplex test` sets to the path of the test configuration file
-/// it writes. `#[simplex::test]` and `#[simplex::fuzz]` tests read it, and panic with
-/// ``Failed to run this test, required to use `simplex test` `` when it isn't set, as under
-/// plain `cargo test`.
+/// it writes. `#[simplex::test]`, `#[simplex::unit]` and `#[simplex::fuzz]` tests read it, and
+/// panic with ``Failed to run this test, required to use `simplex test` `` when it isn't set, as
+/// under plain `cargo test`.
 pub const TEST_ENV_NAME: &str = "SIMPLEX_TEST_ENV";
 
 /// The default signer's mnemonic when `[test] mnemonic` isn't set: the widely published BIP 39
@@ -35,11 +35,12 @@ pub const DEFAULT_BITCOINS: u64 = 10_000_000;
 /// | `[test.esplora]` | `[test.rpc]` | Network |
 /// | --- | --- | --- |
 /// | not set | ignored | A new regtest node that Simplex starts for each test and stops afterward |
-/// | set | set | The regtest node at `[test.rpc] url`, indexed by the Esplora at `[test.esplora] url` |
-/// | set | not set | The Esplora at `[test.esplora] url`, on `[test.esplora] network`, with no node RPC |
+/// | set | set | The regtest node at `[test.rpc] url`, indexed by the Esplora instance at `[test.esplora] url` |
+/// | set | not set | The Esplora instance at `[test.esplora] url`, on `[test.esplora] network`, with no node RPC |
 ///
-/// Only the first case can mine blocks with
-/// [`TestContext::get_network_utils`](crate::TestContext::get_network_utils).
+/// A test can mine blocks with
+/// [`TestContext::get_network_utils`](crate::TestContext::get_network_utils) only in the first
+/// case.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TestConfig {
@@ -50,8 +51,8 @@ pub struct TestConfig {
     /// How much the default signer receives, in whole bitcoins, on a regtest node that Simplex
     /// starts. Defaults to [`DEFAULT_BITCOINS`]. Not used with an external network.
     pub bitcoins: u64,
-    /// An external Esplora to use instead of starting a regtest node. See [`TestConfig`] for how
-    /// it combines with [`rpc`](Self::rpc).
+    /// An external Esplora instance to use instead of starting a regtest node. See [`TestConfig`]
+    /// for how it combines with [`rpc`](Self::rpc).
     pub esplora: Option<EsploraConfig>,
     /// The RPC interface of an external regtest node. Used only together with
     /// [`esplora`](Self::esplora).
@@ -62,13 +63,13 @@ pub struct TestConfig {
     pub verbosity: Verbosity,
 }
 
-/// The `[test.esplora]` section of `Simplex.toml`: an external Esplora for the tests.
+/// The `[test.esplora]` section of `Simplex.toml`: an external Esplora instance for the tests.
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct EsploraConfig {
     /// The Esplora API's base URL, such as `http://localhost:3000`.
     pub url: String,
-    /// The network the Esplora indexes: `Liquid`, `LiquidTestnet` or `ElementsRegtest`. Ignored
-    /// when `[test.rpc]` is also set: Simplex then assumes regtest.
+    /// The network the Esplora instance indexes: `Liquid`, `LiquidTestnet` or `ElementsRegtest`.
+    /// Ignored when `[test.rpc]` is also set: Simplex then assumes regtest.
     pub network: String,
 }
 
@@ -86,8 +87,8 @@ pub struct RpcConfig {
 /// The `[test.fuzz]` section of `Simplex.toml`: settings for `#[simplex::fuzz]` tests.
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct FuzzConfig {
-    /// How many cases each fuzz test generates. Defaults to proptest's default, 256 unless the
-    /// `PROPTEST_CASES` environment variable sets another.
+    /// How many cases each fuzz test generates. Defaults to proptest's default: 256, or the value
+    /// of the `PROPTEST_CASES` environment variable if it's set.
     pub cases: Option<u32>,
     /// A fixed seed, to make runs repeatable. Random by default.
     pub seed: Option<u64>,

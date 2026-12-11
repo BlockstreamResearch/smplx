@@ -24,8 +24,7 @@ pub enum TestError {
     #[error("io error occurred: '{0}'")]
     Io(#[from] io::Error),
 
-    /// The configuration names a network that doesn't exist, in `[test.esplora] network` or
-    /// `[test.fuzz] network`.
+    /// `[test.esplora] network` or `[test.fuzz] network` isn't a known network.
     #[error(transparent)]
     BadNetworkName(#[from] NetworkConvertError),
 

@@ -23,9 +23,9 @@ impl NetworkUtils {
     /// that height. Returns immediately, without mining, if the tip is already at or above
     /// `target_height`.
     ///
-    /// All the missing blocks are mined in one RPC call. Esplora is then polled every 100 ms, up
-    /// to 50 times. A test's regtest node starts at height 102, after the blocks that fund the
-    /// default signer, and each broadcast through a test signer mines one more block.
+    /// It mines all the missing blocks in one RPC call, then polls Esplora every 100 ms, up to 50
+    /// times. A test's regtest node starts at height 102, after the blocks that fund the default
+    /// signer, and Simplex mines one more block after each broadcast through a test signer.
     ///
     /// # Testing an absolute lock height
     ///
