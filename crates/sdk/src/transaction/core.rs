@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use crate::target::Target;
 
-use super::error::FinalTransactionError;
+use super::error::{FinalTransactionError, PartialInputError};
 use super::program_input::ProgramInput;
 use super::required_signature::{NativeSignature, ProgramSignature, RequiredSignature};
 
@@ -277,6 +277,26 @@ impl<T: Target> FinalTransaction<T> {
             Some(input_index) => Err(FinalTransactionError::DuplicateInput { input_index }),
             None => Ok(()),
         }
+    }
+
+    /// Checks that the asset and amount of each input are known.
+    pub(crate) fn check_inputs(&self) -> Result<(), PartialInputError> {
+        T::check_inputs(self)
+    }
+
+    /// The unsigned PST, blinded on Elements.
+    pub(crate) fn extract_pst(&self) -> Result<T::Pst, FinalTransactionError> {
+        T::extract_pst(self)
+    }
+
+    /// Appends the fee output, paying `amount`, on targets that have one.
+    pub(crate) fn add_fee_output(&mut self, amount: u64, network: &T::Network) {
+        T::add_fee_output(self, amount, network);
+    }
+
+    /// Sets the amount of the fee output, on targets that have one.
+    pub(crate) fn set_fee(&mut self, fee: u64) {
+        T::set_fee(self, fee);
     }
 
     /// The fee in satoshis for `weight` at `fee_rate` sats/kvb, both rounded up.

@@ -53,6 +53,9 @@ pub enum FinalTransactionError {
     /// A commitment or a proof of a blinded output can't be made.
     #[error("Failed to blind the transaction: {0}")]
     Blinding(#[from] PsetBlindError),
+    /// The transaction can't be extracted from a finalized PST.
+    #[error("Failed to extract the transaction from the PST: {0}")]
+    TxExtraction(#[from] simplicityhl::elements::pset::Error),
 }
 
 /// Errors encountered when reading a UTXO's asset or amount.

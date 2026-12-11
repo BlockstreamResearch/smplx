@@ -5,6 +5,7 @@ use std::str::FromStr;
 use serde::{Deserialize, Serialize};
 
 use simplicityhl::ast::JetHinter;
+use simplicityhl::simplicity::bitcoin::NetworkKind;
 use simplicityhl::simplicity::jet::JetEnvironment;
 
 /// The kind of chain a project targets, as named in `Simplex.toml`.
@@ -41,8 +42,15 @@ pub trait Target: sealed::TargetHooks + Copy + Debug + Default + Send + Sync + '
     /// replace-by-fee.
     const LOCKTIME_SEQUENCE: Self::Sequence;
 
-    /// The networks of the chain.
-    type Network: Copy + Debug + Eq + Hash + FromStr + Send + Sync;
+    /// The smallest surplus `Signer::finalize_strict` accepts, and on Elements the smallest
+    /// blinded change output the signer creates.
+    const MIN_FEE: u64;
+    /// The smallest explicit output the chain relays by default. On Elements 22 sats, the limit
+    /// for P2PKH and P2SH (14 for P2WPKH, 15 for P2TR). On Bitcoin 330 sats, the P2TR limit.
+    const DUST_THRESHOLD: u64;
+
+    /// The networks of the chain. The kind, mainnet or not, is what keys encode.
+    type Network: Copy + Debug + Eq + Hash + FromStr + Into<NetworkKind> + Send + Sync;
     /// A transaction.
     type Transaction: Clone + Debug;
     /// A block.
@@ -83,10 +91,9 @@ pub trait Target: sealed::TargetHooks + Copy + Debug + Default + Send + Sync + '
 
 pub(crate) mod sealed {
     use crate::program::hooks::ProgramHooks;
+    use crate::signer::hooks::SignerHooks;
     use crate::transaction::hooks::TransactionHooks;
 
     #[doc(hidden)]
-    pub trait TargetHooks: ProgramHooks + TransactionHooks {
-        type Blinding: Send + Sync;
-    }
+    pub trait TargetHooks: ProgramHooks + TransactionHooks + SignerHooks {}
 }

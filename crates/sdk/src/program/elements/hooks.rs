@@ -109,6 +109,10 @@ impl ProgramHooks for Elements {
         ))
     }
 
+    fn sighash_all(env: &ElementsEnv<Arc<Transaction>>) -> [u8; 32] {
+        env.c_tx_env().sighash_all().to_byte_array()
+    }
+
     fn is_signature_jet(jet: &ElementsJet) -> bool {
         matches!(jet, ElementsJet::Bip0340Verify | ElementsJet::CheckSigVerify)
     }

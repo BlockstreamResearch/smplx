@@ -22,6 +22,8 @@ impl Target for Bitcoin {
     const ZERO_LOCKTIME: LockTime = LockTime::ZERO;
     const FINAL_SEQUENCE: Sequence = Sequence::MAX;
     const LOCKTIME_SEQUENCE: Sequence = Sequence::ENABLE_LOCKTIME_NO_RBF;
+    const MIN_FEE: u64 = 110;
+    const DUST_THRESHOLD: u64 = 330;
 
     type Network = BitcoinNetwork;
     type Transaction = Transaction;
@@ -47,6 +49,4 @@ impl Target for Bitcoin {
     }
 }
 
-impl TargetHooks for Bitcoin {
-    type Blinding = ();
-}
+impl TargetHooks for Bitcoin {}

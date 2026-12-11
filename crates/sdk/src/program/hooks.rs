@@ -72,6 +72,11 @@ pub trait ProgramHooks {
     where
         Self: Target;
 
+    /// Simplicity's `sighash_all` in `env`.
+    fn sighash_all(env: &Self::Env) -> [u8; 32]
+    where
+        Self: Target;
+
     /// Whether `jet` checks a signature, which an [`UnverifiedEnv`](super::UnverifiedEnv) passes.
     fn is_signature_jet(jet: &<Self::Env as JetEnvironment>::Jet) -> bool
     where

@@ -98,6 +98,10 @@ impl ProgramHooks for Bitcoin {
         ))
     }
 
+    fn sighash_all(env: &BitcoinEnv<Arc<Transaction>>) -> [u8; 32] {
+        env.c_tx_env().sighash_all().to_byte_array()
+    }
+
     fn is_signature_jet(jet: &BitcoinJet) -> bool {
         matches!(jet, BitcoinJet::Bip0340Verify | BitcoinJet::CheckSigVerify)
     }

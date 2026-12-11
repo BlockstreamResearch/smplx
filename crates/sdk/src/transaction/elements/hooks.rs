@@ -1,17 +1,48 @@
 use std::collections::HashMap;
 
-use simplicityhl::elements::{AssetId, OutPoint};
+use simplicityhl::elements::pset::PartiallySignedTransaction;
+use simplicityhl::elements::{AssetId, OutPoint, Script, Transaction, Txid, Witness};
+
+use elements_miniscript::bitcoin::bip32::DerivationPath;
 
 use crate::provider::elements::ElementsNetwork;
 use crate::target::Elements;
 use crate::transaction::hooks::TransactionHooks;
-use crate::transaction::{FinalInput, FinalTransaction, FinalTransactionError};
+use crate::transaction::{FinalInput, FinalTransaction, FinalTransactionError, PartialInputError, UtxoError};
 
-use super::{IssuanceInput, PartialInput, PartialOutput};
+use super::{IssuanceInput, PartialInput, PartialOutput, UTXO};
 
 impl TransactionHooks for Elements {
+    fn utxo_outpoint(utxo: &UTXO) -> OutPoint {
+        utxo.outpoint
+    }
+
+    fn utxo_amount(utxo: &UTXO) -> Result<u64, UtxoError> {
+        utxo.amount()
+    }
+
+    fn outpoint_txid(outpoint: OutPoint) -> Txid {
+        outpoint.txid
+    }
+
+    fn utxo_input(utxo: UTXO) -> PartialInput {
+        PartialInput::new(utxo)
+    }
+
     fn input_outpoint(input: &PartialInput) -> OutPoint {
         input.outpoint
+    }
+
+    fn input_derivation_path(input: &PartialInput) -> Option<&DerivationPath> {
+        input.derivation_path.as_ref()
+    }
+
+    fn payment_output(to: Script, amount: u64, network: &ElementsNetwork) -> PartialOutput {
+        PartialOutput::new(to, amount, network.policy_asset())
+    }
+
+    fn output_amount_mut(output: &mut PartialOutput) -> &mut u64 {
+        &mut output.amount
     }
 
     fn input_fee_amount(
@@ -80,5 +111,35 @@ impl TransactionHooks for Elements {
 
         // All transfers including fee should sum up to 0
         Ok(transfers.values().all(|&value| value == 0))
+    }
+
+    fn check_inputs(tx: &FinalTransaction<Elements>) -> Result<(), PartialInputError> {
+        tx.check_inputs_assets_and_amounts()
+    }
+
+    fn add_fee_output(tx: &mut FinalTransaction<Elements>, amount: u64, network: &ElementsNetwork) {
+        tx.add_output(PartialOutput::new(Script::new(), amount, network.policy_asset()));
+    }
+
+    fn set_fee(tx: &mut FinalTransaction<Elements>, fee: u64) {
+        if let Some(fee_output) = tx.outputs.last_mut() {
+            fee_output.amount = fee;
+        }
+    }
+
+    fn extract_pst(tx: &FinalTransaction<Elements>) -> Result<PartiallySignedTransaction, FinalTransactionError> {
+        tx.extract_blinded_pset()
+    }
+
+    fn set_final_witness(pst: &mut PartiallySignedTransaction, input_index: usize, stack: Vec<Vec<u8>>) {
+        pst.inputs_mut()[input_index].final_script_witness = Some(Witness::from(stack));
+    }
+
+    fn extract_tx(pst: &PartiallySignedTransaction) -> Result<Transaction, FinalTransactionError> {
+        Ok(pst.extract_tx()?)
+    }
+
+    fn fee_weight(tx: &Transaction) -> usize {
+        tx.discount_weight()
     }
 }

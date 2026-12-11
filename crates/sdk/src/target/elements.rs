@@ -6,7 +6,6 @@ use simplicityhl::elements::{Address, Block, LockTime, OutPoint, Script, Sequenc
 use simplicityhl::simplicity::jet::elements::ElementsEnv;
 
 use crate::elements::{ChangeOutput, ElementsNetwork, IssuanceInput, PartialInput, PartialOutput, UTXO};
-use crate::signer::elements::Blinding;
 
 use super::core::sealed::TargetHooks;
 use super::core::{Target, TargetKind};
@@ -20,6 +19,8 @@ impl Target for Elements {
     const ZERO_LOCKTIME: LockTime = LockTime::ZERO;
     const FINAL_SEQUENCE: Sequence = Sequence::MAX;
     const LOCKTIME_SEQUENCE: Sequence = Sequence::ENABLE_LOCKTIME_NO_RBF;
+    const MIN_FEE: u64 = 10;
+    const DUST_THRESHOLD: u64 = 22;
 
     type Network = ElementsNetwork;
     type Transaction = Transaction;
@@ -45,6 +46,4 @@ impl Target for Elements {
     }
 }
 
-impl TargetHooks for Elements {
-    type Blinding = Blinding;
-}
+impl TargetHooks for Elements {}
