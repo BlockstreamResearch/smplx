@@ -528,7 +528,7 @@ impl TestContext<UnitMode> {
     /// Asserts that `program` accepts `witness`, run as in [`run`](Self::run).
     ///
     /// # Panics
-    /// Panics unless `program` accepts `witness`, including when the test setup is broken.
+    /// Panics if the test setup is broken or `program` doesn't accept `witness`.
     #[track_caller]
     pub fn accepts(&self, program: impl AsRef<Program>, witness: impl Into<WitnessValues>) {
         let outcome = self.expect_run(program, witness);
@@ -540,8 +540,7 @@ impl TestContext<UnitMode> {
     /// [`run`](Self::run).
     ///
     /// # Panics
-    /// Panics unless `program` rejects `witness`. A broken test setup isn't a rejection, so it
-    /// panics too.
+    /// Panics if the test setup is broken or `program` doesn't reject `witness`.
     #[track_caller]
     pub fn rejects(&self, program: impl AsRef<Program>, witness: impl Into<WitnessValues>) {
         let outcome = self.expect_run(program, witness);
@@ -552,8 +551,7 @@ impl TestContext<UnitMode> {
     /// Asserts that `program` rejects `witness` for `rejection`, run as in [`run`](Self::run).
     ///
     /// # Panics
-    /// Panics unless `program` rejects `witness` for `rejection`, including when the test setup is
-    /// broken.
+    /// Panics if the test setup is broken or `program` doesn't reject `witness` for `rejection`.
     #[track_caller]
     pub fn rejects_with(&self, program: impl AsRef<Program>, witness: impl Into<WitnessValues>, rejection: Rejection) {
         let outcome = self.expect_run(program, witness);
