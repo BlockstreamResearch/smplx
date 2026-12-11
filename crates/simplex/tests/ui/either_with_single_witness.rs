@@ -61,7 +61,7 @@ impl AsMut<Program> for EitherWithSingleWitnessProgram {
     }
 }
 
-include_simf!("../../../../crates/simplex/tests/ui_simfs/either_with_single_witness.simf");
+include_simf!("../../../../crates/simplex/tests/ui_simfs/either_with_single_witness.simf", target = "elements");
 
 fn main() -> Result<(), String> {
     let _ = test_e2e_behaviour()?;

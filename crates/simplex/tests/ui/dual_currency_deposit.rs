@@ -61,7 +61,7 @@ impl AsMut<Program> for DualCurrencyDepositProgram {
     }
 }
 
-include_simf!("../../../../crates/simplex/tests/ui_simfs/dual_currency_deposit.simf");
+include_simf!("../../../../crates/simplex/tests/ui_simfs/dual_currency_deposit.simf", target = "elements");
 
 fn main() -> Result<(), String> {
     let _ = test_e2e_behaviour()?;

@@ -61,7 +61,7 @@ impl AsMut<Program> for OptionOfferProgram {
     }
 }
 
-include_simf!("../../../../crates/simplex/tests/ui_simfs/option_offer.simf");
+include_simf!("../../../../crates/simplex/tests/ui_simfs/option_offer.simf", target = "elements");
 
 fn main() -> Result<(), String> {
     let _ = test_e2e_behaviour()?;

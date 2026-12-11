@@ -61,7 +61,7 @@ impl AsMut<Program> for ArrayTrStorageProgram {
     }
 }
 
-include_simf!("../../../../crates/simplex/tests/ui_simfs/array_tr_storage.simf");
+include_simf!("../../../../crates/simplex/tests/ui_simfs/array_tr_storage.simf", target = "elements");
 
 fn main() -> Result<(), String> {
     let _ = test_e2e_behaviour()?;

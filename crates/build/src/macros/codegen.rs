@@ -3,11 +3,26 @@ use quote::{format_ident, quote};
 
 use simplicityhl::{AbiMeta, Parameters, ResolvedType, TemplateProgramWitness, WitnessTypes};
 
+use smplx_sdk::target::TargetKind;
+
 use crate::macros::literals::LiteralExtractor;
 use crate::macros::parse::SimfContent;
 use crate::macros::types::{AllocationType, RustType};
 
+/// The names a binding imports from `simplex::<target>`.
+pub struct TargetTokens {
+    /// `elements` or `bitcoin`.
+    pub module: Ident,
+    /// `Elements` or `Bitcoin`.
+    pub target_type: Ident,
+    /// `ElementsNetwork` or `BitcoinNetwork`.
+    pub network_type: Ident,
+    /// `Script` or `ScriptBuf`.
+    pub script_type: Ident,
+}
+
 pub struct SimfContractMeta {
+    pub target: TargetTokens,
     pub contract_source_const_name: proc_macro2::Ident,
     pub program_struct_name: proc_macro2::Ident,
     pub args_struct: WitnessStruct,
@@ -45,12 +60,29 @@ pub struct WitnessStruct {
     pub witness_values: Vec<WitnessField>,
 }
 
+impl TargetTokens {
+    #[must_use]
+    pub fn new(target: TargetKind) -> Self {
+        let (target_type, network_type, script_type) = match target {
+            TargetKind::Elements => ("Elements", "ElementsNetwork", "Script"),
+            TargetKind::Bitcoin => ("Bitcoin", "BitcoinNetwork", "ScriptBuf"),
+        };
+
+        Self {
+            module: format_ident!("{target}"),
+            target_type: format_ident!("{target_type}"),
+            network_type: format_ident!("{network_type}"),
+            script_type: format_ident!("{script_type}"),
+        }
+    }
+}
+
 impl SimfContractMeta {
     /// Try to create a new `SimfContractMeta` from `SimfContent` and `AbiMeta`.
     ///
     /// # Errors
     /// Returns a `syn::Result` with an error if the arguments or witness structure cannot be generated.
-    pub fn try_from(simf_content: SimfContent, abi_meta: AbiMeta) -> syn::Result<Self> {
+    pub fn try_from(simf_content: SimfContent, abi_meta: AbiMeta, target: TargetKind) -> syn::Result<Self> {
         let args_struct = WitnessStruct::generate_args_struct(&simf_content.contract_name, &abi_meta.param_types)?;
         let witness_struct =
             WitnessStruct::generate_witness_struct(&simf_content.contract_name, &abi_meta.witness_types)?;
@@ -58,6 +90,7 @@ impl SimfContractMeta {
         let program_struct_name = construct_program_name(&simf_content.contract_name);
 
         Ok(SimfContractMeta {
+            target: TargetTokens::new(target),
             contract_source_const_name,
             program_struct_name,
             args_struct,
@@ -72,6 +105,9 @@ impl SimfContractMeta {
         let args_struct_name = &self.args_struct.struct_name;
         let witness_struct_name = &self.witness_struct.struct_name;
         let program_name = &self.program_struct_name;
+        let TargetTokens {
+            module, target_type, ..
+        } = &self.target;
         let argument_types = self.args_struct.generate_schema();
         let witness_types = self.witness_struct.generate_schema();
         let literals = LiteralExtractor::extract(&self.simf_content.content)
@@ -82,7 +118,7 @@ impl SimfContractMeta {
             });
 
         let program_helpers_impl = quote! {
-            impl ProgramFactory<Elements, #program_name> for #program_name {
+            impl ProgramFactory<#target_type, #program_name> for #program_name {
                 fn instantiate_program(args: impl Into<Arguments>) -> Box<#program_name> {
                     Box::new(#program_name::new(args))
                 }
@@ -109,7 +145,7 @@ impl SimfContractMeta {
         Ok(GeneratedProgramTraitHelperTokens {
             imports: quote! {
                 use super::{super::#program_name, #args_struct_name, #witness_struct_name};
-                use simplex::elements::{Elements, Program};
+                use simplex::#module::{#target_type, Program};
                 use simplex::program::{ProgramFactory, ProgramSchema};
                 use simplex::simplicityhl::{Arguments, ResolvedType, TemplateProgramWitness};
                 use simplex::simplicityhl::num::{NonZeroPow2Usize, U256};

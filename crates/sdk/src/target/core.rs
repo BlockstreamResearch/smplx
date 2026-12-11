@@ -1,4 +1,4 @@
-use std::fmt::{Debug, Display};
+use std::fmt::{self, Debug, Display};
 use std::hash::Hash;
 use std::str::FromStr;
 
@@ -10,6 +10,10 @@ use simplicityhl::simplicity::jet::JetEnvironment;
 
 use crate::transaction::hooks::{PartialInputHooks, PartialOutputHooks, UtxoHooks};
 
+use super::bitcoin::Bitcoin;
+use super::elements::Elements;
+use super::error::TargetError;
+
 /// The kind of chain a project targets, as named in `Simplex.toml`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -19,6 +23,40 @@ pub enum TargetKind {
     Elements,
     /// Bitcoin with Simplicity enabled.
     Bitcoin,
+}
+
+impl TargetKind {
+    /// The jets `SimplicityHL` programs compile against on this target.
+    #[must_use]
+    pub fn jet_hinter(self) -> Box<dyn JetHinter> {
+        match self {
+            Self::Elements => Elements::jet_hinter(),
+            Self::Bitcoin => Bitcoin::jet_hinter(),
+        }
+    }
+}
+
+/// The name in `Simplex.toml`: `elements` or `bitcoin`.
+impl Display for TargetKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Elements => f.write_str("elements"),
+            Self::Bitcoin => f.write_str("bitcoin"),
+        }
+    }
+}
+
+/// Parses the name in `Simplex.toml`: `elements` or `bitcoin`.
+impl FromStr for TargetKind {
+    type Err = TargetError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "elements" => Ok(Self::Elements),
+            "bitcoin" => Ok(Self::Bitcoin),
+            other => Err(TargetError::UnknownTarget(other.to_string())),
+        }
+    }
 }
 
 /// A chain the sdk builds, signs and broadcasts transactions for.

@@ -6,10 +6,14 @@ use std::str::FromStr;
 use proc_macro2::Span;
 use syn::parse::{Parse, ParseStream};
 use syn::spanned::Spanned;
-use syn::{Expr, ExprLit, Lit};
+use syn::{Expr, ExprLit, Ident, Lit, LitStr, Token};
 
+use smplx_sdk::target::TargetKind;
+
+/// The arguments of `include_simf!("path.simf", target = "elements")`.
 pub struct SynFilePath {
     path_literal: String,
+    pub(crate) target: TargetKind,
 }
 
 pub struct SimfContent {
@@ -25,7 +29,31 @@ impl Parse for SynFilePath {
             _ => Err(syn::Error::new(expr.span(), "Expected string literal")),
         }?;
 
-        Ok(Self { path_literal })
+        let missing_target = || {
+            syn::Error::new(
+                input.span(),
+                "Expected a target: `include_simf!(\"path.simf\", target = \"elements\")` or `target = \"bitcoin\"`",
+            )
+        };
+
+        input.parse::<Token![,]>().map_err(|_| missing_target())?;
+
+        let key = input.parse::<Ident>().map_err(|_| missing_target())?;
+        if key != "target" {
+            return Err(missing_target());
+        }
+
+        input.parse::<Token![=]>()?;
+
+        let value = input.parse::<LitStr>()?;
+        let target = value
+            .value()
+            .parse::<TargetKind>()
+            .map_err(|e| syn::Error::new(value.span(), e))?;
+
+        input.parse::<Option<Token![,]>>()?;
+
+        Ok(Self { path_literal, target })
     }
 }
 
@@ -182,5 +210,22 @@ impl SimfContent {
     #[inline]
     fn is_reserved_keyword(s: &str) -> bool {
         syn::parse_str::<syn::Ident>(s).is_err()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn include_simf_needs_a_known_target() {
+        let parse = |args: &str| syn::parse_str::<SynFilePath>(args).map(|path| path.target);
+
+        assert_eq!(
+            parse(r#""p2pk.simf", target = "bitcoin""#).unwrap(),
+            TargetKind::Bitcoin
+        );
+        assert!(parse(r#""p2pk.simf""#).is_err());
+        assert!(parse(r#""p2pk.simf", target = "liquid""#).is_err());
     }
 }

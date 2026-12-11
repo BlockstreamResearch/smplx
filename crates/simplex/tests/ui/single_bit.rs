@@ -61,7 +61,7 @@ impl AsMut<Program> for SingleBitProgram {
     }
 }
 
-include_simf!("../../../../crates/simplex/tests/ui_simfs/single_bit.simf");
+include_simf!("../../../../crates/simplex/tests/ui_simfs/single_bit.simf", target = "elements");
 
 fn main() -> Result<(), String> {
     let _ = test_e2e_behaviour()?;

@@ -61,7 +61,7 @@ impl AsMut<Program> for ListCheckProgram {
     }
 }
 
-include_simf!("../../../../crates/simplex/tests/ui_simfs/list_check.simf");
+include_simf!("../../../../crates/simplex/tests/ui_simfs/list_check.simf", target = "elements");
 
 fn main() -> Result<(), String> {
     let _ = test_e2e_behaviour()?;

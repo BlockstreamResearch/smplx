@@ -3,8 +3,9 @@ use std::error::Error;
 use proc_macro2::Span;
 use quote::quote;
 
-use simplicityhl::ast::ElementsJetHinter;
 use simplicityhl::{AbiMeta, TemplateAst, UnstableFeatures};
+
+use smplx_sdk::target::TargetKind;
 
 use super::codegen::{
     GeneratedArgumentTokens, GeneratedProgramTraitHelperTokens, GeneratedWitnessTokens, SimfContractMeta,
@@ -14,16 +15,21 @@ use super::parse::{SimfContent, SynFilePath};
 
 pub fn expand(input: &SynFilePath) -> syn::Result<proc_macro2::TokenStream> {
     let simf_content = SimfContent::new(input)?;
-    let abi_meta = compile_simf(&simf_content).map_err(|e| syn::Error::new(Span::call_site(), e))?;
-    let generated = expand_inner(simf_content, abi_meta).map_err(|e| syn::Error::new(Span::call_site(), e))?;
+    let abi_meta = compile_simf(&simf_content, input.target).map_err(|e| syn::Error::new(Span::call_site(), e))?;
+    let generated =
+        expand_inner(simf_content, abi_meta, input.target).map_err(|e| syn::Error::new(Span::call_site(), e))?;
 
     Ok(generated)
 }
 
-fn expand_inner(simf_content: SimfContent, meta: AbiMeta) -> Result<proc_macro2::TokenStream, Box<dyn Error>> {
+fn expand_inner(
+    simf_content: SimfContent,
+    meta: AbiMeta,
+    target: TargetKind,
+) -> Result<proc_macro2::TokenStream, Box<dyn Error>> {
     let mod_ident = convert_contract_name_to_contract_module(&simf_content.contract_name);
 
-    let derived_meta = SimfContractMeta::try_from(simf_content, meta)?;
+    let derived_meta = SimfContractMeta::try_from(simf_content, meta, target)?;
 
     let program_helpers = construct_program_helpers(&derived_meta);
     let witness_helpers = construct_witness_helpers(&derived_meta)?;
@@ -90,13 +96,10 @@ fn construct_argument_helpers(derived_meta: &SimfContractMeta) -> syn::Result<pr
     })
 }
 
-fn compile_simf(content: &SimfContent) -> Result<AbiMeta, Box<dyn Error>> {
+fn compile_simf(content: &SimfContent, target: TargetKind) -> Result<AbiMeta, Box<dyn Error>> {
     let program = content.content.as_str();
 
-    Ok(
-        TemplateAst::new_with_unstable(program, &UnstableFeatures::all(), Box::new(ElementsJetHinter))?
-            .generate_abi_meta()?,
-    )
+    Ok(TemplateAst::new_with_unstable(program, &UnstableFeatures::all(), target.jet_hinter())?.generate_abi_meta()?)
 }
 
 fn construct_program_trait_helpers(derived_meta: &SimfContractMeta) -> syn::Result<proc_macro2::TokenStream> {
@@ -110,4 +113,20 @@ fn construct_program_trait_helpers(derived_meta: &SimfContractMeta) -> syn::Resu
             #helper_impls
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn elements_jets_dont_compile_on_bitcoin() {
+        let content = SimfContent {
+            content: "fn main() { let _: (Asset1, Amount1) = jet::current_amount(); }".to_string(),
+            contract_name: "amount".to_string(),
+        };
+
+        assert!(compile_simf(&content, TargetKind::Elements).is_ok());
+        assert!(compile_simf(&content, TargetKind::Bitcoin).is_err());
+    }
 }

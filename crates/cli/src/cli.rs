@@ -88,6 +88,7 @@ impl Cli {
 
                 Ok(Build::run(
                     &root_dir,
+                    loaded_config.target,
                     &loaded_config.build,
                     &loaded_config.dependencies,
                 )?)
