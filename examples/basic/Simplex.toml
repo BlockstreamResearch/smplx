@@ -10,7 +10,7 @@
 
 # [regtest]
 # mnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
-# bitcoins = 10_000_000
+# bitcoins = 5_000
 # rpc_port = 18443
 # esplora_port = 3000
 # rpc_user = "user"
@@ -18,7 +18,7 @@
 
 # [test]
 # mnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
-# bitcoins = 10_000_000
+# bitcoins = 5_000
 # verbosity = 0
 
 # [test.fuzz]

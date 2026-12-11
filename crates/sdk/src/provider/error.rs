@@ -75,6 +75,8 @@ pub enum ProviderError {
 #[derive(thiserror::Error, Debug)]
 pub enum NetworkConvertError {
     /// The provided network name is not supported.
-    #[error("Network name should either be `Liquid`, `LiquidTestnet` or `ElementsRegtest`, got: {0}")]
+    #[error(
+        "Network name should be `Liquid`, `LiquidTestnet`, `ElementsRegtest`, `BitcoinRegtest` or `BitcoinSignet`, got: {0}"
+    )]
     BadNetworkName(String),
 }

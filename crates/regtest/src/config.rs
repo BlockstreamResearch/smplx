@@ -9,7 +9,8 @@ use super::error::RegtestError;
 
 pub const DEFAULT_REGTEST_MNEMONIC: &str =
     "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
-pub const DEFAULT_BITCOINS: u64 = 10_000_000;
+pub const DEFAULT_BITCOINS: u64 = 5_000;
+pub const MAX_BITCOINS_ON_BITCOIN: u64 = 7_400;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default)]

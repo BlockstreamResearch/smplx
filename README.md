@@ -11,7 +11,7 @@
 
 ## What
 
-Simplex is a Rust-based, comprehensive development framework for [SimplicityHL](https://github.com/BlockstreamResearch/SimplicityHL) smart contracts, aiming to provide a rich tooling suite for implementing, testing, fuzz testing, and deploying smart contract on [Liquid](https://liquid.net/).
+Simplex is a Rust-based, comprehensive development framework for [SimplicityHL](https://github.com/BlockstreamResearch/SimplicityHL) smart contracts, aiming to provide a rich tooling suite for implementing, testing, fuzz testing, and deploying smart contract on [Liquid](https://liquid.net/) and [Bitcoin Signet](https://signet.simplicity-lang.org/).
 
 - CLI for managing Simplicity-based projects.
 - SDK with essential SimplicityHL utilities.
@@ -52,7 +52,9 @@ Simplex is a zero-config framework. However, it requires a `Simplex.toml` file t
 The example below keeps the default settings. Dependencies, regtest ports, fuzz options, and external providers are optional, so their examples are commented out.
 
 ```toml
-# Simplex config.
+# Simplex configuration.
+
+target = "elements" # "elements" or "bitcoin".
 
 [build]
 src_dir = "simf"
@@ -65,28 +67,28 @@ out_dir = "src/artifacts"
 
 [regtest]
 mnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
-bitcoins = 10_000_000
+bitcoins = 5_000 # at most 7_400 on Bitcoin.
 # Ports are assigned automatically. Authentication uses the node's cookie.
 # rpc_port = 18443
 # esplora_port = 3000
 # rpc_user = "user"
 # rpc_password = "password"
-# auto_mine = true # mine as soon as transactions arrive
-# block_time = 60  # mine when 60 seconds pass without a block
+# auto_mine = true # mine as soon as transactions arrive.
+# block_time = 60  # mine when 60 seconds pass without a block.
 
 [test]
 mnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
-bitcoins = 10_000_000
-verbosity = "None" # "None", "Debug", or "Trace"
+bitcoins = 5_000 # at most 7_400 on Bitcoin.
+verbosity = "None" # "None", "Debug", or "Trace".
 
 # [test.fuzz]
 # cases = 10000
-# seed = 12345 # random by default
-# network = "ElementsRegtest" # "Liquid", "LiquidTestnet", or "ElementsRegtest"
+# seed = 12345 # random by default.
+# network = "ElementsRegtest" # "Liquid", "LiquidTestnet", "ElementsRegtest"; or "BitcoinRegtest", "BitcoinSignet" on Bitcoin.
 
 # [test.esplora]
 # url = "http://localhost:3000"
-# network = "ElementsRegtest" # "Liquid", "LiquidTestnet", or "ElementsRegtest"
+# network = "ElementsRegtest" # "Liquid", "LiquidTestnet", "ElementsRegtest"; or "BitcoinRegtest", "BitcoinSignet" on Bitcoin.
 
 # [test.rpc]
 # url = "http://localhost:18443"
@@ -96,6 +98,7 @@ verbosity = "None" # "None", "Debug", or "Trace"
 
 Where:
 
+- `target` - The chain the project targets, `"elements"` (the default) or `"bitcoin"`. Network names in `test` must belong to the target.
 - `build` (`simplex build` config)
   - `src_dir` - The simplicity contracts source directory.
   - `simf_files` - A list of glob patterns indicating which contracts are in scope.
@@ -105,7 +108,7 @@ Where:
     - A Git dependency can select one `tag`, `rev`, or `branch`. An optional `package` field selects the repository subdirectory containing `Simplex.toml`.
 - `regtest` (`simplex regtest` config)
   - `mnemonic` - The wallet's mnemonic regtest will send initial funds to.
-  - `bitcoins` - Initial coins available to the wallet.
+  - `bitcoins` - Initial coins available to the wallet, 5000 by default and at most 7400 on Bitcoin.
   - `rpc_port` - Optional fixed Elements RPC port. A port is assigned automatically when omitted.
   - `esplora_port` - Optional fixed Electrs HTTP port. A port is assigned automatically when omitted.
   - `rpc_user` and `rpc_password` - Optional Elements RPC credentials. Set both to use username/password authentication instead of the node's cookie.
@@ -113,15 +116,15 @@ Where:
   - `block_time` - Optional number of seconds from the tip, after which a new block is mined.
 - `test` (`simplex test` config)
   - `mnemonic` - The wallet's mnemonic internal regtest will send initial funds to.
-  - `bitcoins` - Initial coins available to the wallet.
+  - `bitcoins` - Initial coins available to the wallet, 5000 by default and at most 7400 on Bitcoin.
   - `verbosity` - Simplicity execution log level (`"None"`, `"Debug"`, or `"Trace"`).
   - `fuzz`
     - `cases` - The number of fuzz iterations to do.
     - `seed` - The fuzzer random seed.
-    - `network` - Network type for local fuzz transactions (`Liquid`, `LiquidTestnet`, `ElementsRegtest`).
+    - `network` - Network type for local fuzz transactions (`Liquid`, `LiquidTestnet`, `ElementsRegtest`; or `BitcoinRegtest`, `BitcoinSignet` on Bitcoin).
   - `esplora`
     - `url` - Esplora API endpoint url.
-    - `network` - Esplora network type (`Liquid`, `LiquidTestnet`, `ElementsRegtest`).
+    - `network` - Esplora network type (`Liquid`, `LiquidTestnet`, `ElementsRegtest`; or `BitcoinRegtest`, `BitcoinSignet` on Bitcoin).
   - `rpc`
     - `url` - Elements RPC endpoint url.
     - `username` - Elements RPC username.

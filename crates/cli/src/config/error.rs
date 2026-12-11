@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use smplx_build::error::{DependencyValidationError, TomlEditError};
 use smplx_sdk::provider::NetworkConvertError;
+use smplx_sdk::target::TargetKind;
 
 #[derive(thiserror::Error, Debug)]
 pub enum ConfigError {
@@ -20,8 +21,14 @@ pub enum ConfigError {
     #[error(transparent)]
     BadNetworkName(#[from] NetworkConvertError),
 
-    #[error("Network name should be `ElementsRegtest` when RPC is specified, got: {0}")]
-    NetworkNameUnmatched(String),
+    #[error("Network name should be `{expected}` when RPC is specified, got: {network}")]
+    NetworkNameUnmatched { expected: &'static str, network: String },
+
+    #[error("Network `{network}` isn't on the project's target, {target:?}")]
+    NetworkNotOnTarget { network: String, target: TargetKind },
+
+    #[error("`bitcoins` is {bitcoins}, but regtest can fund at most {max} on Bitcoin")]
+    TooManyBitcoins { bitcoins: u64, max: u64 },
 
     #[error("Unable to deserialize config: {0}")]
     UnableToDeserialize(toml::de::Error),
