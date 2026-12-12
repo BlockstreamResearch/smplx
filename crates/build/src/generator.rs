@@ -18,10 +18,8 @@ use simplicityhl::source::CanonSourceFile;
 use smplx_sdk::target::TargetKind;
 
 use crate::contract_id::ContractId;
-use crate::macros::codegen::{
-    TargetTokens, construct_program_name, convert_contract_name_to_contract_module,
-    convert_contract_name_to_contract_source_const,
-};
+use crate::macros::codegen::TargetTokens;
+use crate::macros::contract_name::ContractName;
 use crate::macros::parse::SimfContent;
 
 use super::error::BuildError;
@@ -42,7 +40,7 @@ struct SimfArtifact {
     /// Passed directly to `include_simf!` — no path reconstruction needed.
     mirrored_path: PathBuf,
     /// Contract name extracted from the `.simf` source file.
-    contract_name: String,
+    contract_name: ContractName,
 }
 
 #[derive(Default)]
@@ -303,7 +301,7 @@ impl ArtifactsGenerator {
 
         Self::expand_file(code, &mut file)?;
 
-        Ok(artifact.contract_name)
+        Ok(artifact.contract_name.to_string())
     }
 
     fn generate_mod_rs(out_dir: impl AsRef<Path>, mod_names: &[String]) -> Result<(), BuildError> {
@@ -333,13 +331,13 @@ impl ArtifactsGenerator {
     }
 
     fn generate_simf_binding_code(
-        contract_name: &str,
+        contract_name: &ContractName,
         target_simf: &Path,
         target: TargetKind,
     ) -> Result<TokenStream, BuildError> {
-        let program_name = construct_program_name(contract_name);
-        let include_simf_source_const = convert_contract_name_to_contract_source_const(contract_name);
-        let include_simf_module = convert_contract_name_to_contract_module(contract_name);
+        let program_name = contract_name.program_ident();
+        let include_simf_source_const = contract_name.source_const_ident();
+        let include_simf_module = contract_name.module_ident();
         let target_simf_str = target_simf.to_string_lossy().into_owned();
         let target_str = target.to_string();
         let TargetTokens {

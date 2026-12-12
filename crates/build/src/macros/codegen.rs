@@ -5,6 +5,7 @@ use simplicityhl::{AbiMeta, Parameters, ResolvedType, TemplateProgramWitness, Wi
 
 use smplx_sdk::target::TargetKind;
 
+use crate::macros::contract_name::ContractName;
 use crate::macros::literals::LiteralExtractor;
 use crate::macros::parse::SimfContent;
 use crate::macros::types::{AllocationType, RustType};
@@ -86,8 +87,8 @@ impl SimfContractMeta {
         let args_struct = WitnessStruct::generate_args_struct(&simf_content.contract_name, &abi_meta.param_types)?;
         let witness_struct =
             WitnessStruct::generate_witness_struct(&simf_content.contract_name, &abi_meta.witness_types)?;
-        let contract_source_const_name = convert_contract_name_to_contract_source_const(&simf_content.contract_name);
-        let program_struct_name = construct_program_name(&simf_content.contract_name);
+        let contract_source_const_name = simf_content.contract_name.source_const_ident();
+        let program_struct_name = simf_content.contract_name.program_ident();
 
         Ok(SimfContractMeta {
             target: TargetTokens::new(target),
@@ -396,20 +397,16 @@ impl WitnessStruct {
         })
     }
 
-    fn generate_args_struct(contract_name: &str, meta: &Parameters) -> syn::Result<WitnessStruct> {
-        let base_name = convert_contract_name_to_struct_name(contract_name);
-
+    fn generate_args_struct(contract_name: &ContractName, meta: &Parameters) -> syn::Result<WitnessStruct> {
         Ok(WitnessStruct {
-            struct_name: format_ident!("{}Arguments", base_name),
+            struct_name: format_ident!("{}Arguments", contract_name.struct_name()),
             witness_values: WitnessStruct::generate_witness_fields(meta.iter(), &format_ident!("parameter_from_str"))?,
         })
     }
 
-    fn generate_witness_struct(contract_name: &str, meta: &WitnessTypes) -> syn::Result<WitnessStruct> {
-        let base_name = convert_contract_name_to_struct_name(contract_name);
-
+    fn generate_witness_struct(contract_name: &ContractName, meta: &WitnessTypes) -> syn::Result<WitnessStruct> {
         Ok(WitnessStruct {
-            struct_name: format_ident!("{}Witness", base_name),
+            struct_name: format_ident!("{}Witness", contract_name.struct_name()),
             witness_values: WitnessStruct::generate_witness_fields(meta.iter(), &format_ident!("witness_from_str"))?,
         })
     }
@@ -534,54 +531,12 @@ impl WitnessStruct {
     }
 }
 
-pub fn construct_program_name(contract_name: &str) -> proc_macro2::Ident {
-    let base_name = convert_contract_name_to_struct_name(contract_name);
-    format_ident!("{base_name}Program")
-}
-
-pub fn convert_contract_name_to_struct_name(contract_name: &str) -> String {
-    let starts_with_underscore = contract_name.starts_with('_');
-    let words: Vec<String> = contract_name
-        .split('_')
-        .filter(|w| !w.is_empty())
-        .map(|word| {
-            let mut chars = word.chars();
-
-            match chars.next() {
-                None => String::new(),
-                Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
-            }
-        })
-        .collect();
-
-    let joined = words.join("");
-
-    if starts_with_underscore {
-        format!("_{joined}")
-    } else {
-        joined
-    }
-}
-
-pub fn convert_contract_name_to_contract_source_const(contract_name: &str) -> proc_macro2::Ident {
-    format_ident!("{}_CONTRACT_SOURCE", contract_name.to_uppercase())
-}
-
-pub fn convert_contract_name_to_contract_module(contract_name: &str) -> proc_macro2::Ident {
-    format_ident!("derived_{}", contract_name)
-}
-
 #[cfg(test)]
 mod tests {
     use simplicityhl::types::TypeConstructible;
     use simplicityhl::{ResolvedType, TemplateProgramWitness};
 
-    use super::{WitnessStruct, convert_contract_name_to_struct_name};
-
-    #[test]
-    fn struct_names_preserve_a_leading_identifier_underscore() {
-        assert_eq!(convert_contract_name_to_struct_name("_9_lives"), "_9Lives");
-    }
+    use super::WitnessStruct;
 
     #[test]
     fn schema_is_independent_of_metadata_order() {
