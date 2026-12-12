@@ -8,7 +8,7 @@ use proptest::prelude::TestCaseError;
 use proptest::strategy::Strategy;
 use proptest::test_runner::{Config as ProptestConfig, FailurePersistence, PersistedSeed, TestError, TestRunner};
 
-use smplx_sdk::elements::Wallet;
+use smplx_sdk::wallet::Wallet;
 
 use crate::execution::SignedTransaction;
 use crate::execution::{Outcome, SetupError};
@@ -19,8 +19,9 @@ use crate::fuzz::scenario::Scenario;
 use crate::fuzz::scenario_strategy::CaseValues;
 use crate::fuzz::smart_check::{AuthCheck, LockCheck};
 use crate::fuzz::summary::RunSummary;
+use crate::fuzz::target::FuzzTarget;
 
-type Spec = dyn Fn(&FuzzCase<'_>) -> Expect;
+type Spec<T> = dyn Fn(&FuzzCase<'_, T>) -> Expect;
 
 /// The smart checks' attacker. Fixed, so a replayed case meets the same attacker.
 pub(crate) const ATTACKER_MNEMONIC: &str =
@@ -36,15 +37,15 @@ enum CaseFailure {
 ///
 /// By default, every spend is expected to be accepted, the transaction isn't mutated, and the
 /// lock and authorization checks run on every accepted case.
-pub struct SimplexFuzzEngine {
+pub struct SimplexFuzzEngine<T: FuzzTarget> {
     /// The proptest configuration: the number of cases, the seed, and failure persistence.
     pub config: ProptestConfig,
     /// The wallet that signs every case.
-    pub wallet: Wallet,
+    pub wallet: Wallet<T>,
     /// The transaction and programs being fuzzed.
-    pub scenario: Scenario,
+    pub scenario: Scenario<T>,
     /// What each case is expected to do. See [`SimplexFuzzEngine::spec`].
-    pub spec: Box<Spec>,
+    pub spec: Box<Spec<T>>,
     /// The mutations cases draw from, `None` for unmutated cases.
     pub mutations: Option<Mutations>,
     /// Whether a run passes without any accepted case.
@@ -55,10 +56,10 @@ pub struct SimplexFuzzEngine {
     pub check_auth: bool,
 }
 
-impl SimplexFuzzEngine {
+impl<T: FuzzTarget> SimplexFuzzEngine<T> {
     /// Creates an engine for `scenario` with the default settings.
-    pub fn new(config: ProptestConfig, wallet: Wallet, scenario: Scenario) -> SimplexFuzzEngine {
-        SimplexFuzzEngine {
+    pub fn new(config: ProptestConfig, wallet: Wallet<T>, scenario: Scenario<T>) -> Self {
+        Self {
             config,
             wallet,
             scenario,
@@ -83,7 +84,7 @@ impl SimplexFuzzEngine {
     /// The wallet must not use the attacker's mnemonic, which the smart checks use, or `run`
     /// panics.
     #[must_use]
-    pub fn with_custom_wallet(mut self, wallet: Wallet) -> Self {
+    pub fn with_custom_wallet(mut self, wallet: Wallet<T>) -> Self {
         self.wallet = wallet;
 
         self
@@ -95,7 +96,7 @@ impl SimplexFuzzEngine {
     /// case that violates a witness requirement, which must be rejected. A panic in the spec is
     /// reported as a broken setup.
     #[must_use]
-    pub fn spec(mut self, spec: impl Fn(&FuzzCase<'_>) -> Expect + 'static) -> Self {
+    pub fn spec(mut self, spec: impl Fn(&FuzzCase<'_, T>) -> Expect + 'static) -> Self {
         self.spec = Box::new(spec);
 
         self
@@ -211,7 +212,12 @@ impl SimplexFuzzEngine {
     }
 
     /// Builds one case, asks the spec, runs it and reports what disagrees.
-    fn fuzz(&self, summary: &RefCell<RunSummary>, attacker: &Wallet, values: CaseValues) -> Result<(), CaseFailure> {
+    fn fuzz(
+        &self,
+        summary: &RefCell<RunSummary>,
+        attacker: &Wallet<T>,
+        values: CaseValues<T>,
+    ) -> Result<(), CaseFailure> {
         let mutations = values.change.mutations().to_vec();
         let drew_violation = values.change.violation().is_some();
 
@@ -267,13 +273,13 @@ impl SimplexFuzzEngine {
     }
 
     /// A panicking spec is a bug in the test, not a finding against the contract.
-    fn ask_spec(&self, case: &FuzzCase<'_>) -> Result<Expect, CaseFailure> {
+    fn ask_spec(&self, case: &FuzzCase<'_, T>) -> Result<Expect, CaseFailure> {
         panic::catch_unwind(AssertUnwindSafe(|| (self.spec)(case))).map_err(|_| CaseFailure::Setup(SetupError::Spec))
     }
 
     /// What the verdict means against the expectation, `None` when they agree.
     /// `expect` is `None` for a case that violates a requirement.
-    fn finding(expect: Option<Expect>, verdict: Outcome, violated: Option<&RequiredValue<'_>>) -> Option<String> {
+    fn finding(expect: Option<Expect>, verdict: Outcome, violated: Option<&RequiredValue<'_, T>>) -> Option<String> {
         match (expect, verdict.is_accepted(), violated) {
             (None, true, Some(violated)) => Some(format!(
                 "unsound: the contract accepted a spend that violates a requirement, {violated}"
@@ -289,7 +295,7 @@ impl SimplexFuzzEngine {
     }
 
     /// Every program input with its outcome, e.g. "input 0 `vault` accepted, input 1 rejected (assertion)".
-    fn describe_outcomes(case: &FuzzCase<'_>, outcomes: &[(usize, Outcome)]) -> String {
+    fn describe_outcomes(case: &FuzzCase<'_, T>, outcomes: &[(usize, Outcome)]) -> String {
         outcomes
             .iter()
             .map(|(index, outcome)| match case.spending_program(*index) {
@@ -304,8 +310,8 @@ impl SimplexFuzzEngine {
     fn do_smart_checks(
         &self,
         summary: &RefCell<RunSummary>,
-        attacker: &Wallet,
-        case: &FuzzCase<'_>,
+        attacker: &Wallet<T>,
+        case: &FuzzCase<'_, T>,
     ) -> Result<Option<String>, SetupError> {
         let transaction = case.transaction();
 

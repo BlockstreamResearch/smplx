@@ -1,14 +1,42 @@
-use simplicityhl::elements::{OutPoint, Script, Sequence, Txid};
+use simplicityhl::elements::{Address, LockTime, OutPoint, Script, Sequence, Txid};
 
 use elements_miniscript::bitcoin::bip32::DerivationPath;
 
 use crate::provider::elements::ElementsNetwork;
 use crate::target::Elements;
 use crate::transaction::UtxoError;
-use crate::transaction::traits::{PartialInputTrait, PartialOutputTrait, UtxoTrait};
+use crate::transaction::traits::{
+    AddressTrait, LockTimeTrait, PartialInputTrait, PartialOutputTrait, SequenceTrait, UtxoTrait,
+};
 use crate::utils::hash_script;
 
 use super::{PartialInput, PartialOutput, Utxo};
+
+impl AddressTrait<Elements> for Address {
+    fn script_pubkey(&self) -> Script {
+        Self::script_pubkey(self)
+    }
+}
+
+impl LockTimeTrait for LockTime {
+    fn from_consensus(locktime: u32) -> Self {
+        Self::from_consensus(locktime)
+    }
+
+    fn to_consensus_u32(self) -> u32 {
+        Self::to_consensus_u32(self)
+    }
+}
+
+impl SequenceTrait for Sequence {
+    fn from_consensus(sequence: u32) -> Self {
+        Self::from_consensus(sequence)
+    }
+
+    fn to_consensus_u32(self) -> u32 {
+        Self::to_consensus_u32(self)
+    }
+}
 
 impl UtxoTrait<Elements> for Utxo {
     fn explicit(outpoint: OutPoint, script: Script, amount: u64, network: &ElementsNetwork) -> Self {
@@ -39,6 +67,10 @@ impl PartialInputTrait<Elements> for PartialInput {
 
     fn amount(&self) -> Option<u64> {
         self.asset_and_amount().map(|(_, amount)| amount)
+    }
+
+    fn asset(&self) -> Option<[u8; 32]> {
+        self.asset_and_amount().map(|(asset, _)| asset.to_byte_array())
     }
 
     fn script_pubkey(&self) -> &Script {
@@ -97,5 +129,17 @@ impl PartialOutputTrait<Elements> for PartialOutput {
 
     fn amount_mut(&mut self) -> &mut u64 {
         &mut self.amount
+    }
+
+    fn asset(&self) -> Option<[u8; 32]> {
+        Some(self.asset.to_byte_array())
+    }
+
+    fn is_fee(&self) -> bool {
+        self.script_pubkey.is_empty()
+    }
+
+    fn min_amount(&self) -> u64 {
+        u64::from(self.blinding_key.is_some())
     }
 }

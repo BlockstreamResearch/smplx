@@ -1,100 +1,88 @@
 use std::fmt::{Display, Formatter, Result as FmtResult};
 
-use simplicityhl::elements::{AssetId, LockTime, OutPoint, Script, Sequence, Txid};
-
-use smplx_sdk::elements::{FinalTransaction, PartialInput, PartialOutput, Utxo};
+use smplx_sdk::transaction::{FinalTransaction, LockTimeTrait, PartialInputTrait, PartialOutputTrait, SequenceTrait};
 
 use crate::execution::SetupError;
+use crate::fuzz::target::{FuzzTarget, TargetMutation};
 
 /// One change to the assembled transaction.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Mutation {
-    /// Transfers `amount` from output `from` to output `to`, which hold the same asset.
+pub enum Mutation<T: FuzzTarget> {
+    /// Transfers `amount` from output `from` to output `to`, e.g. of the same asset.
     TransferValue { from: usize, to: usize, amount: u64 },
-    /// Pays output `output` in `asset`. An attacker input of `asset` and an attacker output
-    /// taking the leftover amount are appended, so the transaction stays balanced.
-    SwapAsset { output: usize, asset: AssetId },
     /// Sets the transaction's locktime.
-    SetLocktime(LockTime),
+    SetLocktime(T::LockTime),
     /// Sets the sequence of input `input`.
-    SetSequence { input: usize, sequence: Sequence },
+    SetSequence { input: usize, sequence: T::Sequence },
     /// Appends an attacker output with `amount` taken from output `from`.
     AddOutput { from: usize, amount: u64 },
-    /// Appends an attacker input of `amount` of `asset` and an attacker output paying it out.
-    AddInput { asset: AssetId, amount: u64 },
     /// Swaps two inputs.
     SwapInputs(usize, usize),
     /// Swaps two outputs.
     SwapOutputs(usize, usize),
+    /// A mutation only the target has.
+    Target(T::Mutation),
 }
 
-impl Mutation {
+impl<T: FuzzTarget> Mutation<T> {
     /// # Errors
     /// Returns a [`SetupError`] when the mutation does not fit `transaction`.
-    pub(crate) fn apply(&self, transaction: &mut FinalTransaction) -> Result<(), SetupError> {
+    pub(crate) fn apply(&self, transaction: &mut FinalTransaction<T>) -> Result<(), SetupError> {
         let unfit = || SetupError::Engine(format!("`{self}` does not fit the transaction"));
 
-        match *self {
+        match self {
             Self::TransferValue { from, to, amount } => {
+                let (from, to) = (*from, *to);
                 let outputs = transaction.outputs_mut();
 
                 if from == to
                     || from >= outputs.len()
                     || to >= outputs.len()
-                    || outputs[from].asset != outputs[to].asset
+                    || outputs[from].asset() != outputs[to].asset()
                 {
                     return Err(unfit());
                 }
 
-                outputs[from].amount = outputs[from].amount.checked_sub(amount).ok_or_else(unfit)?;
-                outputs[to].amount = outputs[to].amount.checked_add(amount).ok_or_else(unfit)?;
-            }
-            Self::SwapAsset { output, asset } => {
-                let swapped = transaction.outputs().get(output).ok_or_else(unfit)?;
-                let (amount, freed) = (swapped.amount, swapped.asset);
-
-                if freed == asset {
-                    return Err(unfit());
-                }
-
-                transaction.outputs_mut()[output].asset = asset;
-
-                Self::add_attacker_utxos(transaction, asset, freed, amount);
+                *outputs[from].amount_mut() = outputs[from].amount().checked_sub(*amount).ok_or_else(unfit)?;
+                *outputs[to].amount_mut() = outputs[to].amount().checked_add(*amount).ok_or_else(unfit)?;
             }
             Self::SetLocktime(locktime) => {
-                transaction.set_locktime(locktime);
+                transaction.set_locktime(*locktime);
             }
             Self::SetSequence { input, sequence } => {
-                transaction
+                let input = &mut transaction
                     .inputs_mut()
-                    .get_mut(input)
+                    .get_mut(*input)
                     .ok_or_else(unfit)?
-                    .partial_input
-                    .sequence = Some(sequence);
+                    .partial_input;
+
+                *input = input.clone().with_sequence(*sequence);
             }
             Self::AddOutput { from, amount } => {
-                let source = transaction.outputs_mut().get_mut(from).ok_or_else(unfit)?;
-                source.amount = source.amount.checked_sub(amount).ok_or_else(unfit)?;
-                let asset = source.asset;
+                let source = transaction.outputs_mut().get_mut(*from).ok_or_else(unfit)?;
+                *source.amount_mut() = source.amount().checked_sub(*amount).ok_or_else(unfit)?;
+                let output = T::attacker_output(source, *amount);
 
-                transaction.add_output(PartialOutput::new(Self::attacker_script(), amount, asset));
-            }
-            Self::AddInput { asset, amount } => {
-                Self::add_attacker_utxos(transaction, asset, asset, amount);
+                transaction.add_output(output);
             }
             Self::SwapInputs(first, second) => {
-                if first == second || first.max(second) >= transaction.n_inputs() {
+                if first == second || *first.max(second) >= transaction.n_inputs() {
                     return Err(unfit());
                 }
 
-                transaction.inputs_mut().swap(first, second);
+                transaction.inputs_mut().swap(*first, *second);
             }
             Self::SwapOutputs(first, second) => {
-                if first == second || first.max(second) >= transaction.n_outputs() {
+                if first == second || *first.max(second) >= transaction.n_outputs() {
                     return Err(unfit());
                 }
 
-                transaction.outputs_mut().swap(first, second);
+                transaction.outputs_mut().swap(*first, *second);
+            }
+            Self::Target(mutation) => {
+                if !mutation.apply(transaction) {
+                    return Err(unfit());
+                }
             }
         }
 
@@ -104,48 +92,25 @@ impl Mutation {
     pub(crate) fn kind(&self) -> &'static str {
         match self {
             Self::TransferValue { .. } => "transfer value",
-            Self::SwapAsset { .. } => "swap asset",
             Self::SetLocktime(_) => "set locktime",
             Self::SetSequence { .. } => "set sequence",
             Self::AddOutput { .. } => "add output",
-            Self::AddInput { .. } => "add input",
             Self::SwapInputs(..) => "swap inputs",
             Self::SwapOutputs(..) => "swap outputs",
+            Self::Target(mutation) => mutation.kind(),
         }
-    }
-
-    /// Appends an attacker input of `amount` of `input_asset` and an attacker output of `amount` of `output_asset`.
-    fn add_attacker_utxos(
-        transaction: &mut FinalTransaction,
-        input_asset: AssetId,
-        output_asset: AssetId,
-        amount: u64,
-    ) {
-        let utxo = Utxo::explicit(
-            OutPoint::new(Txid::from_byte_array([0xa7; 32]), transaction.n_inputs() as u32),
-            Script::new(),
-            amount,
-            input_asset,
-        );
-
-        transaction.add_input(PartialInput::new(utxo), None);
-        transaction.add_output(PartialOutput::new(Self::attacker_script(), amount, output_asset));
-    }
-
-    /// `OP_TRUE`, a script anyone can spend.
-    fn attacker_script() -> Script {
-        Script::from(vec![0x51])
     }
 }
 
-impl Display for Mutation {
+impl<T: FuzzTarget> Display for Mutation<T> {
     fn fmt(&self, f: &mut Formatter<'_>) -> FmtResult {
         match self {
             Self::TransferValue { from, to, amount } => {
                 write!(f, "transfer {amount} from output {from} to output {to}")
             }
-            Self::SwapAsset { output, asset } => write!(f, "pay output {output} in asset {asset}"),
-            Self::SetLocktime(locktime) => write!(f, "set the locktime to {}", locktime.to_consensus_u32()),
+            Self::SetLocktime(locktime) => {
+                write!(f, "set the locktime to {}", locktime.to_consensus_u32())
+            }
             Self::SetSequence { input, sequence } => {
                 write!(
                     f,
@@ -154,9 +119,9 @@ impl Display for Mutation {
                 )
             }
             Self::AddOutput { from, amount } => write!(f, "add an output of {amount} from output {from}"),
-            Self::AddInput { asset, amount } => write!(f, "add an input of {amount} in asset {asset}"),
             Self::SwapInputs(first, second) => write!(f, "swap inputs {first} and {second}"),
             Self::SwapOutputs(first, second) => write!(f, "swap outputs {first} and {second}"),
+            Self::Target(mutation) => write!(f, "{mutation}"),
         }
     }
 }

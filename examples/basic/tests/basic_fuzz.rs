@@ -1,6 +1,5 @@
-use simplex::elements::{FinalTransaction, FuzzMode, PartialInput, ProgramInput, TestContext};
+use simplex::elements::{FinalTransaction, FuzzMode, PartialInput, ProgramInput, Scenario, TestContext};
 
-use simplex::fuzz::Scenario;
 use simplex::fuzz::proptest::test_runner::RngSeed;
 use simplex::transaction::ProgramSignature;
 

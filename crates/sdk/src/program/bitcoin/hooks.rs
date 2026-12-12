@@ -56,10 +56,6 @@ impl ProgramHooks for Bitcoin {
         )
     }
 
-    fn address_script(address: &Address) -> ScriptBuf {
-        address.script_pubkey()
-    }
-
     fn script_bytes(script: &ScriptBuf) -> &[u8] {
         script.as_bytes()
     }

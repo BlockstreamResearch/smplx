@@ -25,6 +25,7 @@ impl Target for Bitcoin {
     const MIN_FEE: u64 = 110;
     const DUST_THRESHOLD: u64 = 330;
     const DEFAULT_FEE_RATE: f32 = 1000.0;
+    const HAS_ASSETS: bool = false;
 
     type Network = BitcoinNetwork;
     type Transaction = Transaction;

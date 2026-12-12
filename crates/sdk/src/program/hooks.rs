@@ -34,11 +34,6 @@ pub trait ProgramHooks {
     where
         Self: Target;
 
-    /// The script `address` locks outputs with.
-    fn address_script(address: &Self::Address) -> Self::Script
-    where
-        Self: Target;
-
     /// The bytes of `script`.
     fn script_bytes(script: &Self::Script) -> &[u8]
     where

@@ -28,7 +28,7 @@ impl TestContext<InitMode<Elements>> {
 impl TestContext<FuzzMode<Elements>> {
     /// Builds a fuzz engine for `scenario` with this context's proptest configuration and a fresh
     /// copy of the default wallet, so it can be called repeatedly.
-    pub fn engine(&self, scenario: Scenario) -> SimplexFuzzEngine {
+    pub fn engine(&self, scenario: Scenario<Elements>) -> SimplexFuzzEngine<Elements> {
         SimplexFuzzEngine::new(
             self.mode.proptest_config.clone(),
             self.create_wallet(self.config.mnemonic.as_str()),

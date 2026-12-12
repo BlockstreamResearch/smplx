@@ -56,10 +56,6 @@ impl ProgramHooks for Elements {
         )
     }
 
-    fn address_script(address: &Address) -> Script {
-        address.script_pubkey()
-    }
-
     fn script_bytes(script: &Script) -> &[u8] {
         script.as_bytes()
     }

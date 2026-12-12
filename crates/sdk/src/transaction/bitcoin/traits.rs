@@ -1,13 +1,42 @@
+use simplicityhl::simplicity::bitcoin::absolute::LockTime;
 use simplicityhl::simplicity::bitcoin::bip32::DerivationPath;
-use simplicityhl::simplicity::bitcoin::{OutPoint, ScriptBuf, Sequence, Txid};
+use simplicityhl::simplicity::bitcoin::{Address, OutPoint, ScriptBuf, Sequence, Txid};
 
 use crate::bitcoin::BitcoinNetwork;
 use crate::target::Bitcoin;
 use crate::transaction::UtxoError;
-use crate::transaction::traits::{PartialInputTrait, PartialOutputTrait, UtxoTrait};
+use crate::transaction::traits::{
+    AddressTrait, LockTimeTrait, PartialInputTrait, PartialOutputTrait, SequenceTrait, UtxoTrait,
+};
 use crate::utils::hash_script;
 
 use super::{PartialInput, PartialOutput, Utxo};
+
+impl AddressTrait<Bitcoin> for Address {
+    fn script_pubkey(&self) -> ScriptBuf {
+        Self::script_pubkey(self)
+    }
+}
+
+impl LockTimeTrait for LockTime {
+    fn from_consensus(locktime: u32) -> Self {
+        Self::from_consensus(locktime)
+    }
+
+    fn to_consensus_u32(self) -> u32 {
+        Self::to_consensus_u32(self)
+    }
+}
+
+impl SequenceTrait for Sequence {
+    fn from_consensus(sequence: u32) -> Self {
+        Self::from_consensus(sequence)
+    }
+
+    fn to_consensus_u32(self) -> u32 {
+        Self::to_consensus_u32(self)
+    }
+}
 
 impl UtxoTrait<Bitcoin> for Utxo {
     fn explicit(outpoint: OutPoint, script: ScriptBuf, amount: u64, _network: &BitcoinNetwork) -> Self {
@@ -38,6 +67,10 @@ impl PartialInputTrait<Bitcoin> for PartialInput {
 
     fn amount(&self) -> Option<u64> {
         Some(Self::amount(self))
+    }
+
+    fn asset(&self) -> Option<[u8; 32]> {
+        None
     }
 
     fn script_pubkey(&self) -> &ScriptBuf {
@@ -96,5 +129,17 @@ impl PartialOutputTrait<Bitcoin> for PartialOutput {
 
     fn amount_mut(&mut self) -> &mut u64 {
         &mut self.amount
+    }
+
+    fn asset(&self) -> Option<[u8; 32]> {
+        None
+    }
+
+    fn is_fee(&self) -> bool {
+        false
+    }
+
+    fn min_amount(&self) -> u64 {
+        0
     }
 }

@@ -5,27 +5,28 @@ use simplicityhl::either::Either;
 use simplicityhl::value::ValueInner;
 use simplicityhl::{TemplateProgramWitness, Value, WitnessNameToValueMap, WitnessValues};
 
-use smplx_sdk::elements::FinalTransaction;
+use smplx_sdk::transaction::FinalTransaction;
 
 use crate::fuzz::mutations::UtxoMap;
 use crate::fuzz::program_scenario::FuzzProgramScenario;
+use crate::fuzz::target::FuzzTarget;
 use crate::fuzz::witness_path::WitnessPath;
 
 /// The witness values the requirements of a case set.
-pub(crate) struct Requirements<'a> {
-    values: Vec<RequiredValue<'a>>,
+pub(crate) struct Requirements<'a, T: FuzzTarget> {
+    values: Vec<RequiredValue<'a, T>>,
 }
 
 /// A witness value a requirement sets, with the generated value it replaces.
-pub(crate) struct RequiredValue<'a> {
-    program_scenario: &'a FuzzProgramScenario,
+pub(crate) struct RequiredValue<'a, T: FuzzTarget> {
+    program_scenario: &'a FuzzProgramScenario<T>,
     field: TemplateProgramWitness,
     path: WitnessPath,
     required: Value,
     generated: Value,
 }
 
-impl<'a> Requirements<'a> {
+impl<'a, T: FuzzTarget> Requirements<'a, T> {
     pub(crate) fn new() -> Self {
         Self { values: Vec::new() }
     }
@@ -33,7 +34,7 @@ impl<'a> Requirements<'a> {
     /// Records every value of `required` that differs from `generated`, down to `Either` branches and tuple elements.
     pub(crate) fn record_diff(
         &mut self,
-        program_scenario: &'a FuzzProgramScenario,
+        program_scenario: &'a FuzzProgramScenario<T>,
         generated: &WitnessValues,
         required: &WitnessValues,
     ) {
@@ -57,9 +58,9 @@ impl<'a> Requirements<'a> {
     pub(crate) fn violate_one(
         mut self,
         pick: Option<u64>,
-        transaction: &mut FinalTransaction,
+        transaction: &mut FinalTransaction<T>,
         map: &UtxoMap,
-    ) -> Option<RequiredValue<'a>> {
+    ) -> Option<RequiredValue<'a, T>> {
         let pick = pick.filter(|_| !self.values.is_empty())?;
         let violated = self.values.swap_remove((pick % self.values.len() as u64) as usize);
 
@@ -83,7 +84,7 @@ impl<'a> Requirements<'a> {
         Some(violated)
     }
 
-    fn record_value(&mut self, value: RequiredValue<'a>) {
+    fn record_value(&mut self, value: RequiredValue<'a, T>) {
         let routes: Vec<(String, Value, Value)> = match (value.generated.inner(), value.required.inner()) {
             (ValueInner::Either(Either::Left(generated)), ValueInner::Either(Either::Left(required))) => {
                 vec![("Left".to_string(), (**generated).clone(), (**required).clone())]
@@ -118,7 +119,7 @@ impl<'a> Requirements<'a> {
     }
 }
 
-impl Display for RequiredValue<'_> {
+impl<T: FuzzTarget> Display for RequiredValue<'_, T> {
     fn fmt(&self, f: &mut Formatter<'_>) -> FmtResult {
         write!(f, "`{}` witness `{}`", self.program_scenario.name(), self.field)?;
 

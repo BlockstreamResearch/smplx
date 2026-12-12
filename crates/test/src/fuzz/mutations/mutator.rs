@@ -2,27 +2,27 @@ use proptest::test_runner::TestRng;
 
 use rand::RngExt;
 
-use simplicityhl::elements::{AssetId, LockTime, Sequence};
-
-use smplx_sdk::elements::{FinalTransaction, PartialOutput};
+use smplx_sdk::transaction::{FinalTransaction, LockTimeTrait, PartialOutputTrait, SequenceTrait};
 
 use crate::execution::SetupError;
 use crate::fuzz::mutations::{Mutation, Mutations, UtxoMap};
 use crate::fuzz::program_scenario::FuzzProgramScenario;
 use crate::fuzz::program_strategy::Word;
+use crate::fuzz::target::FuzzTarget;
 
 const MUTATIONS_MAX: usize = 3;
 const BOUNDARY_PERCENT: u32 = 50;
 const LITERAL_PERCENT: u32 = 20;
-const FRESH_ASSET_PERCENT: u32 = 50;
+/// Sequences that are final or enable the locktime: `MAX`, `ENABLE_LOCKTIME_NO_RBF`, `ENABLE_RBF_NO_LOCKTIME` and zero.
+const SPECIAL_SEQUENCES: [u32; 4] = [0xffff_ffff, 0xffff_fffe, 0xffff_fffd, 0];
 
-type Draw = fn(&Mutator, &FinalTransaction, &UtxoMap, &mut TestRng) -> Option<Mutation>;
+type Draw<T> = fn(&Mutator<T>, &FinalTransaction<T>, &UtxoMap, &mut TestRng) -> Option<Mutation<T>>;
 
 /// Draws the mutations of a case.
 #[derive(Clone, Debug)]
-pub(crate) struct Mutator {
+pub(crate) struct Mutator<T: FuzzTarget> {
     mutations: Mutations,
-    transaction: FinalTransaction,
+    transaction: FinalTransaction<T>,
     /// Outputs mutated by default: those programs "lock" and the fee outputs.
     target_outputs: Vec<usize>,
     /// Inputs mutated by default: those programs "spend".
@@ -33,14 +33,14 @@ pub(crate) struct Mutator {
     locktime: u32,
 }
 
-impl Mutator {
+impl<T: FuzzTarget> Mutator<T> {
     /// # Errors
     /// Returns a [`SetupError`] when `transaction` is not a balanced transaction of explicit or unblinded UTXOs,
     /// can't be extracted, or no enabled mutation is applied.
     pub(crate) fn new(
         mutations: Mutations,
-        transaction: &FinalTransaction,
-        program_scenarios: &[FuzzProgramScenario],
+        transaction: &FinalTransaction<T>,
+        program_scenarios: &[FuzzProgramScenario<T>],
     ) -> Result<Self, SetupError> {
         // An input of unknown amount fails the balance check too
         if transaction.is_balanced() != Ok(true) {
@@ -69,7 +69,7 @@ impl Mutator {
     }
 
     /// Draws one to `MUTATIONS_MAX` mutations and the transaction they make.
-    pub(crate) fn generate(&self, rng: &mut TestRng) -> (Vec<Mutation>, FinalTransaction) {
+    pub(crate) fn generate(&self, rng: &mut TestRng) -> (Vec<Mutation<T>>, FinalTransaction<T>) {
         let mut transaction = self.transaction.clone();
         let mut map = UtxoMap::new(&transaction, &[]);
         let mut mutations = Vec::new();
@@ -90,17 +90,17 @@ impl Mutator {
     }
 
     /// Whether an enabled kind applies to `transaction`. Timelocks and layout always do.
-    fn applies(&self, transaction: &FinalTransaction) -> bool {
+    fn applies(&self, transaction: &FinalTransaction<T>) -> bool {
         let map = UtxoMap::new(transaction, &[]);
 
         self.mutations.timelocks
             || self.mutations.layout
             || (self.mutations.amounts && !self.transfers(transaction, &map).is_empty())
-            || (self.mutations.assets && !self.funded_outputs(transaction, &map).is_empty())
+            || (self.mutations.assets && T::HAS_ASSETS && !self.funded_outputs(transaction, &map).is_empty())
     }
 
     /// A mutation of a random enabled kind that applies to `transaction`.
-    fn draw(&self, transaction: &FinalTransaction, map: &UtxoMap, rng: &mut TestRng) -> Option<Mutation> {
+    fn draw(&self, transaction: &FinalTransaction<T>, map: &UtxoMap, rng: &mut TestRng) -> Option<Mutation<T>> {
         let mut draws = self.draws();
 
         while !draws.is_empty() {
@@ -115,14 +115,14 @@ impl Mutator {
     }
 
     /// The draws of the enabled kinds.
-    fn draws(&self) -> Vec<Draw> {
-        let mut draws: Vec<Draw> = Vec::new();
+    fn draws(&self) -> Vec<Draw<T>> {
+        let mut draws: Vec<Draw<T>> = Vec::new();
 
         if self.mutations.amounts {
             draws.push(Self::draw_transfer);
         }
 
-        if self.mutations.assets {
+        if self.mutations.assets && T::HAS_ASSETS {
             draws.push(Self::draw_swap);
         }
 
@@ -141,7 +141,12 @@ impl Mutator {
         draws
     }
 
-    fn draw_transfer(&self, transaction: &FinalTransaction, map: &UtxoMap, rng: &mut TestRng) -> Option<Mutation> {
+    fn draw_transfer(
+        &self,
+        transaction: &FinalTransaction<T>,
+        map: &UtxoMap,
+        rng: &mut TestRng,
+    ) -> Option<Mutation<T>> {
         let transfers = self.transfers(transaction, map);
 
         if transfers.is_empty() {
@@ -154,7 +159,7 @@ impl Mutator {
         Some(Mutation::TransferValue { from, to, amount })
     }
 
-    fn draw_swap(&self, transaction: &FinalTransaction, map: &UtxoMap, rng: &mut TestRng) -> Option<Mutation> {
+    fn draw_swap(&self, transaction: &FinalTransaction<T>, map: &UtxoMap, rng: &mut TestRng) -> Option<Mutation<T>> {
         let swaps = self.funded_outputs(transaction, map);
 
         if swaps.is_empty() {
@@ -162,13 +167,12 @@ impl Mutator {
         }
 
         let output = swaps[rng.random_range(0..swaps.len())];
-        let asset = Self::draw_asset(transaction, Some(transaction.outputs()[output].asset), rng);
 
-        Some(Mutation::SwapAsset { output, asset })
+        Some(Mutation::Target(T::draw_asset_swap(transaction, output, rng)))
     }
 
     /// The template's locktime or a program literal, or +- 1.
-    fn draw_locktime(&self, _: &FinalTransaction, _: &UtxoMap, rng: &mut TestRng) -> Option<Mutation> {
+    fn draw_locktime(&self, _: &FinalTransaction<T>, _: &UtxoMap, rng: &mut TestRng) -> Option<Mutation<T>> {
         let bases: Vec<u32> = std::iter::once(self.locktime)
             .chain(self.literals.iter().filter_map(|literal| u32::try_from(*literal).ok()))
             .collect();
@@ -181,11 +185,16 @@ impl Mutator {
             _ => base,
         };
 
-        Some(Mutation::SetLocktime(LockTime::from_consensus(locktime)))
+        Some(Mutation::SetLocktime(T::LockTime::from_consensus(locktime)))
     }
 
     /// A final or locktime-enabling sequence, or a relative height from a program literal, or +- 1.
-    fn draw_sequence(&self, transaction: &FinalTransaction, map: &UtxoMap, rng: &mut TestRng) -> Option<Mutation> {
+    fn draw_sequence(
+        &self,
+        transaction: &FinalTransaction<T>,
+        map: &UtxoMap,
+        rng: &mut TestRng,
+    ) -> Option<Mutation<T>> {
         let inputs: Vec<usize> = (0..transaction.n_inputs())
             .filter(|position| self.targets_input(*position, map))
             .collect();
@@ -195,25 +204,24 @@ impl Mutator {
         }
 
         let input = inputs[rng.random_range(0..inputs.len())];
-        let mut sequences = vec![
-            Sequence::MAX,
-            Sequence::ENABLE_LOCKTIME_NO_RBF,
-            Sequence::ENABLE_RBF_NO_LOCKTIME,
-            Sequence::ZERO,
-        ];
+        let mut sequences = SPECIAL_SEQUENCES.to_vec();
 
         for literal in self.literals.iter().filter_map(|literal| u16::try_from(*literal).ok()) {
-            sequences
-                .extend([literal.saturating_sub(1), literal, literal.saturating_add(1)].map(Sequence::from_height));
+            sequences.extend([literal.saturating_sub(1), literal, literal.saturating_add(1)].map(u32::from));
         }
 
-        let sequence = sequences[rng.random_range(0..sequences.len())];
+        let sequence = T::Sequence::from_consensus(sequences[rng.random_range(0..sequences.len())]);
 
         Some(Mutation::SetSequence { input, sequence })
     }
 
     /// Takes part of a targeted output for an attacker output.
-    fn draw_add_output(&self, transaction: &FinalTransaction, map: &UtxoMap, rng: &mut TestRng) -> Option<Mutation> {
+    fn draw_add_output(
+        &self,
+        transaction: &FinalTransaction<T>,
+        map: &UtxoMap,
+        rng: &mut TestRng,
+    ) -> Option<Mutation<T>> {
         let sources: Vec<usize> = self
             .funded_outputs(transaction, map)
             .into_iter()
@@ -230,22 +238,26 @@ impl Mutator {
         Some(Mutation::AddOutput { from, amount })
     }
 
-    /// An attacker UTXO in an asset of the transaction or a fresh one, worth up to the largest output.
-    fn draw_add_input(&self, transaction: &FinalTransaction, _: &UtxoMap, rng: &mut TestRng) -> Option<Mutation> {
+    /// An attacker UTXO worth up to the largest output.
+    fn draw_add_input(&self, transaction: &FinalTransaction<T>, _: &UtxoMap, rng: &mut TestRng) -> Option<Mutation<T>> {
         let largest = transaction
             .outputs()
             .iter()
-            .map(|output| output.amount)
+            .map(PartialOutputTrait::amount)
             .max()
             .unwrap_or(0);
 
-        Some(Mutation::AddInput {
-            asset: Self::draw_asset(transaction, None, rng),
-            amount: self.draw_amount(largest.max(1), rng),
-        })
+        Some(Mutation::Target(T::draw_added_input(transaction, rng, |rng| {
+            self.draw_amount(largest.max(1), rng)
+        })))
     }
 
-    fn draw_swap_inputs(&self, transaction: &FinalTransaction, map: &UtxoMap, rng: &mut TestRng) -> Option<Mutation> {
+    fn draw_swap_inputs(
+        &self,
+        transaction: &FinalTransaction<T>,
+        map: &UtxoMap,
+        rng: &mut TestRng,
+    ) -> Option<Mutation<T>> {
         let (first, second) = Self::draw_pair(
             transaction.n_inputs(),
             |position| self.targets_input(position, map),
@@ -255,7 +267,12 @@ impl Mutator {
         Some(Mutation::SwapInputs(first, second))
     }
 
-    fn draw_swap_outputs(&self, transaction: &FinalTransaction, map: &UtxoMap, rng: &mut TestRng) -> Option<Mutation> {
+    fn draw_swap_outputs(
+        &self,
+        transaction: &FinalTransaction<T>,
+        map: &UtxoMap,
+        rng: &mut TestRng,
+    ) -> Option<Mutation<T>> {
         let (first, second) = Self::draw_pair(
             transaction.n_outputs(),
             |position| self.targets_output(position, map),
@@ -273,20 +290,6 @@ impl Mutator {
             .collect();
 
         (!pairs.is_empty()).then(|| pairs[rng.random_range(0..pairs.len())])
-    }
-
-    /// An asset of the transaction other than `except`, or a fresh one.
-    fn draw_asset(transaction: &FinalTransaction, except: Option<AssetId>, rng: &mut TestRng) -> AssetId {
-        let others: Vec<AssetId> = Self::assets(transaction)
-            .into_iter()
-            .filter(|asset| Some(*asset) != except)
-            .collect();
-
-        if others.is_empty() || rng.random_range(0..100) < FRESH_ASSET_PERCENT {
-            AssetId::from_byte_array(rng.random())
-        } else {
-            others[rng.random_range(0..others.len())]
-        }
     }
 
     /// Boundaries (1, all, all but 1), program literals, or a random part of `available`.
@@ -313,15 +316,15 @@ impl Mutator {
         }
     }
 
-    /// Target output pairs value can be transferred between: the same asset and a spendable amount.
-    fn transfers(&self, transaction: &FinalTransaction, map: &UtxoMap) -> Vec<(usize, usize)> {
+    /// Target output pairs value can be transferred between, e.g. of the same asset, with a spendable amount.
+    fn transfers(&self, transaction: &FinalTransaction<T>, map: &UtxoMap) -> Vec<(usize, usize)> {
         let outputs = transaction.outputs();
 
         (0..outputs.len())
             .flat_map(|from| (0..outputs.len()).map(move |to| (from, to)))
             .filter(|&(from, to)| {
                 from != to
-                    && outputs[from].asset == outputs[to].asset
+                    && outputs[from].asset() == outputs[to].asset()
                     && Self::spendable(&outputs[from]) > 0
                     && (self.targets_output(from, map) || self.targets_output(to, map))
             })
@@ -329,16 +332,11 @@ impl Mutator {
     }
 
     /// Targeted outputs with something to pay.
-    fn funded_outputs(&self, transaction: &FinalTransaction, map: &UtxoMap) -> Vec<usize> {
+    fn funded_outputs(&self, transaction: &FinalTransaction<T>, map: &UtxoMap) -> Vec<usize> {
         (0..transaction.n_outputs())
             .filter(|position| self.targets_output(*position, map))
-            .filter(|position| transaction.outputs()[*position].amount > 0)
+            .filter(|position| transaction.outputs()[*position].amount() > 0)
             .collect()
-    }
-
-    /// An output with a blinding key keeps 1, since a range proof can't commit to 0.
-    fn spendable(output: &PartialOutput) -> u64 {
-        output.amount.saturating_sub(u64::from(output.blinding_key.is_some()))
     }
 
     fn targets_output(&self, position: usize, map: &UtxoMap) -> bool {
@@ -355,27 +353,14 @@ impl Mutator {
                 .is_some_and(|template| self.target_inputs.contains(&template))
     }
 
-    /// The assets of the inputs and outputs.
-    fn assets(transaction: &FinalTransaction) -> Vec<AssetId> {
-        let inputs = transaction
-            .inputs()
-            .iter()
-            .filter_map(|input| input.partial_input.asset_and_amount().map(|(asset, _)| asset));
-        let mut assets: Vec<AssetId> = inputs
-            .chain(transaction.outputs().iter().map(|output| output.asset))
-            .collect();
-
-        assets.sort_unstable();
-        assets.dedup();
-
-        assets
-    }
-
     /// Outputs a program locks and the fee outputs.
-    fn find_target_outputs(transaction: &FinalTransaction, program_scenarios: &[FuzzProgramScenario]) -> Vec<usize> {
+    fn find_target_outputs(
+        transaction: &FinalTransaction<T>,
+        program_scenarios: &[FuzzProgramScenario<T>],
+    ) -> Vec<usize> {
         (0..transaction.n_outputs())
             .filter(|index| {
-                transaction.outputs()[*index].script_pubkey.is_empty()
+                transaction.outputs()[*index].is_fee()
                     || program_scenarios
                         .iter()
                         .any(|program_scenario| program_scenario.locks(*index))
@@ -384,7 +369,10 @@ impl Mutator {
     }
 
     /// Inputs a program spends.
-    fn find_target_inputs(transaction: &FinalTransaction, program_scenarios: &[FuzzProgramScenario]) -> Vec<usize> {
+    fn find_target_inputs(
+        transaction: &FinalTransaction<T>,
+        program_scenarios: &[FuzzProgramScenario<T>],
+    ) -> Vec<usize> {
         (0..transaction.n_inputs())
             .filter(|index| {
                 program_scenarios
@@ -395,7 +383,7 @@ impl Mutator {
     }
 
     /// Program literals that fit a `u64`.
-    fn literals(program_scenarios: &[FuzzProgramScenario]) -> Vec<u64> {
+    fn literals(program_scenarios: &[FuzzProgramScenario<T>]) -> Vec<u64> {
         program_scenarios
             .iter()
             .flat_map(FuzzProgramScenario::literals)
@@ -403,14 +391,18 @@ impl Mutator {
             .collect()
     }
 
-    fn locktime(transaction: &FinalTransaction) -> Result<u32, SetupError> {
-        let (pst, _) = transaction
-            .extract_pset()
-            .map_err(|err| SetupError::Transaction(err.to_string()))?;
+    /// The template's locktime, checking that the template can be extracted.
+    fn locktime(transaction: &FinalTransaction<T>) -> Result<u32, SetupError> {
+        transaction
+            .extract_pst()
+            .map_err(|error| SetupError::Transaction(error.to_string()))?;
 
-        Ok(pst
-            .extract_tx()
-            .map_or(0, |transaction| transaction.lock_time.to_consensus_u32()))
+        Ok(transaction.locktime().to_consensus_u32())
+    }
+
+    /// What can be taken from `output` and still leave a valid output.
+    fn spendable(output: &T::PartialOutput) -> u64 {
+        output.amount().saturating_sub(output.min_amount())
     }
 }
 
@@ -421,7 +413,9 @@ mod tests {
 
     use proptest::test_runner::RngAlgorithm;
 
-    use smplx_sdk::elements::{ElementsNetwork, IssuanceInput, PartialInput, Signer, Utxo};
+    use smplx_sdk::elements::{
+        ElementsNetwork, FinalTransaction, IssuanceInput, PartialInput, PartialOutput, Signer, Utxo,
+    };
 
     use crate::config::DEFAULT_TEST_MNEMONIC;
 

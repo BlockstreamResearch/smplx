@@ -10,7 +10,9 @@ use simplicityhl::simplicity::jet::JetEnvironment;
 
 use crate::provider::NetworkConvertError;
 use crate::transaction::hooks::{PartialInputHooks, PartialOutputHooks};
-use crate::transaction::traits::{PartialInputTrait, PartialOutputTrait, UtxoTrait};
+use crate::transaction::traits::{
+    AddressTrait, LockTimeTrait, PartialInputTrait, PartialOutputTrait, SequenceTrait, UtxoTrait,
+};
 
 use super::bitcoin::Bitcoin;
 use super::elements::Elements;
@@ -94,6 +96,8 @@ pub trait Target: sealed::TargetHooks + Copy + Debug + Default + Send + Sync + '
     /// doesn't report any estimate: the default minimum relay fee rate of the chain's node. On
     /// Elements 100 sats/kvb, on Bitcoin 1,000.
     const DEFAULT_FEE_RATE: f32;
+    /// Whether outputs carry assets: `true` on Elements, `false` on Bitcoin.
+    const HAS_ASSETS: bool;
 
     /// The networks of the chain.
     type Network: Copy + Debug + Eq + Hash + FromStr<Err = NetworkConvertError> + Into<NetworkKind> + Send + Sync;
@@ -110,11 +114,11 @@ pub trait Target: sealed::TargetHooks + Copy + Debug + Default + Send + Sync + '
     /// A script.
     type Script: Clone + Debug + Eq;
     /// An address.
-    type Address: Clone + Debug + Display;
+    type Address: Clone + Debug + Display + AddressTrait<Self>;
     /// An input sequence.
-    type Sequence: Copy + Debug + Eq;
+    type Sequence: Copy + Debug + Eq + SequenceTrait;
     /// A transaction locktime.
-    type LockTime: Copy + Debug + Eq;
+    type LockTime: Copy + Debug + Eq + LockTimeTrait;
     /// A partially signed transaction.
     type Pst: Clone + Debug;
     /// The environment Simplicity programs run in.

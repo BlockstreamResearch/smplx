@@ -292,7 +292,10 @@ impl<T: Target> FinalTransaction<T> {
     }
 
     /// The unsigned PST, blinded on Elements.
-    pub(crate) fn extract_pst(&self) -> Result<T::Pst, FinalTransactionError> {
+    ///
+    /// # Errors
+    /// Returns a [`FinalTransactionError`] when the transaction can't be extracted.
+    pub fn extract_pst(&self) -> Result<T::Pst, FinalTransactionError> {
         T::extract_pst(self)
     }
 

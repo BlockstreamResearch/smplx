@@ -1,8 +1,9 @@
 use simplex::elements::{
-    AssetId, FinalTransaction, FuzzMode, OutPoint, PartialInput, PartialOutput, ProgramInput, TestContext, Txid, Utxo,
+    AssetId, FinalTransaction, FuzzMode, OutPoint, PartialInput, PartialOutput, ProgramInput, Scenario, TestContext,
+    Txid, Utxo,
 };
 
-use simplex::fuzz::{Expect, Scenario};
+use simplex::fuzz::Expect;
 use simplex::simplicityhl::WitnessValues;
 
 use simplex_fixtures::artifacts::counter::CounterProgram;

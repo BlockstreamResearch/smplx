@@ -1,9 +1,9 @@
 use simplex::elements::{
-    AssetId, FinalTransaction, FuzzMode, LockTime, OutPoint, PartialInput, PartialOutput, Script, Sequence,
-    TestContext, Utxo,
+    AssetId, FinalTransaction, FuzzCase, FuzzMode, LockTime, Mutation, OutPoint, PartialInput, PartialOutput, Scenario,
+    Script, Sequence, TestContext, Utxo,
 };
 
-use simplex::fuzz::{Expect, FuzzCase, Mutation, Mutations, Scenario};
+use simplex::fuzz::{Expect, Mutations};
 
 use simplex_fixtures::artifacts::conserving_vault::ConservingVaultProgram;
 use simplex_fixtures::artifacts::dummy_accept::DummyAcceptProgram;

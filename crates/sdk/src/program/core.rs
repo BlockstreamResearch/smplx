@@ -12,6 +12,7 @@ use simplicityhl::{CompiledProgram, UnstableFeatures};
 use crate::global::GlobalConfig;
 use crate::program::logger::ProgramLogger;
 use crate::target::Target;
+use crate::transaction::AddressTrait;
 use crate::utils::{check_budget, tap_data_hash, tr_unspendable_key};
 
 use super::error::ProgramError;
@@ -409,7 +410,7 @@ impl<T: Target> Program<T> {
     /// Panics if the program doesn't compile.
     #[must_use]
     pub fn get_script_pubkey(&self, network: &T::Network) -> T::Script {
-        T::address_script(&self.get_tr_address(network))
+        self.get_tr_address(network).script_pubkey()
     }
 
     /// The SHA-256 hash of [`Program::get_script_pubkey`], as Esplora's `scripthash` endpoints

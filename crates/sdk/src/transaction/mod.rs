@@ -44,5 +44,5 @@ pub use core::{FinalInput, FinalTransaction};
 pub use error::{FinalTransactionError, PartialInputError, UtxoError, WitnessWrappingError};
 pub use program_input::ProgramInput;
 pub use required_signature::{NativeSignature, ProgramSignature, RequiredSignature, SigMessage};
-pub use traits::{PartialInputTrait, PartialOutputTrait, UtxoTrait};
+pub use traits::{AddressTrait, LockTimeTrait, PartialInputTrait, PartialOutputTrait, SequenceTrait, UtxoTrait};
 pub use tx_receipt::TxReceipt;

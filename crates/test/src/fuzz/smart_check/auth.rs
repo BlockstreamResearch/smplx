@@ -5,23 +5,28 @@ use simplicityhl::num::U256;
 use simplicityhl::value::ValueConstructible;
 use simplicityhl::{Value, WitnessNameToValueMap, WitnessValues};
 
-use smplx_sdk::elements::{FinalTransaction, Wallet};
-use smplx_sdk::transaction::{RequiredSignature, SigMessage};
+use smplx_sdk::target::Target;
+use smplx_sdk::transaction::{FinalTransaction, RequiredSignature, SigMessage};
+use smplx_sdk::wallet::Wallet;
 
 use crate::execution::SetupError;
 use crate::execution::SignedTransaction;
 
 /// Checks that an accepted spend depends on its signatures.
-pub(crate) struct AuthCheck<'a> {
-    wallet: &'a Wallet,
-    attacker: &'a Wallet,
-    transaction: &'a FinalTransaction,
+pub(crate) struct AuthCheck<'a, T: Target> {
+    wallet: &'a Wallet<T>,
+    attacker: &'a Wallet<T>,
+    transaction: &'a FinalTransaction<T>,
     signed_inputs: Vec<(usize, &'a str)>,
 }
 
-impl<'a> AuthCheck<'a> {
+impl<'a, T: Target> AuthCheck<'a, T> {
     /// `None` when no program input requests a signature. Each signed input comes with its signature's witness name.
-    pub(crate) fn new(wallet: &'a Wallet, attacker: &'a Wallet, transaction: &'a FinalTransaction) -> Option<Self> {
+    pub(crate) fn new(
+        wallet: &'a Wallet<T>,
+        attacker: &'a Wallet<T>,
+        transaction: &'a FinalTransaction<T>,
+    ) -> Option<Self> {
         let signed_inputs: Vec<(usize, &str)> = transaction
             .inputs()
             .iter()
@@ -68,7 +73,7 @@ impl<'a> AuthCheck<'a> {
     }
 
     /// The attacker also swaps any key the contract reads from the witness.
-    fn with_attacker_key(&self) -> FinalTransaction {
+    fn with_attacker_key(&self) -> FinalTransaction<T> {
         let own_key = Self::key_value(self.wallet);
         let attacker_key = Self::key_value(self.attacker);
 
@@ -100,7 +105,7 @@ impl<'a> AuthCheck<'a> {
     }
 
     /// Each signed input signs what it would sign for a transaction with a different sighash.
-    fn replayed(&self) -> FinalTransaction {
+    fn replayed(&self) -> FinalTransaction<T> {
         let mut transaction = self.transaction.clone();
 
         for &(index, _) in &self.signed_inputs {
@@ -121,7 +126,7 @@ impl<'a> AuthCheck<'a> {
         transaction
     }
 
-    fn accepted_inputs(&self, wallet: &Wallet, transaction: &FinalTransaction) -> Result<Vec<usize>, SetupError> {
+    fn accepted_inputs(&self, wallet: &Wallet<T>, transaction: &FinalTransaction<T>) -> Result<Vec<usize>, SetupError> {
         let signed = SignedTransaction::new(wallet, transaction)?;
         let mut accepted = Vec::new();
 
@@ -134,7 +139,7 @@ impl<'a> AuthCheck<'a> {
         Ok(accepted)
     }
 
-    fn key_value(wallet: &Wallet) -> Value {
+    fn key_value(wallet: &Wallet<T>) -> Value {
         Value::u256(U256::from_byte_array(wallet.get_schnorr_public_key().serialize()))
     }
 }

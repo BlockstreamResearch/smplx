@@ -4,6 +4,30 @@ use crate::target::Target;
 
 use super::error::UtxoError;
 
+/// An address on target `T`.
+pub trait AddressTrait<T: Target> {
+    /// The script this address locks outputs with.
+    fn script_pubkey(&self) -> T::Script;
+}
+
+/// A locktime on any target.
+pub trait LockTimeTrait: Sized {
+    /// The locktime a transaction encodes as `locktime`.
+    fn from_consensus(locktime: u32) -> Self;
+
+    /// The value a transaction encodes.
+    fn to_consensus_u32(self) -> u32;
+}
+
+/// A sequence on any target.
+pub trait SequenceTrait: Sized {
+    /// The sequence a transaction encodes as `sequence`.
+    fn from_consensus(sequence: u32) -> Self;
+
+    /// The value a transaction encodes.
+    fn to_consensus_u32(self) -> u32;
+}
+
 /// An unspent output on target `T`, for code generic over the target.
 pub trait UtxoTrait<T: Target>: Sized {
     /// A UTXO of `amount` with an explicit amount, locked by `script`. On Elements the asset is
@@ -34,6 +58,9 @@ pub trait PartialInputTrait<T: Target>: Sized {
     /// The amount of the spent UTXO, `None` when it is unknown, as for a confidential Elements
     /// output without unblinding secrets.
     fn amount(&self) -> Option<u64>;
+
+    /// The asset of the spent UTXO, `None` on a target without assets or when the asset is unknown.
+    fn asset(&self) -> Option<[u8; 32]>;
 
     /// The script of the spent UTXO.
     fn script_pubkey(&self) -> &T::Script;
@@ -82,4 +109,14 @@ pub trait PartialOutputTrait<T: Target>: Sized {
 
     /// The amount this output pays, to change in place.
     fn amount_mut(&mut self) -> &mut u64;
+
+    /// The asset this output pays in, `None` on a target without assets.
+    fn asset(&self) -> Option<[u8; 32]>;
+
+    /// Whether this output pays the fee.
+    fn is_fee(&self) -> bool;
+
+    /// The smallest amount this output can pay: 1 on Elements under a blinding key, since a range
+    /// proof can't commit to 0.
+    fn min_amount(&self) -> u64;
 }
