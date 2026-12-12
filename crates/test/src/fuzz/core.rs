@@ -384,11 +384,11 @@ impl FailurePersistence for SkipSetupErrors {
 mod tests {
     use proptest::test_runner::RngSeed;
 
-    use smplx_sdk::elements::{ElementsNetwork, EsploraProvider};
+    use smplx_sdk::elements::{Elements, ElementsNetwork, EsploraProvider};
     use smplx_sdk::global::Verbosity;
 
     use crate::config::{DEFAULT_TEST_MNEMONIC, EsploraConfig, FuzzConfig, TestConfig};
-    use crate::context::TestContext;
+    use crate::context::{InitMode, TestContext};
 
     use super::*;
 
@@ -410,7 +410,7 @@ mod tests {
 
         let test_name = "crate::fuzz_test";
         let source_file = "src/fuzz_test.any";
-        let context = TestContext::from_config(config)
+        let context = TestContext::<InitMode<Elements>>::from_config(config)
             .unwrap()
             .fuzz(test_name, source_file)
             .unwrap();
@@ -432,7 +432,7 @@ mod tests {
 
     #[test]
     fn fuzz_network_defaults_to_regtest() {
-        let context = TestContext::from_config(TestConfig::default())
+        let context = TestContext::<InitMode<Elements>>::from_config(TestConfig::default())
             .unwrap()
             .fuzz("crate::default_network_fuzz_test", file!())
             .unwrap();
@@ -458,7 +458,7 @@ mod tests {
             ..Default::default()
         };
 
-        let context = TestContext::from_config(config)
+        let context = TestContext::<InitMode<Elements>>::from_config(config)
             .unwrap()
             .fuzz("crate::custom_fuzz_test", file!())
             .unwrap();
@@ -490,7 +490,7 @@ mod tests {
 
     #[test]
     fn engine_can_be_built_repeatedly_from_one_context() {
-        let context = TestContext::from_config(TestConfig::default())
+        let context = TestContext::<InitMode<Elements>>::from_config(TestConfig::default())
             .unwrap()
             .fuzz("crate::repeated_engine_fuzz_test", file!())
             .unwrap();

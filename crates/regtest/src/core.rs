@@ -6,7 +6,7 @@ use smplx_sdk::wallet::Wallet;
 use crate::RegtestConfig;
 use crate::client::RegtestClient;
 use crate::error::RegtestError;
-use crate::hooks::RegtestHooks;
+use crate::target::RegtestTarget;
 
 pub struct Regtest {}
 
@@ -20,7 +20,7 @@ impl Regtest {
     ///
     /// # Panics
     /// Panics if the indexer fails to index the funding within 10 seconds.
-    pub fn from_config<T: RegtestHooks>(config: &RegtestConfig) -> Result<(RegtestClient, Wallet<T>), RegtestError> {
+    pub fn from_config<T: RegtestTarget>(config: &RegtestConfig) -> Result<(RegtestClient, Wallet<T>), RegtestError> {
         let client = RegtestClient::new::<T>(config);
 
         let provider = Box::new(SimplexProvider::<T>::new(
@@ -39,7 +39,7 @@ impl Regtest {
         Ok((client, wallet))
     }
 
-    fn wait_for_indexer<T: RegtestHooks>(wallet: &Wallet<T>) -> Result<(), RegtestError> {
+    fn wait_for_indexer<T: RegtestTarget>(wallet: &Wallet<T>) -> Result<(), RegtestError> {
         let mut attempts = 0;
 
         while wallet.get_utxos()?.is_empty() {

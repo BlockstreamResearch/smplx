@@ -4,14 +4,14 @@ use smplx_sdk::utils::btc2sat;
 
 use crate::config::MAX_BITCOINS_ON_BITCOIN;
 use crate::error::RegtestError;
-use crate::hooks::RegtestHooks;
+use crate::target::RegtestTarget;
 
 /// The bitcoins a regtest coinbase pays below the first halving, at height 150.
 const COINBASE_BITCOINS: u64 = 50;
 /// The confirmations a coinbase needs before the wallet can spend the coinbase.
 const COINBASE_MATURITY: u64 = 100;
 
-impl RegtestHooks for Bitcoin {
+impl RegtestTarget for Bitcoin {
     const NODE_BIN: &'static str = "bitcoind-simplicity";
     const ELECTRS_BIN: &'static str = "electrs-bitcoin";
     // The plain electrs build predates `--zmq-addr`

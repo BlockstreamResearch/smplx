@@ -3,9 +3,9 @@ use smplx_sdk::target::Elements;
 use smplx_sdk::utils::btc2sat;
 
 use crate::error::RegtestError;
-use crate::hooks::RegtestHooks;
+use crate::target::RegtestTarget;
 
-impl RegtestHooks for Elements {
+impl RegtestTarget for Elements {
     const NODE_BIN: &'static str = "elementsd";
     const ELECTRS_BIN: &'static str = "electrs";
     const ELECTRS_ZMQ: bool = true;

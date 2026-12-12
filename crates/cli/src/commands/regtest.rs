@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use smplx_regtest::Regtest as RegtestRunner;
-use smplx_regtest::{Miner, RegtestConfig, RegtestHooks};
+use smplx_regtest::{Miner, RegtestConfig, RegtestTarget};
 use smplx_sdk::target::{Bitcoin, Elements, TargetKind};
 
 use crate::commands::error::CommandError;
@@ -24,7 +24,7 @@ impl Regtest {
         }
     }
 
-    fn run_on<T: RegtestHooks>(config: &RegtestConfig) -> Result<(), CommandError> {
+    fn run_on<T: RegtestTarget>(config: &RegtestConfig) -> Result<(), CommandError> {
         // The client will be killed automatically via the Drop trait implementation
         let (client, wallet) = RegtestRunner::from_config::<T>(config)?;
 

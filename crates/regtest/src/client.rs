@@ -10,7 +10,7 @@ use sha2::Sha256;
 
 use crate::RegtestConfig;
 use crate::error::RegtestError;
-use crate::hooks::RegtestHooks;
+use crate::target::RegtestTarget;
 
 /// Client for managing the background node and `electrs` indexer of a regtest.
 pub struct RegtestClient {
@@ -26,7 +26,7 @@ impl RegtestClient {
     /// # Panics
     /// Panics if binding to a local ZMQ port fails, or if starting the node executables fails.
     #[must_use]
-    pub fn new<T: RegtestHooks>(config: &RegtestConfig) -> Self {
+    pub fn new<T: RegtestTarget>(config: &RegtestConfig) -> Self {
         let zmq_addr = T::ELECTRS_ZMQ.then(Self::get_zmq_addr);
         let node = Self::create_node::<T>(zmq_addr.as_deref(), config);
         let electrs = Self::create_electrs_node::<T>(&node, zmq_addr.as_deref(), config);
@@ -97,7 +97,7 @@ impl RegtestClient {
             .to_string()
     }
 
-    fn create_node<T: RegtestHooks>(zmq_addr: Option<&str>, config: &RegtestConfig) -> BitcoinD {
+    fn create_node<T: RegtestTarget>(zmq_addr: Option<&str>, config: &RegtestConfig) -> BitcoinD {
         let mut conf = Conf::default();
         let mut bin_args: Vec<String> = T::NODE_ARGS.iter().map(ToString::to_string).collect();
 
@@ -130,7 +130,7 @@ impl RegtestClient {
         BitcoinD::with_conf(T::NODE_BIN, &conf).unwrap()
     }
 
-    fn create_electrs_node<T: RegtestHooks>(
+    fn create_electrs_node<T: RegtestTarget>(
         node: &BitcoinD,
         zmq_addr: Option<&str>,
         config: &RegtestConfig,

@@ -4,7 +4,7 @@ use smplx_sdk::target::Target;
 use crate::error::RegtestError;
 
 /// What a target's regtest needs: the node pair to start and the way to fund the wallet.
-pub trait RegtestHooks: Target {
+pub trait RegtestTarget: Target {
     /// The node binary, looked up on `PATH`.
     const NODE_BIN: &'static str;
     /// The Esplora indexer binary, looked up on `PATH`.

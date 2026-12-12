@@ -47,6 +47,7 @@
 //! Failing cases aren't shrunk. The number of cases, the seed and the network come from the
 //! `[test.fuzz]` section of `Simplex.toml`.
 
+mod bitcoin;
 mod case;
 mod common;
 mod core;
@@ -68,7 +69,7 @@ pub use proptest;
 
 pub use case::{Expect, FuzzCase};
 pub use core::SimplexFuzzEngine;
-pub use mutations::{ElementsMutation, Mutation, Mutations};
+pub use mutations::{BitcoinMutation, ElementsMutation, Mutation, Mutations};
 pub use program::{FuzzProgram, FuzzProgramTrait};
 pub use program_scenario::FuzzProgramScenarioBuilder;
 pub use program_strategy::FuzzProgramValues;

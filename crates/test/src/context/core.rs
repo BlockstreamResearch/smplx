@@ -1,14 +1,15 @@
 use std::marker::PhantomData;
 use std::path::PathBuf;
+use std::str::FromStr;
 
-use proptest::test_runner::Config as ProptestConfig;
+use proptest::test_runner::{Config as ProptestConfig, FileFailurePersistence, RngSeed};
 
 use electrsd::bitcoind::bitcoincore_rpc::Auth;
 
 use simplicityhl::WitnessValues;
 
 use smplx_regtest::client::RegtestClient;
-use smplx_regtest::{Regtest, RegtestHooks};
+use smplx_regtest::{Regtest, RegtestTarget};
 use smplx_sdk::global::GlobalConfig;
 use smplx_sdk::program::Program;
 use smplx_sdk::program::logger::ProgramLogger;
@@ -21,6 +22,7 @@ use smplx_sdk::wallet::Wallet;
 use crate::config::TestConfig;
 use crate::error::TestError;
 use crate::execution::{Outcome, Rejection, SignedTransaction};
+use crate::fuzz::{FuzzTarget, Scenario, SimplexFuzzEngine};
 use crate::network_utils::NetworkUtils;
 
 pub use sealed::ContextMode;
@@ -105,9 +107,26 @@ impl<T: Target> TestContext<InitMode<T>> {
     }
 }
 
-impl<T: RegtestHooks> TestContext<InitMode<T>> {
+impl<T: RegtestTarget> TestContext<InitMode<T>> {
     pub fn regular(self) -> Result<TestContext<RegularMode<T>>, TestError> {
         let mode = RegularMode::setup(self.get_config())?;
+
+        Ok(TestContext {
+            config: self.config,
+            mode,
+        })
+    }
+
+    /// Switches to [`FuzzMode`]; no node is started.
+    ///
+    /// # Errors
+    /// Returns [`TestError::BadNetworkName`] when `[test.fuzz]` names a network the target doesn't have.
+    pub fn fuzz(
+        self,
+        test_name: &'static str,
+        source_file: &'static str,
+    ) -> Result<TestContext<FuzzMode<T>>, TestError> {
+        let mode = FuzzMode::setup(self.get_config(), test_name, source_file)?;
 
         Ok(TestContext {
             config: self.config,
@@ -189,6 +208,19 @@ impl<T: Target> TestContext<RegularMode<T>> {
 }
 
 impl<T: Target> TestContext<FuzzMode<T>> {
+    /// Builds a fuzz engine for `scenario` with this context's proptest configuration and a fresh
+    /// copy of the default wallet, so it can be called repeatedly.
+    pub fn engine(&self, scenario: Scenario<T>) -> SimplexFuzzEngine<T>
+    where
+        T: FuzzTarget,
+    {
+        SimplexFuzzEngine::new(
+            self.mode.proptest_config.clone(),
+            self.create_wallet(self.config.mnemonic.as_str()),
+            scenario,
+        )
+    }
+
     pub fn create_wallet(&self, mnemonic: &str) -> Wallet<T> {
         Wallet::from_mnemonic(mnemonic, *self.get_network())
     }
@@ -336,7 +368,7 @@ impl<M: ContextMode> TestContext<M> {
     }
 }
 
-impl<T: RegtestHooks> RegularMode<T> {
+impl<T: RegtestTarget> RegularMode<T> {
     fn setup(config: &TestConfig) -> Result<Self, TestError> {
         let Some(esplora) = config.esplora.clone() else {
             // simplex inner network
@@ -398,5 +430,127 @@ impl<T: Target> Drop for RegularMode<T> {
         if let Some(client) = &mut self._client {
             let _ = client.kill();
         }
+    }
+}
+
+impl<T: RegtestTarget> FuzzMode<T> {
+    fn setup(config: &TestConfig, test_name: &'static str, source_file: &'static str) -> Result<Self, TestError> {
+        const FUZZ_FAILURES_DIRECTORY_NAME: &str = "fuzz-failures";
+
+        let mut proptest_config = ProptestConfig {
+            verbose: config.verbosity as u32,
+            test_name: Some(test_name),
+            fork: false,
+            max_shrink_iters: 0,
+            source_file: Some(source_file),
+            ..ProptestConfig::default()
+        };
+
+        if let Some(persistence) = proptest_config.failure_persistence.as_mut() {
+            *persistence = Box::new(FileFailurePersistence::SourceParallel(FUZZ_FAILURES_DIRECTORY_NAME));
+        }
+
+        let mut network = T::regtest_network();
+
+        if let Some(fuzz_config) = config.fuzz.as_ref() {
+            if let Some(cases) = fuzz_config.cases {
+                proptest_config.cases = cases;
+            }
+
+            if let Some(seed) = fuzz_config.seed {
+                proptest_config.rng_seed = RngSeed::Fixed(seed);
+            }
+
+            if let Some(net) = fuzz_config.network.as_ref() {
+                network = T::Network::from_str(net.as_str())?;
+            }
+        }
+
+        let wallet = Wallet::from_mnemonic(config.mnemonic.as_str(), network);
+
+        Ok(Self {
+            proptest_config,
+            wallet,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use smplx_sdk::elements::Elements;
+    use smplx_sdk::provider::NetworkConvertError;
+    use smplx_sdk::target::TargetKind;
+
+    use super::*;
+
+    #[test]
+    fn invalid_network_returns_error() {
+        let config = r#"
+            mnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+            bitcoins = 10000
+
+            [esplora]
+            url = "http://localhost:3000"
+            network = "InvalidNetwork"
+        "#;
+
+        let path = std::env::temp_dir().join("smplx_test_invalid_network.toml");
+        fs::write(&path, config).unwrap();
+
+        let result = TestContext::<InitMode<Elements>>::new(path.clone()).and_then(TestContext::regular);
+        fs::remove_file(path).unwrap();
+        let Err(e) = result else {
+            panic!("expected BadNetworkName error")
+        };
+        assert!(
+            matches!(e, TestError::BadNetworkName(NetworkConvertError::BadNetworkName(ref s)) if s == "InvalidNetwork"),
+            "expected BadNetworkName, got: {e}"
+        );
+    }
+
+    #[test]
+    fn invalid_fuzz_network_returns_error() {
+        let config = TestConfig {
+            fuzz: Some(crate::config::FuzzConfig {
+                network: Some("InvalidNetwork".to_string()),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+
+        let result = TestContext::<InitMode<Elements>>::from_config(config)
+            .unwrap()
+            .fuzz("invalid_fuzz_network_returns_error", file!());
+        let Err(e) = result else {
+            panic!("expected BadNetworkName error")
+        };
+        assert!(
+            matches!(e, TestError::BadNetworkName(NetworkConvertError::BadNetworkName(ref s)) if s == "InvalidNetwork"),
+            "expected BadNetworkName, got: {e}"
+        );
+    }
+
+    #[test]
+    fn target_mismatch_returns_error() {
+        let config = TestConfig {
+            target: TargetKind::Bitcoin,
+            ..Default::default()
+        };
+
+        let Err(e) = TestContext::<InitMode<Elements>>::from_config(config) else {
+            panic!("expected TargetMismatch error")
+        };
+        assert!(
+            matches!(
+                e,
+                TestError::TargetMismatch {
+                    config: TargetKind::Bitcoin,
+                    test: TargetKind::Elements
+                }
+            ),
+            "expected TargetMismatch, got: {e}"
+        );
     }
 }
