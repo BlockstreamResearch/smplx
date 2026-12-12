@@ -35,6 +35,15 @@ pub trait PartialInputTrait<T: Target>: Sized {
     /// output without unblinding secrets.
     fn amount(&self) -> Option<u64>;
 
+    /// The script of the spent UTXO.
+    fn script_pubkey(&self) -> &T::Script;
+
+    /// The script of the spent UTXO, to change in place.
+    fn script_pubkey_mut(&mut self) -> &mut T::Script;
+
+    /// The SHA-256 hash of [`script_pubkey`](Self::script_pubkey).
+    fn script_hash(&self) -> [u8; 32];
+
     /// The sequence of this input, `None` for the default.
     fn sequence(&self) -> Option<T::Sequence>;
 
@@ -60,7 +69,13 @@ pub trait PartialOutputTrait<T: Target>: Sized {
     fn new_metadata(data: &[u8]) -> Self;
 
     /// The script this output pays to.
-    fn script(&self) -> &T::Script;
+    fn script_pubkey(&self) -> &T::Script;
+
+    /// The script this output pays to, to change in place.
+    fn script_pubkey_mut(&mut self) -> &mut T::Script;
+
+    /// The SHA-256 hash of [`script_pubkey`](Self::script_pubkey).
+    fn script_hash(&self) -> [u8; 32];
 
     /// The amount this output pays.
     fn amount(&self) -> u64;

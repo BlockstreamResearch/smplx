@@ -6,6 +6,7 @@ use crate::provider::elements::ElementsNetwork;
 use crate::target::Elements;
 use crate::transaction::UtxoError;
 use crate::transaction::traits::{PartialInputTrait, PartialOutputTrait, UtxoTrait};
+use crate::utils::hash_script;
 
 use super::{PartialInput, PartialOutput, Utxo};
 
@@ -40,6 +41,18 @@ impl PartialInputTrait<Elements> for PartialInput {
         self.asset_and_amount().map(|(_, amount)| amount)
     }
 
+    fn script_pubkey(&self) -> &Script {
+        &self.witness_utxo.script_pubkey
+    }
+
+    fn script_pubkey_mut(&mut self) -> &mut Script {
+        &mut self.witness_utxo.script_pubkey
+    }
+
+    fn script_hash(&self) -> [u8; 32] {
+        hash_script(self.witness_utxo.script_pubkey.as_bytes())
+    }
+
     fn sequence(&self) -> Option<Sequence> {
         self.sequence
     }
@@ -66,8 +79,16 @@ impl PartialOutputTrait<Elements> for PartialOutput {
         Self::new_metadata(data)
     }
 
-    fn script(&self) -> &Script {
+    fn script_pubkey(&self) -> &Script {
         &self.script_pubkey
+    }
+
+    fn script_pubkey_mut(&mut self) -> &mut Script {
+        &mut self.script_pubkey
+    }
+
+    fn script_hash(&self) -> [u8; 32] {
+        hash_script(self.script_pubkey.as_bytes())
     }
 
     fn amount(&self) -> u64 {

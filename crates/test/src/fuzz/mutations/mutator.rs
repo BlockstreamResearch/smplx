@@ -4,7 +4,7 @@ use rand::RngExt;
 
 use simplicityhl::elements::{AssetId, LockTime, Sequence};
 
-use smplx_sdk::elements::FinalTransaction;
+use smplx_sdk::elements::{FinalTransaction, PartialOutput};
 
 use crate::execution::SetupError;
 use crate::fuzz::mutations::{Mutation, Mutations, UtxoMap};
@@ -149,7 +149,7 @@ impl Mutator {
         }
 
         let (from, to) = transfers[rng.random_range(0..transfers.len())];
-        let amount = self.draw_amount(transaction.outputs()[from].amount, rng);
+        let amount = self.draw_amount(Self::spendable(&transaction.outputs()[from]), rng);
 
         Some(Mutation::TransferValue { from, to, amount })
     }
@@ -214,14 +214,18 @@ impl Mutator {
 
     /// Takes part of a targeted output for an attacker output.
     fn draw_add_output(&self, transaction: &FinalTransaction, map: &UtxoMap, rng: &mut TestRng) -> Option<Mutation> {
-        let sources = self.funded_outputs(transaction, map);
+        let sources: Vec<usize> = self
+            .funded_outputs(transaction, map)
+            .into_iter()
+            .filter(|position| Self::spendable(&transaction.outputs()[*position]) > 0)
+            .collect();
 
         if sources.is_empty() {
             return None;
         }
 
         let from = sources[rng.random_range(0..sources.len())];
-        let amount = self.draw_amount(transaction.outputs()[from].amount, rng);
+        let amount = self.draw_amount(Self::spendable(&transaction.outputs()[from]), rng);
 
         Some(Mutation::AddOutput { from, amount })
     }
@@ -309,7 +313,7 @@ impl Mutator {
         }
     }
 
-    /// Target output pairs value can be transferred between: the same asset and a nonzero amount.
+    /// Target output pairs value can be transferred between: the same asset and a spendable amount.
     fn transfers(&self, transaction: &FinalTransaction, map: &UtxoMap) -> Vec<(usize, usize)> {
         let outputs = transaction.outputs();
 
@@ -318,7 +322,7 @@ impl Mutator {
             .filter(|&(from, to)| {
                 from != to
                     && outputs[from].asset == outputs[to].asset
-                    && outputs[from].amount > 0
+                    && Self::spendable(&outputs[from]) > 0
                     && (self.targets_output(from, map) || self.targets_output(to, map))
             })
             .collect()
@@ -330,6 +334,11 @@ impl Mutator {
             .filter(|position| self.targets_output(*position, map))
             .filter(|position| transaction.outputs()[*position].amount > 0)
             .collect()
+    }
+
+    /// An output with a blinding key keeps 1, since a range proof can't commit to 0.
+    fn spendable(output: &PartialOutput) -> u64 {
+        output.amount.saturating_sub(u64::from(output.blinding_key.is_some()))
     }
 
     fn targets_output(&self, position: usize, map: &UtxoMap) -> bool {
@@ -410,7 +419,11 @@ mod tests {
     use simplicityhl::elements::confidential::{AssetBlindingFactor, ValueBlindingFactor};
     use simplicityhl::elements::{AssetId, OutPoint, Script, TxOut, TxOutSecrets};
 
-    use smplx_sdk::elements::{IssuanceInput, PartialInput, PartialOutput, Utxo};
+    use proptest::test_runner::RngAlgorithm;
+
+    use smplx_sdk::elements::{ElementsNetwork, IssuanceInput, PartialInput, Signer, Utxo};
+
+    use crate::config::DEFAULT_TEST_MNEMONIC;
 
     use super::*;
 
@@ -432,6 +445,35 @@ mod tests {
         transaction.add_output(PartialOutput::default());
 
         assert!(Mutator::new(Mutations::default(), &transaction, &[]).is_ok());
+    }
+
+    #[test]
+    fn blinded_outputs_are_never_emptied() {
+        let asset = AssetId::default();
+        let blinding_key =
+            Signer::from_mnemonic(DEFAULT_TEST_MNEMONIC, ElementsNetwork::default_regtest()).get_ecdsa_public_key();
+
+        let mut transaction = FinalTransaction::new();
+        transaction.add_input(
+            PartialInput::new(Utxo::explicit(OutPoint::default(), Script::new(), 1000, asset)),
+            None,
+        );
+        transaction.add_output(PartialOutput::new(Script::new(), 500, asset).with_blinding_key(blinding_key));
+        transaction.add_output(PartialOutput::new(Script::new(), 500, asset).with_blinding_key(blinding_key));
+
+        let mutator = Mutator::new(Mutations::none().amounts().layout().everywhere(), &transaction, &[]).unwrap();
+        let mut rng = TestRng::deterministic_rng(RngAlgorithm::ChaCha);
+
+        for _ in 0..500 {
+            let (_, mutated) = mutator.generate(&mut rng);
+
+            assert!(
+                mutated
+                    .outputs()
+                    .iter()
+                    .all(|output| output.blinding_key.is_none() || output.amount > 0)
+            );
+        }
     }
 
     #[test]
