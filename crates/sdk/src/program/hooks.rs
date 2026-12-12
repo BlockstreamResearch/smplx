@@ -34,11 +34,6 @@ pub trait ProgramHooks {
     where
         Self: Target;
 
-    /// The bytes of `script`.
-    fn script_bytes(script: &Self::Script) -> &[u8]
-    where
-        Self: Target;
-
     /// The script `txout` pays to.
     fn output_script(txout: &Self::TxOut) -> &Self::Script
     where

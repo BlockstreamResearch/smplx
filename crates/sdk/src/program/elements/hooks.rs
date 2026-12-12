@@ -56,10 +56,6 @@ impl ProgramHooks for Elements {
         )
     }
 
-    fn script_bytes(script: &Script) -> &[u8] {
-        script.as_bytes()
-    }
-
     fn output_script(txout: &TxOut) -> &Script {
         &txout.script_pubkey
     }

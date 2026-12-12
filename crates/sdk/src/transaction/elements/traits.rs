@@ -6,11 +6,21 @@ use crate::provider::elements::ElementsNetwork;
 use crate::target::Elements;
 use crate::transaction::UtxoError;
 use crate::transaction::traits::{
-    AddressTrait, LockTimeTrait, PartialInputTrait, PartialOutputTrait, SequenceTrait, UtxoTrait,
+    AddressTrait, LockTimeTrait, PartialInputTrait, PartialOutputTrait, ScriptTrait, SequenceTrait, UtxoTrait,
 };
 use crate::utils::hash_script;
 
 use super::{PartialInput, PartialOutput, Utxo};
+
+impl ScriptTrait for Script {
+    fn from_bytes(bytes: Vec<u8>) -> Self {
+        Self::from(bytes)
+    }
+
+    fn as_bytes(&self) -> &[u8] {
+        Self::as_bytes(self)
+    }
+}
 
 impl AddressTrait<Elements> for Address {
     fn script_pubkey(&self) -> Script {

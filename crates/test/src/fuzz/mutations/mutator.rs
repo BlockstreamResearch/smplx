@@ -1,11 +1,11 @@
-use proptest::test_runner::TestRng;
+use proptest::test_runner::{RngAlgorithm, TestRng};
 
 use rand::RngExt;
 
 use smplx_sdk::transaction::{FinalTransaction, LockTimeTrait, PartialOutputTrait, SequenceTrait};
 
 use crate::execution::SetupError;
-use crate::fuzz::mutations::{Mutation, Mutations, UtxoMap};
+use crate::fuzz::mutations::{DrawContext, Mutation, MutationTrait, Mutations, TargetDraw, UtxoMap};
 use crate::fuzz::program_scenario::FuzzProgramScenario;
 use crate::fuzz::program_strategy::Word;
 use crate::fuzz::target::FuzzTarget;
@@ -16,7 +16,13 @@ const LITERAL_PERCENT: u32 = 20;
 /// Sequences that are final or enable the locktime: `MAX`, `ENABLE_LOCKTIME_NO_RBF`, `ENABLE_RBF_NO_LOCKTIME` and zero.
 const SPECIAL_SEQUENCES: [u32; 4] = [0xffff_ffff, 0xffff_fffe, 0xffff_fffd, 0];
 
-type Draw<T> = fn(&Mutator<T>, &FinalTransaction<T>, &UtxoMap, &mut TestRng) -> Option<Mutation<T>>;
+type GenericDraw<T> = fn(&Mutator<T>, &FinalTransaction<T>, &UtxoMap, &mut TestRng) -> Option<Mutation<T>>;
+
+/// A draw of one mutation kind, which finds nothing only when the kind doesn't apply, whatever the randomness.
+enum Draw<T: FuzzTarget> {
+    Generic(GenericDraw<T>),
+    Target(TargetDraw<T, T::SpecificMutation>),
+}
 
 /// Draws the mutations of a case.
 #[derive(Clone, Debug)]
@@ -89,14 +95,46 @@ impl<T: FuzzTarget> Mutator<T> {
         (mutations, transaction)
     }
 
-    /// Whether an enabled kind applies to `transaction`. Timelocks and layout always do.
+    /// Targeted outputs with something to pay.
+    pub(super) fn funded_outputs(&self, transaction: &FinalTransaction<T>, map: &UtxoMap) -> Vec<usize> {
+        (0..transaction.n_outputs())
+            .filter(|position| self.targets_output(*position, map))
+            .filter(|position| transaction.outputs()[*position].amount() > 0)
+            .collect()
+    }
+
+    /// Boundaries (1, all, all but 1), program literals, or a random part of `available`.
+    pub(super) fn draw_amount(&self, available: u64, rng: &mut TestRng) -> u64 {
+        let roll = rng.random_range(0..100);
+        let literals: Vec<u64> = self
+            .literals
+            .iter()
+            .copied()
+            .filter(|amount| (1..=available).contains(amount))
+            .collect();
+
+        if roll < BOUNDARY_PERCENT {
+            let boundaries: Vec<u64> = [1, available, available - 1]
+                .into_iter()
+                .filter(|amount| *amount > 0)
+                .collect();
+
+            boundaries[rng.random_range(0..boundaries.len())]
+        } else if roll < BOUNDARY_PERCENT + LITERAL_PERCENT && !literals.is_empty() {
+            literals[rng.random_range(0..literals.len())]
+        } else {
+            rng.random_range(1..=available)
+        }
+    }
+
+    /// Whether an enabled kind applies to `transaction`, i.e. one of its draws finds a mutation.
     fn applies(&self, transaction: &FinalTransaction<T>) -> bool {
         let map = UtxoMap::new(transaction, &[]);
+        let mut rng = TestRng::deterministic_rng(RngAlgorithm::ChaCha);
 
-        self.mutations.timelocks
-            || self.mutations.layout
-            || (self.mutations.amounts && !self.transfers(transaction, &map).is_empty())
-            || (self.mutations.assets && T::HAS_ASSETS && !self.funded_outputs(transaction, &map).is_empty())
+        self.draws()
+            .into_iter()
+            .any(|draw| self.run(&draw, transaction, &map, &mut rng).is_some())
     }
 
     /// A mutation of a random enabled kind that applies to `transaction`.
@@ -106,7 +144,7 @@ impl<T: FuzzTarget> Mutator<T> {
         while !draws.is_empty() {
             let specific_draw = draws.swap_remove(rng.random_range(0..draws.len()));
 
-            if let Some(mutation) = specific_draw(self, transaction, map, rng) {
+            if let Some(mutation) = self.run(&specific_draw, transaction, map, rng) {
                 return Some(mutation);
             }
         }
@@ -114,16 +152,12 @@ impl<T: FuzzTarget> Mutator<T> {
         None
     }
 
-    /// The draws of the enabled kinds.
+    /// The draws of the enabled kinds, the target's included.
     fn draws(&self) -> Vec<Draw<T>> {
-        let mut draws: Vec<Draw<T>> = Vec::new();
+        let mut draws: Vec<GenericDraw<T>> = Vec::new();
 
         if self.mutations.amounts {
             draws.push(Self::draw_transfer);
-        }
-
-        if self.mutations.assets && T::HAS_ASSETS {
-            draws.push(Self::draw_swap);
         }
 
         if self.mutations.timelocks {
@@ -133,12 +167,33 @@ impl<T: FuzzTarget> Mutator<T> {
 
         if self.mutations.layout {
             draws.push(Self::draw_add_output);
-            draws.push(Self::draw_add_input);
             draws.push(Self::draw_swap_inputs);
             draws.push(Self::draw_swap_outputs);
         }
 
         draws
+            .into_iter()
+            .map(Draw::Generic)
+            .chain(
+                T::SpecificMutation::draws(&self.mutations)
+                    .into_iter()
+                    .map(Draw::Target),
+            )
+            .collect()
+    }
+
+    /// Runs `draw` on `transaction`.
+    fn run(
+        &self,
+        draw: &Draw<T>,
+        transaction: &FinalTransaction<T>,
+        map: &UtxoMap,
+        rng: &mut TestRng,
+    ) -> Option<Mutation<T>> {
+        match draw {
+            Draw::Generic(draw) => draw(self, transaction, map, rng),
+            Draw::Target(draw) => draw(&DrawContext::new(self, transaction, map), rng).map(Mutation::Target),
+        }
     }
 
     fn draw_transfer(
@@ -157,18 +212,6 @@ impl<T: FuzzTarget> Mutator<T> {
         let amount = self.draw_amount(Self::spendable(&transaction.outputs()[from]), rng);
 
         Some(Mutation::TransferValue { from, to, amount })
-    }
-
-    fn draw_swap(&self, transaction: &FinalTransaction<T>, map: &UtxoMap, rng: &mut TestRng) -> Option<Mutation<T>> {
-        let swaps = self.funded_outputs(transaction, map);
-
-        if swaps.is_empty() {
-            return None;
-        }
-
-        let output = swaps[rng.random_range(0..swaps.len())];
-
-        Some(Mutation::Target(T::draw_asset_swap(transaction, output, rng)))
     }
 
     /// The template's locktime or a program literal, or +- 1.
@@ -238,20 +281,6 @@ impl<T: FuzzTarget> Mutator<T> {
         Some(Mutation::AddOutput { from, amount })
     }
 
-    /// An attacker UTXO worth up to the largest output.
-    fn draw_add_input(&self, transaction: &FinalTransaction<T>, _: &UtxoMap, rng: &mut TestRng) -> Option<Mutation<T>> {
-        let largest = transaction
-            .outputs()
-            .iter()
-            .map(PartialOutputTrait::amount)
-            .max()
-            .unwrap_or(0);
-
-        Some(Mutation::Target(T::draw_added_input(transaction, rng, |rng| {
-            self.draw_amount(largest.max(1), rng)
-        })))
-    }
-
     fn draw_swap_inputs(
         &self,
         transaction: &FinalTransaction<T>,
@@ -292,30 +321,6 @@ impl<T: FuzzTarget> Mutator<T> {
         (!pairs.is_empty()).then(|| pairs[rng.random_range(0..pairs.len())])
     }
 
-    /// Boundaries (1, all, all but 1), program literals, or a random part of `available`.
-    fn draw_amount(&self, available: u64, rng: &mut TestRng) -> u64 {
-        let roll = rng.random_range(0..100);
-        let literals: Vec<u64> = self
-            .literals
-            .iter()
-            .copied()
-            .filter(|amount| (1..=available).contains(amount))
-            .collect();
-
-        if roll < BOUNDARY_PERCENT {
-            let boundaries: Vec<u64> = [1, available, available - 1]
-                .into_iter()
-                .filter(|amount| *amount > 0)
-                .collect();
-
-            boundaries[rng.random_range(0..boundaries.len())]
-        } else if roll < BOUNDARY_PERCENT + LITERAL_PERCENT && !literals.is_empty() {
-            literals[rng.random_range(0..literals.len())]
-        } else {
-            rng.random_range(1..=available)
-        }
-    }
-
     /// Target output pairs value can be transferred between, e.g. of the same asset, with a spendable amount.
     fn transfers(&self, transaction: &FinalTransaction<T>, map: &UtxoMap) -> Vec<(usize, usize)> {
         let outputs = transaction.outputs();
@@ -328,14 +333,6 @@ impl<T: FuzzTarget> Mutator<T> {
                     && Self::spendable(&outputs[from]) > 0
                     && (self.targets_output(from, map) || self.targets_output(to, map))
             })
-            .collect()
-    }
-
-    /// Targeted outputs with something to pay.
-    fn funded_outputs(&self, transaction: &FinalTransaction<T>, map: &UtxoMap) -> Vec<usize> {
-        (0..transaction.n_outputs())
-            .filter(|position| self.targets_output(*position, map))
-            .filter(|position| transaction.outputs()[*position].amount() > 0)
             .collect()
     }
 

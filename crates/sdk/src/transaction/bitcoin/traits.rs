@@ -6,11 +6,21 @@ use crate::bitcoin::BitcoinNetwork;
 use crate::target::Bitcoin;
 use crate::transaction::UtxoError;
 use crate::transaction::traits::{
-    AddressTrait, LockTimeTrait, PartialInputTrait, PartialOutputTrait, SequenceTrait, UtxoTrait,
+    AddressTrait, LockTimeTrait, PartialInputTrait, PartialOutputTrait, ScriptTrait, SequenceTrait, UtxoTrait,
 };
 use crate::utils::hash_script;
 
 use super::{PartialInput, PartialOutput, Utxo};
+
+impl ScriptTrait for ScriptBuf {
+    fn from_bytes(bytes: Vec<u8>) -> Self {
+        Self::from_bytes(bytes)
+    }
+
+    fn as_bytes(&self) -> &[u8] {
+        self.as_script().as_bytes()
+    }
+}
 
 impl AddressTrait<Bitcoin> for Address {
     fn script_pubkey(&self) -> ScriptBuf {

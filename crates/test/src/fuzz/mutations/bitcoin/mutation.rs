@@ -1,11 +1,14 @@
 use std::fmt::{Display, Formatter, Result as FmtResult};
 
+use proptest::test_runner::TestRng;
+
 use simplicityhl::simplicity::bitcoin::hashes::Hash;
 use simplicityhl::simplicity::bitcoin::{OutPoint, ScriptBuf, Txid};
 
 use smplx_sdk::bitcoin::{Bitcoin, FinalTransaction, PartialInput, PartialOutput, Utxo};
 
-use crate::fuzz::target::{FuzzTarget, TargetMutation};
+use crate::fuzz::mutations::DrawContext;
+use crate::fuzz::target::FuzzTarget;
 
 /// A mutation only Bitcoin has.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -14,8 +17,9 @@ pub enum BitcoinMutation {
     AddInput { amount: u64 },
 }
 
-impl TargetMutation<Bitcoin> for BitcoinMutation {
-    fn apply(&self, transaction: &mut FinalTransaction) -> bool {
+impl BitcoinMutation {
+    /// Applies the mutation. Returns `false` when it doesn't fit `transaction`.
+    pub(super) fn apply(&self, transaction: &mut FinalTransaction) -> bool {
         let Self::AddInput { amount } = *self;
 
         let utxo = Utxo::new(
@@ -30,10 +34,12 @@ impl TargetMutation<Bitcoin> for BitcoinMutation {
         true
     }
 
-    fn kind(&self) -> &'static str {
-        match self {
-            Self::AddInput { .. } => "add input",
-        }
+    /// An attacker UTXO.
+    #[allow(clippy::unnecessary_wraps)]
+    pub(super) fn draw_add_input(context: &DrawContext<'_, Bitcoin>, rng: &mut TestRng) -> Option<Self> {
+        Some(Self::AddInput {
+            amount: context.draw_input_amount(rng),
+        })
     }
 }
 

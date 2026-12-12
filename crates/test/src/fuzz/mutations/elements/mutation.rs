@@ -8,7 +8,8 @@ use simplicityhl::elements::{AssetId, OutPoint, Script, Txid};
 
 use smplx_sdk::elements::{Elements, FinalTransaction, PartialInput, PartialOutput, Utxo};
 
-use crate::fuzz::target::{FuzzTarget, TargetMutation};
+use crate::fuzz::mutations::DrawContext;
+use crate::fuzz::target::FuzzTarget;
 
 const FRESH_ASSET_PERCENT: u32 = 50;
 
@@ -23,25 +24,55 @@ pub enum ElementsMutation {
 }
 
 impl ElementsMutation {
-    /// Pays output `output` in another asset of the transaction or a fresh one.
-    pub(crate) fn draw_swap_asset(transaction: &FinalTransaction, output: usize, rng: &mut TestRng) -> Self {
+    /// Applies the mutation. Returns `false` when it doesn't fit `transaction`.
+    pub(super) fn apply(&self, transaction: &mut FinalTransaction) -> bool {
+        match *self {
+            Self::SwapAsset { output, asset } => {
+                let Some(swapped) = transaction.outputs().get(output) else {
+                    return false;
+                };
+                let (amount, freed) = (swapped.amount, swapped.asset);
+
+                if freed == asset {
+                    return false;
+                }
+
+                transaction.outputs_mut()[output].asset = asset;
+
+                Self::add_attacker_utxos(transaction, asset, freed, amount);
+            }
+            Self::AddInput { asset, amount } => {
+                Self::add_attacker_utxos(transaction, asset, asset, amount);
+            }
+        }
+
+        true
+    }
+
+    /// Pays a funded output in another asset of the transaction or a fresh one.
+    pub(super) fn draw_swap_asset(context: &DrawContext<'_, Elements>, rng: &mut TestRng) -> Option<Self> {
+        let outputs = context.funded_outputs();
+
+        if outputs.is_empty() {
+            return None;
+        }
+
+        let output = outputs[rng.random_range(0..outputs.len())];
+        let transaction = context.transaction();
         let asset = Self::draw_asset(transaction, Some(transaction.outputs()[output].asset), rng);
 
-        Self::SwapAsset { output, asset }
+        Some(Self::SwapAsset { output, asset })
     }
 
     /// An attacker UTXO in an asset of the transaction or a fresh one.
-    pub(crate) fn draw_add_input(
-        transaction: &FinalTransaction,
-        rng: &mut TestRng,
-        amount: impl FnOnce(&mut TestRng) -> u64,
-    ) -> Self {
-        let asset = Self::draw_asset(transaction, None, rng);
+    #[allow(clippy::unnecessary_wraps)]
+    pub(super) fn draw_add_input(context: &DrawContext<'_, Elements>, rng: &mut TestRng) -> Option<Self> {
+        let asset = Self::draw_asset(context.transaction(), None, rng);
 
-        Self::AddInput {
+        Some(Self::AddInput {
             asset,
-            amount: amount(rng),
-        }
+            amount: context.draw_input_amount(rng),
+        })
     }
 
     /// Appends an attacker input of `amount` of `input_asset` and an attacker output of `amount` of `output_asset`.
@@ -89,39 +120,6 @@ impl ElementsMutation {
         assets.dedup();
 
         assets
-    }
-}
-
-impl TargetMutation<Elements> for ElementsMutation {
-    fn apply(&self, transaction: &mut FinalTransaction) -> bool {
-        match *self {
-            Self::SwapAsset { output, asset } => {
-                let Some(swapped) = transaction.outputs().get(output) else {
-                    return false;
-                };
-                let (amount, freed) = (swapped.amount, swapped.asset);
-
-                if freed == asset {
-                    return false;
-                }
-
-                transaction.outputs_mut()[output].asset = asset;
-
-                Self::add_attacker_utxos(transaction, asset, freed, amount);
-            }
-            Self::AddInput { asset, amount } => {
-                Self::add_attacker_utxos(transaction, asset, asset, amount);
-            }
-        }
-
-        true
-    }
-
-    fn kind(&self) -> &'static str {
-        match self {
-            Self::SwapAsset { .. } => "swap asset",
-            Self::AddInput { .. } => "add input",
-        }
     }
 }
 

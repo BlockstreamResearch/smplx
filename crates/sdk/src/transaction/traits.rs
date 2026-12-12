@@ -4,6 +4,15 @@ use crate::target::Target;
 
 use super::error::UtxoError;
 
+/// A script on any target.
+pub trait ScriptTrait: Sized {
+    /// The script with `bytes` as its serialization.
+    fn from_bytes(bytes: Vec<u8>) -> Self;
+
+    /// The serialized script.
+    fn as_bytes(&self) -> &[u8];
+}
+
 /// An address on target `T`.
 pub trait AddressTrait<T: Target> {
     /// The script this address locks outputs with.

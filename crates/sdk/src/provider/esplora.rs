@@ -8,7 +8,7 @@ use ureq::http::{Response, StatusCode};
 use ureq::{Agent, Body};
 
 use crate::target::Target;
-use crate::transaction::{AddressTrait, TxReceipt};
+use crate::transaction::{AddressTrait, ScriptTrait, TxReceipt};
 use crate::utils::hash_script;
 
 use super::core::{DEFAULT_CONFIRMATION_ATTEMPTS, DEFAULT_ESPLORA_TIMEOUT_SECS, ProviderTrait};
@@ -262,7 +262,7 @@ impl<T: Target> ProviderTrait<T> for EsploraProvider<T> {
     }
 
     fn fetch_scripthash_utxos(&self, script: &T::Script) -> Result<Vec<T::Utxo>, ProviderError> {
-        let scripthash = hex::encode(hash_script(T::script_bytes(script)));
+        let scripthash = hex::encode(hash_script(script.as_bytes()));
 
         T::esplora_utxos(self, &format!("/scripthash/{scripthash}/utxo"), script)
     }

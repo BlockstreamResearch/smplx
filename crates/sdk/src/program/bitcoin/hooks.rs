@@ -56,10 +56,6 @@ impl ProgramHooks for Bitcoin {
         )
     }
 
-    fn script_bytes(script: &ScriptBuf) -> &[u8] {
-        script.as_bytes()
-    }
-
     fn output_script(txout: &TxOut) -> &ScriptBuf {
         &txout.script_pubkey
     }

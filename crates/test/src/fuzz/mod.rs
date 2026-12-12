@@ -69,10 +69,10 @@ pub use proptest;
 
 pub use case::{Expect, FuzzCase};
 pub use core::SimplexFuzzEngine;
-pub use mutations::{BitcoinMutation, ElementsMutation, Mutation, Mutations};
+pub use mutations::{BitcoinMutation, DrawContext, ElementsMutation, Mutation, MutationTrait, Mutations, TargetDraw};
 pub use program::{FuzzProgram, FuzzProgramTrait};
 pub use program_scenario::FuzzProgramScenarioBuilder;
 pub use program_strategy::FuzzProgramValues;
 pub use scenario::Scenario;
-pub use target::{FuzzTarget, TargetMutation};
+pub use target::FuzzTarget;
 pub use utils::{generate_random_value_by_ty, random_arguments, random_witness};

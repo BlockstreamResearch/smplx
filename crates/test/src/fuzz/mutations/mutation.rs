@@ -3,7 +3,9 @@ use std::fmt::{Display, Formatter, Result as FmtResult};
 use smplx_sdk::transaction::{FinalTransaction, LockTimeTrait, PartialInputTrait, PartialOutputTrait, SequenceTrait};
 
 use crate::execution::SetupError;
-use crate::fuzz::target::{FuzzTarget, TargetMutation};
+use crate::fuzz::target::FuzzTarget;
+
+use super::MutationTrait;
 
 /// One change to the assembled transaction.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -21,7 +23,7 @@ pub enum Mutation<T: FuzzTarget> {
     /// Swaps two outputs.
     SwapOutputs(usize, usize),
     /// A mutation only the target has.
-    Target(T::Mutation),
+    Target(T::SpecificMutation),
 }
 
 impl<T: FuzzTarget> Mutation<T> {

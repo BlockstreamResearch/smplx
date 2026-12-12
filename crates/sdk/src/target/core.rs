@@ -11,7 +11,7 @@ use simplicityhl::simplicity::jet::JetEnvironment;
 use crate::provider::NetworkConvertError;
 use crate::transaction::hooks::{PartialInputHooks, PartialOutputHooks};
 use crate::transaction::traits::{
-    AddressTrait, LockTimeTrait, PartialInputTrait, PartialOutputTrait, SequenceTrait, UtxoTrait,
+    AddressTrait, LockTimeTrait, PartialInputTrait, PartialOutputTrait, ScriptTrait, SequenceTrait, UtxoTrait,
 };
 
 use super::bitcoin::Bitcoin;
@@ -96,8 +96,6 @@ pub trait Target: sealed::TargetHooks + Copy + Debug + Default + Send + Sync + '
     /// doesn't report any estimate: the default minimum relay fee rate of the chain's node. On
     /// Elements 100 sats/kvb, on Bitcoin 1,000.
     const DEFAULT_FEE_RATE: f32;
-    /// Whether outputs carry assets: `true` on Elements, `false` on Bitcoin.
-    const HAS_ASSETS: bool;
 
     /// The networks of the chain.
     type Network: Copy + Debug + Eq + Hash + FromStr<Err = NetworkConvertError> + Into<NetworkKind> + Send + Sync;
@@ -112,7 +110,7 @@ pub trait Target: sealed::TargetHooks + Copy + Debug + Default + Send + Sync + '
     /// A transaction output.
     type TxOut: Clone + Debug;
     /// A script.
-    type Script: Clone + Debug + Eq;
+    type Script: Clone + Debug + Eq + ScriptTrait;
     /// An address.
     type Address: Clone + Debug + Display + AddressTrait<Self>;
     /// An input sequence.

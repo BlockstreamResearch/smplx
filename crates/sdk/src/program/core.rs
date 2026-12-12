@@ -12,7 +12,7 @@ use simplicityhl::{CompiledProgram, UnstableFeatures};
 use crate::global::GlobalConfig;
 use crate::program::logger::ProgramLogger;
 use crate::target::Target;
-use crate::transaction::AddressTrait;
+use crate::transaction::{AddressTrait, ScriptTrait};
 use crate::utils::{check_budget, hash_script, tap_data_hash, tr_unspendable_key};
 
 use super::error::ProgramError;
@@ -144,8 +144,8 @@ impl<T: Target> ProgramTrait<T> for Program<T> {
 
         if *actual != expected {
             return Err(ProgramError::ScriptPubkeyMismatch {
-                expected_hash: hash160::Hash::hash(T::script_bytes(&expected)).to_string(),
-                actual_hash: hash160::Hash::hash(T::script_bytes(actual)).to_string(),
+                expected_hash: hash160::Hash::hash(expected.as_bytes()).to_string(),
+                actual_hash: hash160::Hash::hash(actual.as_bytes()).to_string(),
             });
         }
 
@@ -420,7 +420,7 @@ impl<T: Target> Program<T> {
     /// Panics if the program doesn't compile.
     #[must_use]
     pub fn get_script_hash(&self, network: &T::Network) -> [u8; 32] {
-        hash_script(T::script_bytes(&self.get_script_pubkey(network)))
+        hash_script(self.get_script_pubkey(network).as_bytes())
     }
 
     /// The tapleaf hash of the program's leaf. Storage doesn't affect this hash.

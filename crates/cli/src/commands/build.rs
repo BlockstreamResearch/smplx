@@ -27,13 +27,12 @@ impl Build {
 
         let files_to_build = ArtifactsResolver::resolve_files_to_build(root_dir, &config.src_dir, &config.simf_files)?;
 
-        Ok(ArtifactsGenerator::generate_artifacts(
+        Ok(ArtifactsGenerator::new(target).generate_artifacts(
             root_dir,
             &output_dir,
             &src_dir,
             &files_to_build,
             &dependency_builder,
-            target,
         )?)
     }
 }
