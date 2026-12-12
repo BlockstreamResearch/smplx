@@ -13,9 +13,9 @@ use crate::program::logger::ProgramLogger;
 use crate::provider::ProviderTrait;
 use crate::signer::Signer;
 use crate::target::Target;
-#[cfg(feature = "provider")]
-use crate::transaction::hooks::UtxoHooks;
 use crate::transaction::hooks::{PartialInputHooks, PartialOutputHooks};
+#[cfg(feature = "provider")]
+use crate::transaction::utxo::Utxo;
 use crate::transaction::{FinalTransaction, RequiredSignature};
 #[cfg(feature = "provider")]
 use crate::transaction::{NativeSignature, TxReceipt};

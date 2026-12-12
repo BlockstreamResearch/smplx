@@ -8,7 +8,9 @@ use simplicityhl::ast::JetHinter;
 use simplicityhl::simplicity::bitcoin::NetworkKind;
 use simplicityhl::simplicity::jet::JetEnvironment;
 
-use crate::transaction::hooks::{PartialInputHooks, PartialOutputHooks, UtxoHooks};
+use crate::provider::NetworkConvertError;
+use crate::transaction::hooks::{PartialInputHooks, PartialOutputHooks};
+use crate::transaction::utxo::Utxo;
 
 use super::bitcoin::Bitcoin;
 use super::elements::Elements;
@@ -93,8 +95,8 @@ pub trait Target: sealed::TargetHooks + Copy + Debug + Default + Send + Sync + '
     /// Elements 100 sats/kvb, on Bitcoin 1,000.
     const DEFAULT_FEE_RATE: f32;
 
-    /// The networks of the chain. The kind, mainnet or not, is what keys encode.
-    type Network: Copy + Debug + Eq + Hash + FromStr + Into<NetworkKind> + Send + Sync;
+    /// The networks of the chain.
+    type Network: Copy + Debug + Eq + Hash + FromStr<Err = NetworkConvertError> + Into<NetworkKind> + Send + Sync;
     /// A transaction.
     type Transaction: Clone + Debug;
     /// A block.
@@ -102,7 +104,7 @@ pub trait Target: sealed::TargetHooks + Copy + Debug + Default + Send + Sync + '
     /// A transaction ID.
     type Txid: Copy + Debug + Display + Eq + Hash;
     /// A transaction output reference.
-    type OutPoint: Copy + Debug + Display + Eq + Hash;
+    type OutPoint: Copy + Debug + Default + Display + Eq + Hash;
     /// A transaction output.
     type TxOut: Clone + Debug;
     /// A script.
@@ -119,7 +121,7 @@ pub trait Target: sealed::TargetHooks + Copy + Debug + Default + Send + Sync + '
     type Env: JetEnvironment;
 
     /// An unspent output.
-    type Utxo: Clone + Debug + UtxoHooks<Self>;
+    type Utxo: Clone + Debug + Utxo<Self>;
     /// An input under construction.
     type PartialInput: Clone + Debug + PartialInputHooks<Self>;
     /// An output under construction.

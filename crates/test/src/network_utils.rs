@@ -1,15 +1,15 @@
-use smplx_sdk::elements::{ElementsRpc, EsploraProvider};
-use smplx_sdk::provider::{ProviderError, ProviderTrait};
+use smplx_sdk::provider::{EsploraProvider, NodeRpc, ProviderError, ProviderTrait};
+use smplx_sdk::target::Target;
 
 use crate::error::NetworkUtilsError;
 
-pub struct NetworkUtils {
-    rpc: ElementsRpc,
-    esplora: EsploraProvider,
+pub struct NetworkUtils<T: Target> {
+    rpc: NodeRpc<T>,
+    esplora: EsploraProvider<T>,
 }
 
-impl NetworkUtils {
-    pub fn new(rpc: ElementsRpc, esplora: EsploraProvider) -> Self {
+impl<T: Target> NetworkUtils<T> {
+    pub fn new(rpc: NodeRpc<T>, esplora: EsploraProvider<T>) -> Self {
         Self { rpc, esplora }
     }
 

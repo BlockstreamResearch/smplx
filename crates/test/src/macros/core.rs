@@ -66,7 +66,7 @@ impl TestMacro {
         let enter_mode = self.mode.enter_mode(&name);
 
         quote::quote! {
-            #[::core::prelude::v1::test]
+            #[core::prelude::v1::test]
             #(#attrs)*
             fn #name() #ret {
                 fn #name(#inputs) #ret {
@@ -86,12 +86,12 @@ impl TestMacro {
         let simplex_test_env = TEST_ENV_NAME;
 
         quote::quote! {
-            match ::std::env::var(#simplex_test_env) {
-                ::core::result::Result::Err(_) => {
-                    ::core::panic!("Failed to run this test, required to use `simplex test`");
+            match std::env::var(#simplex_test_env) {
+                core::result::Result::Err(_) => {
+                    core::panic!("Failed to run this test, required to use `simplex test`");
                 },
-                ::core::result::Result::Ok(path) => {
-                    ::simplex::TestContext::new(::std::path::PathBuf::from(path)).unwrap()
+                core::result::Result::Ok(path) => {
+                    simplex::TestContext::new(std::path::PathBuf::from(path)).unwrap_or_else(|error| core::panic!("{error}"))
                 }
             }
         }
@@ -113,21 +113,21 @@ impl TestMode {
     fn enter_mode(self, name: &syn::Ident) -> TokenStream {
         match self {
             Self::Regular => quote::quote! {
-                let test_context = test_context.regular().unwrap();
+                let test_context = test_context.regular().unwrap_or_else(|error| core::panic!("{error}"));
             },
             Self::Fuzz => quote::quote! {
-                let test_name = ::core::concat!(
-                    ::core::module_path!(),
+                let test_name = core::concat!(
+                    core::module_path!(),
                     "::",
-                    ::core::stringify!(#name)
+                    core::stringify!(#name)
                 );
-                let source_file = ::core::concat!(
-                    ::core::env!("CARGO_MANIFEST_DIR"),
+                let source_file = core::concat!(
+                    core::env!("CARGO_MANIFEST_DIR"),
                     "/src/",
-                    ::core::stringify!(#name),
+                    core::stringify!(#name),
                     ".any"
                 );
-                let test_context = test_context.fuzz(test_name, source_file).unwrap();
+                let test_context = test_context.fuzz(test_name, source_file).unwrap_or_else(|error| core::panic!("{error}"));
             },
             Self::Unit => quote::quote! {
                 let test_context = test_context.unit();

@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use smplx_regtest::RegtestConfig;
 use smplx_sdk::global::Verbosity;
+use smplx_sdk::target::TargetKind;
 
 use super::error::TestError;
 
@@ -19,6 +20,7 @@ pub const DEFAULT_BITCOINS: u64 = 5_000;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TestConfig {
+    pub target: TargetKind,
     pub mnemonic: String,
     pub bitcoins: u64,
     pub esplora: Option<EsploraConfig>,
@@ -86,6 +88,7 @@ impl TestConfig {
 impl Default for TestConfig {
     fn default() -> Self {
         Self {
+            target: TargetKind::default(),
             mnemonic: DEFAULT_TEST_MNEMONIC.to_string(),
             bitcoins: DEFAULT_BITCOINS,
             esplora: None,

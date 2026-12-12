@@ -36,6 +36,8 @@ pub mod program_input;
 pub mod required_signature;
 /// Contains data representing the submission status of a broadcast transaction.
 pub mod tx_receipt;
+/// The unspent outputs of any target.
+pub mod utxo;
 mod witness_injector;
 
 pub use core::{FinalInput, FinalTransaction};
@@ -43,3 +45,4 @@ pub use error::{FinalTransactionError, PartialInputError, UtxoError, WitnessWrap
 pub use program_input::ProgramInput;
 pub use required_signature::{NativeSignature, ProgramSignature, RequiredSignature, SigMessage};
 pub use tx_receipt::TxReceipt;
+pub use utxo::Utxo;

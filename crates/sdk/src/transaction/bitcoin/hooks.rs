@@ -3,7 +3,8 @@ use simplicityhl::simplicity::bitcoin::{OutPoint, Psbt, ScriptBuf, Transaction, 
 
 use crate::bitcoin::BitcoinNetwork;
 use crate::target::Bitcoin;
-use crate::transaction::hooks::{PartialInputHooks, PartialOutputHooks, TransactionHooks, UtxoHooks};
+use crate::transaction::hooks::{PartialInputHooks, PartialOutputHooks, TransactionHooks};
+use crate::transaction::utxo::Utxo;
 use crate::transaction::{FinalTransaction, FinalTransactionError, PartialInputError, UtxoError};
 
 use super::{PartialInput, PartialOutput, UTXO};
@@ -48,7 +49,11 @@ impl TransactionHooks for Bitcoin {
     }
 }
 
-impl UtxoHooks<Bitcoin> for UTXO {
+impl Utxo<Bitcoin> for UTXO {
+    fn explicit(outpoint: OutPoint, script: ScriptBuf, amount: u64, _network: &BitcoinNetwork) -> Self {
+        Self::new(outpoint, script, amount)
+    }
+
     fn outpoint(&self) -> OutPoint {
         self.outpoint
     }

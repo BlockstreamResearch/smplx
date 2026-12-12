@@ -5,11 +5,12 @@
 #![warn(clippy::all, clippy::pedantic, missing_docs)]
 
 /// Bitcoin model types and the generic types on Bitcoin.
+#[path = "bitcoin_types.rs"]
 pub mod bitcoin;
 /// Common constants and identifiers used across the Simplex SDK.
 pub mod constants;
-/// The public side of a signer's keys: addresses, public keys and derivation paths.
 /// Elements model types and the generic types on Elements.
+#[path = "elements_types.rs"]
 pub mod elements;
 /// Global state, configuration, and shared context used throughout the SDK.
 pub mod global;

@@ -1,6 +1,7 @@
 use std::io;
 
 use smplx_sdk::provider::{NetworkConvertError, ProviderError};
+use smplx_sdk::target::TargetKind;
 
 use smplx_regtest::error::RegtestError;
 
@@ -23,6 +24,9 @@ pub enum TestError {
 
     #[error("Network utils failed: '{0}'")]
     NetworkUtilsExecution(#[from] NetworkUtilsError),
+
+    #[error("The project targets {config}, but the test takes a {test} context")]
+    TargetMismatch { config: TargetKind, test: TargetKind },
 
     #[error("The test setup is broken: {0}")]
     Setup(String),

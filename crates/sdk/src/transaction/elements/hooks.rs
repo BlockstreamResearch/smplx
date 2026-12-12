@@ -7,7 +7,8 @@ use elements_miniscript::bitcoin::bip32::DerivationPath;
 
 use crate::provider::elements::ElementsNetwork;
 use crate::target::Elements;
-use crate::transaction::hooks::{PartialInputHooks, PartialOutputHooks, TransactionHooks, UtxoHooks};
+use crate::transaction::hooks::{PartialInputHooks, PartialOutputHooks, TransactionHooks};
+use crate::transaction::utxo::Utxo;
 use crate::transaction::{FinalTransaction, FinalTransactionError, PartialInputError, UtxoError};
 
 use super::{IssuanceInput, PartialInput, PartialOutput, UTXO};
@@ -92,7 +93,11 @@ impl TransactionHooks for Elements {
     }
 }
 
-impl UtxoHooks<Elements> for UTXO {
+impl Utxo<Elements> for UTXO {
+    fn explicit(outpoint: OutPoint, script: Script, amount: u64, network: &ElementsNetwork) -> Self {
+        Self::explicit(outpoint, script, amount, network.policy_asset())
+    }
+
     fn outpoint(&self) -> OutPoint {
         self.outpoint
     }

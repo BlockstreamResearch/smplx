@@ -3,7 +3,7 @@ use elements_miniscript::bitcoin::bip32::DerivationPath;
 use crate::target::Target;
 
 use super::core::FinalTransaction;
-use super::error::{FinalTransactionError, PartialInputError, UtxoError};
+use super::error::{FinalTransactionError, PartialInputError};
 
 /// Where transactions differ between targets: the balance rule, the input check, the fee output
 /// and the PST.
@@ -60,25 +60,6 @@ pub trait TransactionHooks {
     fn fee_weight(tx: &Self::Transaction) -> usize
     where
         Self: Target;
-}
-
-/// What generic code reads from a target's UTXO.
-#[doc(hidden)]
-pub trait UtxoHooks<T: Target> {
-    /// The outpoint of this UTXO.
-    fn outpoint(&self) -> T::OutPoint;
-
-    /// The transaction that created this UTXO.
-    fn txid(&self) -> T::Txid;
-
-    /// The amount of this UTXO.
-    ///
-    /// # Errors
-    /// Returns a `UtxoError` if the amount is unknown.
-    fn amount(&self) -> Result<u64, UtxoError>;
-
-    /// An input spending this UTXO.
-    fn into_input(self) -> T::PartialInput;
 }
 
 /// What generic code reads from a target's partial input.

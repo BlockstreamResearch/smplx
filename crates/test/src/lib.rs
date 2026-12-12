@@ -1,5 +1,8 @@
+#[path = "bitcoin_types.rs"]
+pub mod bitcoin;
 pub mod config;
 pub mod context;
+#[path = "elements_types.rs"]
 pub mod elements;
 pub mod error;
 pub mod execution;
