@@ -241,8 +241,8 @@ impl FinalTransaction<Elements> {
             pst.global.tx_data.fallback_locktime = Some(self.locktime);
         }
 
-        for i in 0..self.inputs.len() {
-            let mut final_input = self.inputs[i].clone();
+        for (i, input) in self.inputs.iter().enumerate() {
+            let mut final_input = input.clone();
 
             // An input that sets no sequence takes the transaction's
             final_input.partial_input.sequence.get_or_insert(sequence);

@@ -129,9 +129,7 @@ mod tests {
     /// estimates `fee_rate` sat/vB for the next block, if given.
     fn wallet_with(fee_rate: Option<f64>, utxos: impl FnOnce(&Wallet<Bitcoin>) -> Vec<Utxo>) -> Wallet<Bitcoin> {
         let utxos = utxos(&Wallet::from_mnemonic(TEST_MNEMONIC, BitcoinNetwork::Regtest));
-        let fee_estimates = fee_rate
-            .map(|rate| HashMap::from([("1".to_string(), rate)]))
-            .unwrap_or_default();
+        let fee_estimates = fee_rate.into_iter().map(|rate| ("1".to_string(), rate)).collect();
 
         Wallet::new(TEST_MNEMONIC, Box::new(StubProvider { utxos, fee_estimates }))
     }

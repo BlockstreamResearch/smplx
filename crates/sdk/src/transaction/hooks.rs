@@ -62,6 +62,7 @@ pub trait TransactionHooks {
 
 /// What the wallet reads from a target's partial input.
 #[doc(hidden)]
+#[allow(unreachable_pub)]
 pub trait PartialInputHooks<T: Target> {
     /// The amount this input brings in to pay the fee on `network`, `None` when the amount is
     /// unknown.
@@ -70,6 +71,7 @@ pub trait PartialInputHooks<T: Target> {
 
 /// What the wallet reads from a target's partial output.
 #[doc(hidden)]
+#[allow(unreachable_pub)]
 pub trait PartialOutputHooks<T: Target> {
     /// The amount this output takes from what pays the fee on `network`.
     fn fee_amount(&self, network: &T::Network) -> u64;
