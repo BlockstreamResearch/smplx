@@ -9,7 +9,7 @@ pub enum Command {
     },
     /// Prints current Simplex config in use.
     Config,
-    /// Spins up local Electrs + Elements regtest.
+    /// Spins up a local regtest node and Esplora indexer for the project's target.
     Regtest {
         #[command(flatten)]
         flags: RegtestFlags,
@@ -52,6 +52,9 @@ pub struct RegtestFlags {
     /// Mine a block when this many seconds pass from the tip.
     #[arg(long = "block-time", value_name = "SECONDS")]
     pub block_time: Option<std::num::NonZeroU64>,
+    /// The target to run, overrides the target from the config.
+    #[arg(long = "target", value_name = "elements|bitcoin")]
+    pub target: Option<smplx_sdk::target::TargetKind>,
 }
 
 #[allow(clippy::struct_excessive_bools)]

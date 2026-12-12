@@ -4,8 +4,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use smplx_sdk::elements::ElementsRpc;
-use smplx_sdk::provider::RpcError;
+use smplx_sdk::provider::{NodeRpc, RpcError};
+use smplx_sdk::target::Target;
 
 use crate::client::RegtestClient;
 use crate::error::RegtestError;
@@ -23,16 +23,16 @@ pub struct Miner {
 }
 
 impl Miner {
-    /// Starts mining on the node of `client`.
+    /// Starts mining on the node of `client`, a node of target `T`.
     ///
     /// # Errors
     /// Returns `RegtestError::Rpc` if connecting to the node fails.
-    pub fn start(
+    pub fn start<T: Target>(
         client: &RegtestClient,
         auto_mine: bool,
         block_time: Option<NonZeroU64>,
     ) -> Result<Self, RegtestError> {
-        let rpc = ElementsRpc::new(client.rpc_url(), client.auth())?;
+        let rpc = NodeRpc::<T>::new(client.rpc_url(), client.auth())?;
         let schedule = MiningSchedule::new(auto_mine, block_time, rpc.height()?, Instant::now());
         let stop = Arc::new(AtomicBool::new(false));
 
@@ -48,7 +48,7 @@ impl Miner {
         })
     }
 
-    fn run(rpc: &ElementsRpc, mut schedule: MiningSchedule, stop: &AtomicBool) {
+    fn run<T: Target>(rpc: &NodeRpc<T>, mut schedule: MiningSchedule, stop: &AtomicBool) {
         loop {
             thread::park_timeout(TICK);
 
@@ -63,7 +63,7 @@ impl Miner {
         }
     }
 
-    fn tick(rpc: &ElementsRpc, schedule: &mut MiningSchedule) -> Result<(), RpcError> {
+    fn tick<T: Target>(rpc: &NodeRpc<T>, schedule: &mut MiningSchedule) -> Result<(), RpcError> {
         let now = Instant::now();
         schedule.observe(rpc.height()?, now);
 

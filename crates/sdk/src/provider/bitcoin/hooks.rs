@@ -32,7 +32,8 @@ impl ProviderHooks for Bitcoin {
 
     fn confirmation_poll(network: &BitcoinNetwork) -> Duration {
         match network {
-            BitcoinNetwork::Regtest => Duration::from_millis(100),
+            // The regtest indexer polls the node for blocks every 5 seconds
+            BitcoinNetwork::Regtest => Duration::from_secs(1),
             BitcoinNetwork::Signet => Duration::from_secs(10),
         }
     }

@@ -1,12 +1,15 @@
 #![warn(clippy::all, clippy::pedantic)]
 
-mod args;
+mod bitcoin;
 pub mod client;
 pub mod config;
+pub mod core;
+mod elements;
 pub mod error;
+pub mod hooks;
 pub mod miner;
-pub mod regtest;
 
 pub use config::RegtestConfig;
+pub use core::Regtest;
+pub use hooks::RegtestHooks;
 pub use miner::Miner;
-pub use regtest::Regtest;

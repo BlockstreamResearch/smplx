@@ -11,11 +11,11 @@ pub enum RegtestError {
     #[error(transparent)]
     Wallet(#[from] WalletError),
 
-    #[error("Failed to terminate elements")]
-    ElementsTermination(),
-
     #[error("Failed to terminate electrs")]
     ElectrsTermination(),
+
+    #[error("Regtest can fund at most {max} bitcoins on Bitcoin, got {bitcoins}")]
+    TooManyBitcoins { bitcoins: u64, max: u64 },
 
     #[error("Failed to deserialize config: '{0}'")]
     ConfigDeserialize(#[from] toml::de::Error),

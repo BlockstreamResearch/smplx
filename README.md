@@ -16,7 +16,7 @@ Simplex is a Rust-based, comprehensive development framework for [SimplicityHL](
 - CLI for managing Simplicity-based projects.
 - SDK with essential SimplicityHL utilities.
 - SimplicityHL contracts unit, integration, and fuzz testing suite.
-- Liquid regtest for local integration testing.
+- Liquid and Bitcoin regtest for local integration testing.
 - Extensive framework configuration.
 
 > [!WARNING]
@@ -116,9 +116,9 @@ Where:
 - `regtest` (`simplex regtest` config)
   - `mnemonic` - The wallet's mnemonic regtest will send initial funds to.
   - `bitcoins` - Initial coins available to the wallet, 5000 by default and at most 7400 on Bitcoin.
-  - `rpc_port` - Optional fixed Elements RPC port. A port is assigned automatically when omitted.
+  - `rpc_port` - Optional fixed node RPC port. A port is assigned automatically when omitted.
   - `esplora_port` - Optional fixed Electrs HTTP port. A port is assigned automatically when omitted.
-  - `rpc_user` and `rpc_password` - Optional Elements RPC credentials. Set both to use username/password authentication instead of the node's cookie.
+  - `rpc_user` and `rpc_password` - Optional node RPC credentials. Set both to use username/password authentication instead of the node's cookie.
   - `auto_mine` - Mines a block as soon as transactions arrive in the mempool. Off by default.
   - `block_time` - Optional number of seconds from the tip, after which a new block is mined.
 - `test` (`simplex test` config)
@@ -145,7 +145,7 @@ Simplex CLI provides the following commands:
 - `simplex config` - Prints the current config.
 - `simplex install <dep>` - Installs SimplicityHL dependencies. Without a `<dep>` provided, installs everything listed in the `[dependencies]` config section. With one or more `<dep>` arguments, appends new entries to the config and then installs everything. The bare name `std` pins the latest `SimplicityHL` [standard library](https://github.com/BlockstreamResearch/simplicityhl-std) release.
 - `simplex build` - Generates simplicity artifacts.
-- `simplex regtest` - Spins up local Electrs + Elements nodes. Without `auto_mine` or `block_time` (or the `--auto-mine` and `--block-time` flags), only transactions sent through Simplex get mined.
+- `simplex regtest` - Spins up a local node and Electrs indexer for the project's target: `elementsd` and `electrs` on Elements, `bitcoind-simplicity` and `electrs-bitcoin` on Bitcoin. Provide the `--target` flag to override the config. Without `auto_mine` or `block_time` (or the `--auto-mine` and `--block-time` flags), only transactions sent through Simplex get mined.
 - `simplex test` - Runs Simplex unit, integration, and fuzz tests. Provide a `--unit` flag to run only unit tests, or a `--fuzz` flag to run fuzz tests.
 - `simplex clean` - Cleans up generated artifacts. Add `--all` to also remove installed dependencies.
 - `simplex fmt` - Formats SimplicityHL files according to the specified `simfmt.toml` or default [configuration](https://github.com/BlockstreamResearch/simfmt/blob/master/simfmt.toml).  

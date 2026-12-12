@@ -1,60 +1,50 @@
 use std::net::TcpListener;
-use std::path::{Path, PathBuf};
 
 use electrsd::ElectrsD;
 use electrsd::bitcoind;
 use electrsd::bitcoind::bitcoincore_rpc::Auth;
 use electrsd::bitcoind::{BitcoinD, Conf};
 
-use super::RegtestConfig;
-use super::error::RegtestError;
-use crate::args::{get_electrs_bin_args, get_elementsd_bin_args};
+use hmac::{Hmac, KeyInit, Mac};
+use sha2::Sha256;
 
-/// Client for managing background `elementsd` and `electrs` nodes for Regtest environments.
+use crate::RegtestConfig;
+use crate::error::RegtestError;
+use crate::hooks::RegtestHooks;
+
+/// Client for managing the background node and `electrs` indexer of a regtest.
 pub struct RegtestClient {
     pub electrs: ElectrsD,
-    pub elements: BitcoinD,
+    pub node: BitcoinD,
     config: RegtestConfig,
 }
 
 impl RegtestClient {
-    /// Creates a new `RegtestClient` by starting local instances of `elementsd` and `electrs`.
+    /// Creates a new `RegtestClient` by starting local instances of the node and the indexer of
+    /// target `T`.
     ///
     /// # Panics
     /// Panics if binding to a local ZMQ port fails, or if starting the node executables fails.
     #[must_use]
-    pub fn new(config: &RegtestConfig) -> Self {
-        let (electrs_path, elementsd_path) = Self::default_bin_paths();
-        let zmq_addr = Self::get_zmq_addr();
-        let elements = Self::create_bitcoind_node(elementsd_path, &zmq_addr, config);
-        let electrs = Self::create_electrs_node(electrs_path, &elements, &zmq_addr, config);
+    pub fn new<T: RegtestHooks>(config: &RegtestConfig) -> Self {
+        let zmq_addr = T::ELECTRS_ZMQ.then(Self::get_zmq_addr);
+        let node = Self::create_node::<T>(zmq_addr.as_deref(), config);
+        let electrs = Self::create_electrs_node::<T>(&node, zmq_addr.as_deref(), config);
 
         Self {
             electrs,
-            elements,
+            node,
             config: config.clone(),
         }
     }
 
-    /// Returns the default binary paths for `electrs` and `elementsd`.
-    #[must_use]
-    pub fn default_bin_paths() -> (PathBuf, PathBuf) {
-        const ELECTRS_BIN_PATH: &str = "electrs";
-        const ELEMENTSD_BIN_PATH: &str = "elementsd";
-
-        (
-            Path::new(ELECTRS_BIN_PATH).to_path_buf(),
-            Path::new(ELEMENTSD_BIN_PATH).to_path_buf(),
-        )
-    }
-
-    /// Returns the configured or default RPC URL for the `elementsd` node.
+    /// Returns the configured or default RPC URL for the node.
     pub fn rpc_url(&self) -> String {
         if let Some(port) = self.config.rpc_port {
             return format!("http://127.0.0.1:{port}");
         }
 
-        self.elements.rpc_url()
+        self.node.rpc_url()
     }
 
     /// Returns the configured or default Esplora REST API URL for the `electrs` instance.
@@ -81,19 +71,19 @@ impl RegtestClient {
             return Auth::UserPass(user.clone(), password.clone());
         }
 
-        let cookie = self.elements.params.get_cookie_values().unwrap().unwrap();
+        let cookie = self.node.params.get_cookie_values().unwrap().unwrap();
 
         Auth::UserPass(cookie.user, cookie.password)
     }
 
     /// Terminates the running processes associated with this client.
     ///
-    /// Note that killing the `electrs` process will typically stop the associated `elementsd` node automatically.
+    /// Note that killing the `electrs` process will typically stop the associated node automatically.
     ///
     /// # Errors
     /// Returns a `RegtestError` if terminating the `electrs` daemon fails.
     pub fn kill(&mut self) -> Result<(), RegtestError> {
-        // electrs stops elements automatically
+        // electrs stops the node automatically
         self.electrs.kill().map_err(|_| RegtestError::ElectrsTermination())?;
 
         Ok(())
@@ -107,42 +97,68 @@ impl RegtestClient {
             .to_string()
     }
 
-    fn create_bitcoind_node(bin_path: impl AsRef<Path>, zmq_addr: &String, config: &RegtestConfig) -> BitcoinD {
+    fn create_node<T: RegtestHooks>(zmq_addr: Option<&str>, config: &RegtestConfig) -> BitcoinD {
         let mut conf = Conf::default();
-        let mut bin_args = get_elementsd_bin_args(config);
+        let mut bin_args: Vec<String> = T::NODE_ARGS.iter().map(ToString::to_string).collect();
 
-        bin_args.push(format!("-zmqpubrawtx=tcp://{zmq_addr}"));
-        bin_args.push(format!("-zmqpubrawblock=tcp://{zmq_addr}"));
-        bin_args.push(format!("-zmqpubhashtx=tcp://{zmq_addr}"));
-        bin_args.push(format!("-zmqpubhashblock=tcp://{zmq_addr}"));
-        bin_args.push(format!("-zmqpubsequence=tcp://{zmq_addr}"));
+        if let Some(port) = config.rpc_port {
+            // The node library picks the RPC port itself, so a fixed port needs explicit bind settings
+            bin_args.push("-rpcbind=127.0.0.1".to_string());
+            bin_args.push(format!("-rpcbind=127.0.0.1:{port}"));
+            bin_args.push("-rpcallowip=127.0.0.1/8".to_string());
+        }
+
+        if let (Some(user), Some(password)) = (&config.rpc_user, &config.rpc_password) {
+            bin_args.push(format!("-rpcauth={}", Self::rpcauth(user, password)));
+        }
+
+        if let Some(zmq_addr) = zmq_addr {
+            bin_args.push(format!("-zmqpubrawtx=tcp://{zmq_addr}"));
+            bin_args.push(format!("-zmqpubrawblock=tcp://{zmq_addr}"));
+            bin_args.push(format!("-zmqpubhashtx=tcp://{zmq_addr}"));
+            bin_args.push(format!("-zmqpubhashblock=tcp://{zmq_addr}"));
+            bin_args.push(format!("-zmqpubsequence=tcp://{zmq_addr}"));
+        }
 
         bin_args.push("-rpcworkqueue=64".to_string());
         bin_args.push("-rpcthreads=16".to_string());
 
         conf.args = bin_args.iter().map(std::convert::AsRef::as_ref).collect::<Vec<&str>>();
-        conf.network = "liquidregtest";
+        conf.network = T::CHAIN;
         conf.p2p = bitcoind::P2P::Yes;
 
-        BitcoinD::with_conf(bin_path.as_ref(), &conf).unwrap()
+        BitcoinD::with_conf(T::NODE_BIN, &conf).unwrap()
     }
 
-    fn create_electrs_node(
-        bin_path: impl AsRef<Path>,
-        elementsd: &BitcoinD,
-        zmq_addr: &String,
+    fn create_electrs_node<T: RegtestHooks>(
+        node: &BitcoinD,
+        zmq_addr: Option<&str>,
         config: &RegtestConfig,
     ) -> ElectrsD {
         let mut conf = electrsd::Conf::default();
-        let mut bin_args = get_electrs_bin_args(config);
+        let mut bin_args: Vec<String> = zmq_addr.map(|addr| format!("--zmq-addr={addr}")).into_iter().collect();
 
-        bin_args.push(format!("--zmq-addr={zmq_addr}"));
+        if let Some(port) = config.esplora_port {
+            bin_args.push(format!("--http-addr=0.0.0.0:{port}"));
+        }
 
         conf.args = bin_args.iter().map(std::convert::AsRef::as_ref).collect::<Vec<&str>>();
         conf.http_enabled = config.esplora_port.is_none();
-        conf.network = "liquidregtest";
+        conf.network = T::CHAIN;
 
-        ElectrsD::with_conf(bin_path.as_ref(), elementsd, &conf).unwrap()
+        ElectrsD::with_conf(T::ELECTRS_BIN, node, &conf).unwrap()
+    }
+
+    /// Generates an rpcauth string in the format `user:salt$hash`.
+    fn rpcauth(user: &str, password: &str) -> String {
+        let salt = hex::encode(user.as_bytes());
+        let mut mac = Hmac::<Sha256>::new_from_slice(salt.as_bytes()).expect("HMAC accepts key of any size");
+
+        mac.update(password.as_bytes());
+
+        let hash = hex::encode(mac.finalize().into_bytes());
+
+        format!("{user}:{salt}${hash}")
     }
 }
 

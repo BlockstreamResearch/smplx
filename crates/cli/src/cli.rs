@@ -65,12 +65,14 @@ impl Cli {
             }
             Command::Regtest { flags } => {
                 let config_path = Config::get_ancestors_config_path()?;
-                let mut regtest = Config::load(config_path)?.regtest;
+                let loaded_config = Config::load(config_path)?;
+                let target = flags.target.unwrap_or(loaded_config.project.target);
+                let mut regtest = loaded_config.regtest;
 
                 regtest.auto_mine |= flags.auto_mine;
                 regtest.block_time = flags.block_time.or(regtest.block_time);
 
-                Ok(Regtest::run(&regtest)?)
+                Ok(Regtest::run(&regtest, target)?)
             }
             Command::Install { deps } => {
                 let config_path = Config::get_ancestors_config_path()?;
