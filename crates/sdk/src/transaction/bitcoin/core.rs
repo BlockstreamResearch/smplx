@@ -68,13 +68,13 @@ mod tests {
     use simplicityhl::simplicity::bitcoin::hashes::Hash;
     use simplicityhl::simplicity::bitcoin::{OutPoint, Sequence, Txid};
 
-    use crate::bitcoin::{BitcoinNetwork, FinalTransaction, PartialInput, PartialOutput, UTXO};
+    use crate::bitcoin::{BitcoinNetwork, FinalTransaction, PartialInput, PartialOutput, Utxo};
     use crate::transaction::FinalTransactionError;
 
     use super::*;
 
-    fn utxo(txid_byte: u8, amount: u64) -> UTXO {
-        UTXO::new(
+    fn utxo(txid_byte: u8, amount: u64) -> Utxo {
+        Utxo::new(
             OutPoint::new(Txid::from_byte_array([txid_byte; 32]), 0),
             ScriptBuf::new(),
             amount,

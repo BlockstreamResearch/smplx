@@ -5,10 +5,10 @@ use crate::transaction::UtxoError;
 /// An unspent output: its outpoint, the output itself, and its unblinded secrets if it is
 /// confidential.
 ///
-/// `UTXO::default()` is a zero-value explicit output of the all-zero asset, locked by an empty
+/// `Utxo::default()` is a zero-value explicit output of the all-zero asset, locked by an empty
 /// script, at the null outpoint.
 #[derive(Debug, Clone)]
-pub struct UTXO {
+pub struct Utxo {
     /// Where the output is: the transaction that created it and its index there.
     pub outpoint: OutPoint,
     /// The output.
@@ -19,13 +19,13 @@ pub struct UTXO {
     pub secrets: Option<TxOutSecrets>,
 }
 
-impl Default for UTXO {
+impl Default for Utxo {
     fn default() -> Self {
         Self::explicit(OutPoint::default(), Script::new(), 0, AssetId::default())
     }
 }
 
-impl UTXO {
+impl Utxo {
     /// Creates a UTXO with an explicit amount and asset, locked by `script`.
     #[must_use]
     pub fn explicit(outpoint: OutPoint, script: Script, amount: u64, asset: AssetId) -> Self {
@@ -58,7 +58,7 @@ impl UTXO {
     /// This function will panic if the UTXO's asset is confidential.
     #[must_use]
     pub fn explicit_asset(&self) -> AssetId {
-        self.txout.asset.explicit().expect("The UTXO's asset is not explicit")
+        self.txout.asset.explicit().expect("The Utxo's asset is not explicit")
     }
 
     /// Retrieves the explicit amount contained within the transaction output (UTXO).
@@ -67,7 +67,7 @@ impl UTXO {
     /// This function will panic if the UTXO's amount is confidential.
     #[must_use]
     pub fn explicit_amount(&self) -> u64 {
-        self.txout.value.explicit().expect("The UTXO's amount is not explicit")
+        self.txout.value.explicit().expect("The Utxo's amount is not explicit")
     }
 
     /// Retrieves the unblinded `AssetId` from `secrets`.
@@ -77,7 +77,7 @@ impl UTXO {
     /// confidential one that hasn't been unblinded.
     #[must_use]
     pub fn unblinded_asset(&self) -> AssetId {
-        self.secrets.expect("The UTXO is not unblinded").asset
+        self.secrets.expect("The Utxo is not unblinded").asset
     }
 
     /// Retrieves the unblinded amount from `secrets`.
@@ -87,7 +87,7 @@ impl UTXO {
     /// confidential one that hasn't been unblinded.
     #[must_use]
     pub fn unblinded_amount(&self) -> u64 {
-        self.secrets.expect("The UTXO is not unblinded").value
+        self.secrets.expect("The Utxo is not unblinded").value
     }
 
     /// Retrieves the asset ID from unblinding secrets or the explicit output field.
@@ -131,7 +131,7 @@ mod tests {
     #[test]
     fn explicit_and_unblinded_accessors_select_the_right_values() {
         let asset = AssetId::from_byte_array([1; 32]);
-        let explicit = UTXO {
+        let explicit = Utxo {
             outpoint: OutPoint::default(),
             txout: TxOut {
                 asset: Asset::Explicit(asset),
@@ -144,7 +144,7 @@ mod tests {
         assert_eq!(explicit.asset(), Ok(asset));
         assert_eq!(explicit.amount(), Ok(42));
 
-        let unblinded = UTXO {
+        let unblinded = Utxo {
             outpoint: OutPoint::default(),
             txout: TxOut::default(),
             secrets: Some(TxOutSecrets::new(
@@ -161,10 +161,10 @@ mod tests {
         assert_eq!(unblinded.amount(), Ok(99));
     }
 
-    fn explicit(network: &ElementsNetwork, amount: u64) -> UTXO {
+    fn explicit(network: &ElementsNetwork, amount: u64) -> Utxo {
         let wallet = Wallet::from_mnemonic(TEST_MNEMONIC, *network);
 
-        UTXO {
+        Utxo {
             outpoint: OutPoint::new(Txid::from_byte_array(Default::default()), 0),
             txout: TxOut {
                 script_pubkey: wallet.get_address().script_pubkey(),
@@ -217,7 +217,7 @@ mod tests {
         let asset = AssetId::from_byte_array(Default::default());
         let asset_bf = AssetBlindingFactor::new(&mut bip39::rand::thread_rng());
 
-        let mut utxo = UTXO {
+        let mut utxo = Utxo {
             outpoint: OutPoint::new(Txid::from_byte_array(Default::default()), 0),
             txout: TxOut {
                 asset: Asset::new_confidential(&Secp256k1::new(), asset, asset_bf),

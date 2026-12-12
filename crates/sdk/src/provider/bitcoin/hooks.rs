@@ -15,7 +15,7 @@ use crate::provider::ProviderError;
 use crate::provider::hooks::ProviderHooks;
 use crate::target::Bitcoin;
 #[cfg(feature = "provider")]
-use crate::transaction::bitcoin::UTXO;
+use crate::transaction::bitcoin::Utxo;
 
 use super::BitcoinNetwork;
 
@@ -72,7 +72,7 @@ impl ProviderHooks for Bitcoin {
         provider: &EsploraProvider<Bitcoin>,
         path: &str,
         script: &ScriptBuf,
-    ) -> Result<Vec<UTXO>, ProviderError> {
+    ) -> Result<Vec<Utxo>, ProviderError> {
         let utxos: Vec<EsploraUtxo> = provider.get_json(path)?;
 
         utxos
@@ -80,7 +80,7 @@ impl ProviderHooks for Bitcoin {
             .map(|utxo| {
                 let outpoint = OutPoint::new(Self::parse_txid(&utxo.txid)?, utxo.vout);
 
-                Ok(UTXO::new(outpoint, script.clone(), utxo.value))
+                Ok(Utxo::new(outpoint, script.clone(), utxo.value))
             })
             .collect()
     }

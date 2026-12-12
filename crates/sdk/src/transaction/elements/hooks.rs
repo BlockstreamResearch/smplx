@@ -1,17 +1,14 @@
 use std::collections::HashMap;
 
 use simplicityhl::elements::pset::PartiallySignedTransaction;
-use simplicityhl::elements::{AssetId, OutPoint, Script, Transaction, Txid, Witness};
-
-use elements_miniscript::bitcoin::bip32::DerivationPath;
+use simplicityhl::elements::{AssetId, Script, Transaction, Witness};
 
 use crate::provider::elements::ElementsNetwork;
 use crate::target::Elements;
 use crate::transaction::hooks::{PartialInputHooks, PartialOutputHooks, TransactionHooks};
-use crate::transaction::utxo::Utxo;
-use crate::transaction::{FinalTransaction, FinalTransactionError, PartialInputError, UtxoError};
+use crate::transaction::{FinalTransaction, FinalTransactionError, PartialInputError};
 
-use super::{IssuanceInput, PartialInput, PartialOutput, UTXO};
+use super::{IssuanceInput, PartialInput, PartialOutput};
 
 impl TransactionHooks for Elements {
     fn is_balanced(tx: &FinalTransaction<Elements>) -> Result<bool, FinalTransactionError> {
@@ -93,37 +90,7 @@ impl TransactionHooks for Elements {
     }
 }
 
-impl Utxo<Elements> for UTXO {
-    fn explicit(outpoint: OutPoint, script: Script, amount: u64, network: &ElementsNetwork) -> Self {
-        Self::explicit(outpoint, script, amount, network.policy_asset())
-    }
-
-    fn outpoint(&self) -> OutPoint {
-        self.outpoint
-    }
-
-    fn txid(&self) -> Txid {
-        self.outpoint.txid
-    }
-
-    fn amount(&self) -> Result<u64, UtxoError> {
-        UTXO::amount(self)
-    }
-
-    fn into_input(self) -> PartialInput {
-        PartialInput::new(self)
-    }
-}
-
 impl PartialInputHooks<Elements> for PartialInput {
-    fn outpoint(&self) -> OutPoint {
-        self.outpoint
-    }
-
-    fn derivation_path(&self) -> Option<&DerivationPath> {
-        self.derivation_path.as_ref()
-    }
-
     fn fee_amount(&self, network: &ElementsNetwork) -> Option<u64> {
         self.asset_and_amount()
             .map(|(asset, amount)| if asset == network.policy_asset() { amount } else { 0 })
@@ -131,19 +98,11 @@ impl PartialInputHooks<Elements> for PartialInput {
 }
 
 impl PartialOutputHooks<Elements> for PartialOutput {
-    fn new_payment(to: Script, amount: u64, network: &ElementsNetwork) -> Self {
-        PartialOutput::new(to, amount, network.policy_asset())
-    }
-
     fn fee_amount(&self, network: &ElementsNetwork) -> u64 {
         if self.asset == network.policy_asset() {
             self.amount
         } else {
             0
         }
-    }
-
-    fn amount_mut(&mut self) -> &mut u64 {
-        &mut self.amount
     }
 }

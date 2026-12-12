@@ -2,7 +2,7 @@ use std::fmt::{Display, Formatter, Result as FmtResult};
 
 use simplicityhl::elements::{AssetId, LockTime, OutPoint, Script, Sequence, Txid};
 
-use smplx_sdk::elements::{FinalTransaction, PartialInput, PartialOutput, UTXO};
+use smplx_sdk::elements::{FinalTransaction, PartialInput, PartialOutput, Utxo};
 
 use crate::execution::SetupError;
 
@@ -121,7 +121,7 @@ impl Mutation {
         output_asset: AssetId,
         amount: u64,
     ) {
-        let utxo = UTXO::explicit(
+        let utxo = Utxo::explicit(
             OutPoint::new(Txid::from_byte_array([0xa7; 32]), transaction.n_inputs() as u32),
             Script::new(),
             amount,

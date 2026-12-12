@@ -13,9 +13,9 @@ use crate::program::logger::ProgramLogger;
 use crate::provider::ProviderTrait;
 use crate::signer::Signer;
 use crate::target::Target;
-use crate::transaction::hooks::{PartialInputHooks, PartialOutputHooks};
 #[cfg(feature = "provider")]
-use crate::transaction::utxo::Utxo;
+use crate::transaction::traits::UtxoTrait;
+use crate::transaction::traits::{PartialInputTrait, PartialOutputTrait};
 use crate::transaction::{FinalTransaction, RequiredSignature};
 #[cfg(feature = "provider")]
 use crate::transaction::{NativeSignature, TxReceipt};
@@ -150,7 +150,7 @@ impl<T: Target> Wallet<T> {
     pub fn send(&self, to: T::Script, amount: u64) -> Result<TxReceipt<'_, T>, WalletError> {
         let mut ft = FinalTransaction::new();
 
-        ft.add_output(T::PartialOutput::new_payment(to, amount, self.get_network()));
+        ft.add_output(T::PartialOutput::explicit(to, amount, self.get_network()));
 
         let (tx, _fee) = self.finalize(&ft)?;
 

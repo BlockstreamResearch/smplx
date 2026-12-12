@@ -34,15 +34,15 @@ pub(crate) mod hooks;
 pub mod program_input;
 /// Describes the signatures the wallet puts on inputs.
 pub mod required_signature;
+/// The traits that generic code uses on the UTXOs, inputs and outputs of any target.
+pub mod traits;
 /// Contains data representing the submission status of a broadcast transaction.
 pub mod tx_receipt;
-/// The unspent outputs of any target.
-pub mod utxo;
 mod witness_injector;
 
 pub use core::{FinalInput, FinalTransaction};
 pub use error::{FinalTransactionError, PartialInputError, UtxoError, WitnessWrappingError};
 pub use program_input::ProgramInput;
 pub use required_signature::{NativeSignature, ProgramSignature, RequiredSignature, SigMessage};
+pub use traits::{PartialInputTrait, PartialOutputTrait, UtxoTrait};
 pub use tx_receipt::TxReceipt;
-pub use utxo::Utxo;

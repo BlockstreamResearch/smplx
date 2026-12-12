@@ -410,7 +410,7 @@ mod tests {
     use simplicityhl::elements::confidential::{AssetBlindingFactor, ValueBlindingFactor};
     use simplicityhl::elements::{AssetId, OutPoint, Script, TxOut, TxOutSecrets};
 
-    use smplx_sdk::elements::{IssuanceInput, PartialInput, PartialOutput, UTXO};
+    use smplx_sdk::elements::{IssuanceInput, PartialInput, PartialOutput, Utxo};
 
     use super::*;
 
@@ -421,7 +421,7 @@ mod tests {
 
         let mut transaction = FinalTransaction::new();
         transaction.add_input(
-            PartialInput::new(UTXO {
+            PartialInput::new(Utxo {
                 outpoint: OutPoint::default(),
                 txout: TxOut::default(),
                 secrets: Some(secrets),
@@ -441,7 +441,7 @@ mod tests {
         // Balanced, but an issuance of nothing can't be extracted
         let mut transaction = FinalTransaction::new();
         transaction.add_issuance_input(
-            PartialInput::new(UTXO::explicit(OutPoint::default(), Script::new(), 10, asset)),
+            PartialInput::new(Utxo::explicit(OutPoint::default(), Script::new(), 10, asset)),
             IssuanceInput::new_issuance(0, 0, [0; 32]),
             None,
         );

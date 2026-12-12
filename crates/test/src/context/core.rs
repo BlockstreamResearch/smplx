@@ -14,7 +14,7 @@ use smplx_sdk::program::Program;
 use smplx_sdk::program::logger::ProgramLogger;
 use smplx_sdk::provider::{EsploraProvider, NodeRpc, ProviderInfo, ProviderTrait, SimplexProvider};
 use smplx_sdk::target::Target;
-use smplx_sdk::transaction::{FinalTransaction, ProgramInput, Utxo};
+use smplx_sdk::transaction::{FinalTransaction, ProgramInput, UtxoTrait};
 use smplx_sdk::utils::random_mnemonic;
 use smplx_sdk::wallet::Wallet;
 

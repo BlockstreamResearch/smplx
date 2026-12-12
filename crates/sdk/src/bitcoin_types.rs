@@ -3,7 +3,7 @@ pub use simplicityhl::simplicity::bitcoin::{Address, OutPoint, ScriptBuf, Sequen
 
 pub use crate::provider::bitcoin::BitcoinNetwork;
 pub use crate::target::Bitcoin;
-pub use crate::transaction::bitcoin::{ChangeOutput, PartialInput, PartialOutput, UTXO};
+pub use crate::transaction::bitcoin::{ChangeOutput, PartialInput, PartialOutput, Utxo};
 
 /// A [`Program`](crate::program::Program) on Bitcoin.
 pub type Program = crate::program::Program<Bitcoin>;

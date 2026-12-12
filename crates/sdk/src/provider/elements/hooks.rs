@@ -21,7 +21,7 @@ use crate::provider::hooks::ProviderHooks;
 use crate::provider::{EsploraProvider, ProviderTrait};
 use crate::target::Elements;
 #[cfg(feature = "provider")]
-use crate::transaction::elements::UTXO;
+use crate::transaction::elements::Utxo;
 
 use super::ElementsNetwork;
 
@@ -79,7 +79,7 @@ impl ProviderHooks for Elements {
         provider: &EsploraProvider<Elements>,
         path: &str,
         script: &Script,
-    ) -> Result<Vec<UTXO>, ProviderError> {
+    ) -> Result<Vec<Utxo>, ProviderError> {
         let utxos: Vec<EsploraUtxo> = provider.get_json(path)?;
         let mut transactions: HashMap<Txid, Transaction> = HashMap::new();
 
@@ -92,7 +92,7 @@ impl ProviderHooks for Elements {
                 if let (Some(value), Some(asset)) = (utxo.value, &utxo.asset) {
                     let asset = AssetId::from_str(asset).map_err(|e| ProviderError::Deserialize(e.to_string()))?;
 
-                    return Ok(UTXO::explicit(outpoint, script.clone(), value, asset));
+                    return Ok(Utxo::explicit(outpoint, script.clone(), value, asset));
                 }
 
                 if let Entry::Vacant(entry) = transactions.entry(txid) {
@@ -108,7 +108,7 @@ impl ProviderHooks for Elements {
                     return Err(ProviderError::UnexpectedScript(outpoint.to_string()));
                 }
 
-                Ok(UTXO {
+                Ok(Utxo {
                     outpoint,
                     txout: txout.clone(),
                     secrets: None,

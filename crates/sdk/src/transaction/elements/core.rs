@@ -428,7 +428,7 @@ impl FinalTransaction<Elements> {
 mod tests {
     use simplicityhl::elements::{AssetEntropy, LockTime, OutPoint, Script, Sequence, TxOut, Txid};
 
-    use crate::elements::{ElementsNetwork, FinalTransaction, PartialInput, PartialOutput, UTXO};
+    use crate::elements::{ElementsNetwork, FinalTransaction, PartialInput, PartialOutput, Utxo};
 
     use super::*;
 
@@ -447,12 +447,12 @@ mod tests {
         elements_miniscript::bitcoin::PublicKey::new(secret.public_key(&secp))
     }
 
-    fn explicit_utxo(txid_byte: u8, vout: u32, amount: u64, asset: AssetId) -> UTXO {
-        UTXO::explicit(OutPoint::new(dummy_txid(txid_byte), vout), Script::new(), amount, asset)
+    fn explicit_utxo(txid_byte: u8, vout: u32, amount: u64, asset: AssetId) -> Utxo {
+        Utxo::explicit(OutPoint::new(dummy_txid(txid_byte), vout), Script::new(), amount, asset)
     }
 
-    fn confidential_utxo(txid_byte: u8, vout: u32, asset: AssetId, value: u64) -> UTXO {
-        UTXO {
+    fn confidential_utxo(txid_byte: u8, vout: u32, asset: AssetId, value: u64) -> Utxo {
+        Utxo {
             outpoint: OutPoint::new(dummy_txid(txid_byte), vout),
             txout: TxOut::default(),
             secrets: Some(TxOutSecrets::new(
@@ -1000,7 +1000,7 @@ mod tests {
 
         let secp = simplicityhl::elements::secp256k1_zkp::Secp256k1::new();
 
-        let input = PartialInput::new(UTXO {
+        let input = PartialInput::new(Utxo {
             outpoint: OutPoint::new(dummy_txid(1), 0),
             txout: TxOut {
                 asset: Asset::new_confidential(&secp, token, asset_bf),

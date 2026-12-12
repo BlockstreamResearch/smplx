@@ -1,5 +1,5 @@
 use simplex::constants::DUMMY_SIGNATURE;
-use simplex::elements::{FinalTransaction, PartialInput, PartialOutput, Program, ProgramInput, Script, UTXO, Wallet};
+use simplex::elements::{FinalTransaction, PartialInput, PartialOutput, Program, ProgramInput, Script, Utxo, Wallet};
 use simplex::simplicityhl::WitnessValues;
 use simplex::simplicityhl::elements::secp256k1_zkp::SECP256K1;
 use simplex::transaction::ProgramSignature;
@@ -69,7 +69,7 @@ fn spend_at_strict_fee(
 
 /// Locks `LOCKED` to `script`, `blinded` or not, and returns the locked output, with its secrets
 /// when blinded.
-fn lock(context: &simplex::elements::TestContext, script: &Script, blinded: bool) -> anyhow::Result<UTXO> {
+fn lock(context: &simplex::elements::TestContext, script: &Script, blinded: bool) -> anyhow::Result<Utxo> {
     let wallet = context.get_default_wallet();
     let output = PartialOutput::new(script.clone(), LOCKED, context.get_network().policy_asset());
     let mut ft = FinalTransaction::new();

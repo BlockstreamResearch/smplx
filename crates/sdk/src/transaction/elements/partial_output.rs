@@ -26,7 +26,7 @@ pub struct PartialOutput {
 }
 
 impl Default for PartialOutput {
-    /// An empty-script output of zero of the default asset, matching the default `UTXO`.
+    /// An empty-script output of zero of the default asset, matching the default `Utxo`.
     fn default() -> Self {
         Self::new(Script::new(), 0, AssetId::default())
     }

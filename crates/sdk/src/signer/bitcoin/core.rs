@@ -48,14 +48,14 @@ mod tests {
     use simplicityhl::simplicity::bitcoin::secp256k1::{Message, SECP256K1};
     use simplicityhl::simplicity::bitcoin::{Amount, EcdsaSighashType, OutPoint, Txid};
 
-    use crate::bitcoin::{BitcoinNetwork, FinalTransaction, PartialInput, PartialOutput, Signer, UTXO};
+    use crate::bitcoin::{BitcoinNetwork, FinalTransaction, PartialInput, PartialOutput, Signer, Utxo};
 
     use crate::utils::TEST_MNEMONIC;
 
     use super::*;
 
     fn spend(signer: &Signer) -> Psbt {
-        let utxo = UTXO::new(
+        let utxo = Utxo::new(
             OutPoint::new(Txid::from_byte_array([0x01; 32]), 0),
             signer.get_address().script_pubkey(),
             100_000,

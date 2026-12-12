@@ -1,5 +1,5 @@
 use simplex::elements::{
-    AssetId, FinalTransaction, FuzzMode, OutPoint, PartialInput, PartialOutput, ProgramInput, TestContext, Txid, UTXO,
+    AssetId, FinalTransaction, FuzzMode, OutPoint, PartialInput, PartialOutput, ProgramInput, TestContext, Txid, Utxo,
 };
 
 use simplex::fuzz::{Expect, Scenario};
@@ -18,9 +18,9 @@ fn two_inputs() -> FinalTransaction {
     let mut transaction = FinalTransaction::new();
 
     for vout in 0..2 {
-        let utxo = UTXO {
+        let utxo = Utxo {
             outpoint: OutPoint::new(Txid::from_byte_array(Default::default()), vout),
-            ..UTXO::default()
+            ..Utxo::default()
         };
 
         transaction.add_input(PartialInput::new(utxo), None);
@@ -115,7 +115,7 @@ fn vault_bound_to_its_unvault_passes(test_context: TestContext<FuzzMode>) {
 fn program_bound_to_a_fixed_input_passes(test_context: TestContext<FuzzMode>) {
     let fixed = DummyAcceptProgram::new(DummyAcceptArguments::default());
 
-    let fixed_utxo = UTXO::explicit(
+    let fixed_utxo = Utxo::explicit(
         OutPoint::new(Txid::from_byte_array(Default::default()), 1),
         fixed.get_script_pubkey(test_context.get_network()),
         0,

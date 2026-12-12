@@ -6,7 +6,7 @@ pub use crate::provider::elements::{
 };
 pub use crate::target::Elements;
 pub use crate::transaction::elements::{
-    ChangeOutput, IssuanceDetails, IssuanceInput, PartialInput, PartialOutput, UTXO,
+    ChangeOutput, IssuanceDetails, IssuanceInput, PartialInput, PartialOutput, Utxo,
 };
 
 /// A [`Program`](crate::program::Program) on Elements.

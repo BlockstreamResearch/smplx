@@ -1,5 +1,3 @@
-use elements_miniscript::bitcoin::bip32::DerivationPath;
-
 use crate::target::Target;
 
 use super::core::FinalTransaction;
@@ -62,29 +60,17 @@ pub trait TransactionHooks {
         Self: Target;
 }
 
-/// What generic code reads from a target's partial input.
+/// What the wallet reads from a target's partial input.
 #[doc(hidden)]
 pub trait PartialInputHooks<T: Target> {
-    /// The outpoint this input spends.
-    fn outpoint(&self) -> T::OutPoint;
-
-    /// The path of the key that signs this input, relative to the account path.
-    fn derivation_path(&self) -> Option<&DerivationPath>;
-
     /// The amount this input brings in to pay the fee on `network`, `None` when the amount is
     /// unknown.
     fn fee_amount(&self, network: &T::Network) -> Option<u64>;
 }
 
-/// What generic code builds and changes in a target's partial output.
+/// What the wallet reads from a target's partial output.
 #[doc(hidden)]
 pub trait PartialOutputHooks<T: Target> {
-    /// An output paying `amount` of the fee currency on `network` to `to`.
-    fn new_payment(to: T::Script, amount: u64, network: &T::Network) -> Self;
-
     /// The amount this output takes from what pays the fee on `network`.
     fn fee_amount(&self, network: &T::Network) -> u64;
-
-    /// The amount this output pays, to change in place.
-    fn amount_mut(&mut self) -> &mut u64;
 }

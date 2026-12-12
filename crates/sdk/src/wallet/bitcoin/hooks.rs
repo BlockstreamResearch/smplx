@@ -1,5 +1,5 @@
 #[cfg(feature = "provider")]
-use crate::bitcoin::UTXO;
+use crate::bitcoin::Utxo;
 use crate::bitcoin::{FinalTransaction, PartialOutput};
 use crate::target::{Bitcoin, Target};
 use crate::wallet::core::{PLACEHOLDER_FEE, Wallet};
@@ -12,13 +12,13 @@ const NATIVE_INPUT_WEIGHT: usize = 271;
 
 impl WalletHooks for Bitcoin {
     #[cfg(feature = "provider")]
-    fn fetch_utxos(wallet: &Wallet<Bitcoin>) -> Result<Vec<UTXO>, WalletError> {
+    fn fetch_utxos(wallet: &Wallet<Bitcoin>) -> Result<Vec<Utxo>, WalletError> {
         Ok(wallet.get_provider()?.fetch_address_utxos(&wallet.get_address())?)
     }
 
     /// Every UTXO can pay the fee: Bitcoin has no other assets and no confidential outputs.
     #[cfg(feature = "provider")]
-    fn funding_utxos(wallet: &Wallet<Bitcoin>, _tx: &FinalTransaction) -> Result<Vec<UTXO>, WalletError> {
+    fn funding_utxos(wallet: &Wallet<Bitcoin>, _tx: &FinalTransaction) -> Result<Vec<Utxo>, WalletError> {
         Self::fetch_utxos(wallet)
     }
 
@@ -67,7 +67,7 @@ mod tests {
     const FEE_RATE: f64 = 2.0;
 
     struct StubProvider {
-        utxos: Vec<UTXO>,
+        utxos: Vec<Utxo>,
         fee_estimates: HashMap<String, f64>,
     }
 
@@ -76,7 +76,7 @@ mod tests {
             &BitcoinNetwork::Regtest
         }
 
-        fn fetch_address_utxos(&self, _: &Address) -> Result<Vec<UTXO>, ProviderError> {
+        fn fetch_address_utxos(&self, _: &Address) -> Result<Vec<Utxo>, ProviderError> {
             Ok(self.utxos.clone())
         }
 
@@ -120,14 +120,14 @@ mod tests {
             unimplemented!()
         }
 
-        fn fetch_scripthash_utxos(&self, _: &ScriptBuf) -> Result<Vec<UTXO>, ProviderError> {
+        fn fetch_scripthash_utxos(&self, _: &ScriptBuf) -> Result<Vec<Utxo>, ProviderError> {
             unimplemented!()
         }
     }
 
     /// A regtest wallet whose provider lists the UTXOs `utxos` builds for the wallet, and
     /// estimates `fee_rate` sat/vB for the next block, if given.
-    fn wallet_with(fee_rate: Option<f64>, utxos: impl FnOnce(&Wallet<Bitcoin>) -> Vec<UTXO>) -> Wallet<Bitcoin> {
+    fn wallet_with(fee_rate: Option<f64>, utxos: impl FnOnce(&Wallet<Bitcoin>) -> Vec<Utxo>) -> Wallet<Bitcoin> {
         let utxos = utxos(&Wallet::from_mnemonic(TEST_MNEMONIC, BitcoinNetwork::Regtest));
         let fee_estimates = fee_rate
             .map(|rate| HashMap::from([("1".to_string(), rate)]))
@@ -136,8 +136,8 @@ mod tests {
         Wallet::new(TEST_MNEMONIC, Box::new(StubProvider { utxos, fee_estimates }))
     }
 
-    fn coin(wallet: &Wallet<Bitcoin>, vout: u32, amount: u64) -> UTXO {
-        UTXO::new(
+    fn coin(wallet: &Wallet<Bitcoin>, vout: u32, amount: u64) -> Utxo {
+        Utxo::new(
             OutPoint::new(Txid::from_byte_array([0x02; 32]), vout),
             wallet.get_address().script_pubkey(),
             amount,

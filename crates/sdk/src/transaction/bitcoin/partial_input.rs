@@ -1,11 +1,11 @@
 use simplicityhl::simplicity::bitcoin::bip32::DerivationPath;
 use simplicityhl::simplicity::bitcoin::{OutPoint, Sequence, TxOut};
 
-use super::UTXO;
+use super::Utxo;
 
 /// The output an input spends, with the input's own sequence and signing key.
 ///
-/// Create one from a [`UTXO`] with [`PartialInput::new`].
+/// Create one from a [`Utxo`] with [`PartialInput::new`].
 #[derive(Debug, Clone)]
 pub struct PartialInput {
     /// The outpoint of the UTXO being spent.
@@ -21,16 +21,16 @@ pub struct PartialInput {
 }
 
 impl Default for PartialInput {
-    /// An input spending the default `UTXO`.
+    /// An input spending the default `Utxo`.
     fn default() -> Self {
-        Self::new(UTXO::default())
+        Self::new(Utxo::default())
     }
 }
 
 impl PartialInput {
     /// Creates an input that spends `utxo`, with no sequence or derivation path of its own.
     #[must_use]
-    pub fn new(utxo: UTXO) -> Self {
+    pub fn new(utxo: Utxo) -> Self {
         Self {
             outpoint: utxo.outpoint,
             witness_utxo: utxo.txout,

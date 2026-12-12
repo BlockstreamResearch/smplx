@@ -5,7 +5,7 @@ use simplicityhl::elements::pset::PartiallySignedTransaction;
 use simplicityhl::elements::{Address, Block, LockTime, OutPoint, Script, Sequence, Transaction, TxOut, Txid};
 use simplicityhl::simplicity::jet::elements::ElementsEnv;
 
-use crate::elements::{ChangeOutput, ElementsNetwork, IssuanceInput, PartialInput, PartialOutput, UTXO};
+use crate::elements::{ChangeOutput, ElementsNetwork, IssuanceInput, PartialInput, PartialOutput, Utxo};
 
 use super::core::sealed::TargetHooks;
 use super::core::{Target, TargetKind};
@@ -36,7 +36,7 @@ impl Target for Elements {
     type Pst = PartiallySignedTransaction;
     type Env = ElementsEnv<Arc<Transaction>>;
 
-    type Utxo = UTXO;
+    type Utxo = Utxo;
     type PartialInput = PartialInput;
     type PartialOutput = PartialOutput;
     type ChangeOutput = ChangeOutput;

@@ -8,7 +8,7 @@ use simplicityhl::simplicity::bitcoin::{
 };
 use simplicityhl::simplicity::jet::bitcoin::BitcoinEnv;
 
-use crate::bitcoin::{BitcoinNetwork, ChangeOutput, PartialInput, PartialOutput, UTXO};
+use crate::bitcoin::{BitcoinNetwork, ChangeOutput, PartialInput, PartialOutput, Utxo};
 
 use super::core::sealed::TargetHooks;
 use super::core::{Target, TargetKind};
@@ -39,7 +39,7 @@ impl Target for Bitcoin {
     type Pst = Psbt;
     type Env = BitcoinEnv<Arc<Transaction>>;
 
-    type Utxo = UTXO;
+    type Utxo = Utxo;
     type PartialInput = PartialInput;
     type PartialOutput = PartialOutput;
     type ChangeOutput = ChangeOutput;

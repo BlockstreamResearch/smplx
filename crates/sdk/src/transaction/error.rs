@@ -62,10 +62,10 @@ pub enum FinalTransactionError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum UtxoError {
     /// Neither an explicit asset ID nor unblinding secrets are available.
-    #[error("UTXO {0} has no explicit asset or unblinding secrets")]
+    #[error("Utxo {0} has no explicit asset or unblinding secrets")]
     UnknownAsset(OutPoint),
     /// Neither an explicit amount nor unblinding secrets are available.
-    #[error("UTXO {0} has no explicit amount or unblinding secrets")]
+    #[error("Utxo {0} has no explicit amount or unblinding secrets")]
     UnknownAmount(OutPoint),
 }
 

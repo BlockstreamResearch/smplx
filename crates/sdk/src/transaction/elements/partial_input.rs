@@ -7,11 +7,11 @@ use simplicityhl::elements::{AssetId, OutPoint, Sequence, TxOut, TxOutSecrets};
 
 use crate::transaction::PartialInputError;
 
-use super::UTXO;
+use super::Utxo;
 
 /// The output an input spends, with the input's own sequence and signing key.
 ///
-/// Create one from a [`UTXO`] with [`PartialInput::new`].
+/// Create one from a [`Utxo`] with [`PartialInput::new`].
 #[derive(Debug, Clone)]
 pub struct PartialInput {
     /// The outpoint of the UTXO being spent.
@@ -35,9 +35,9 @@ pub struct PartialInput {
 }
 
 impl Default for PartialInput {
-    /// An input spending the default `UTXO`.
+    /// An input spending the default `Utxo`.
     fn default() -> Self {
-        Self::new(UTXO::default())
+        Self::new(Utxo::default())
     }
 }
 
@@ -45,7 +45,7 @@ impl PartialInput {
     /// Creates an input that spends `utxo`, keeping its secrets, with no sequence or derivation
     /// path of its own.
     #[must_use]
-    pub fn new(utxo: UTXO) -> Self {
+    pub fn new(utxo: Utxo) -> Self {
         Self {
             outpoint: utxo.outpoint,
             witness_utxo: utxo.txout,
@@ -185,7 +185,7 @@ mod tests {
         };
         let explicit = TxOut::new_fee(1000, asset);
         let check = |txout: &TxOut, secrets: TxOutSecrets| {
-            PartialInput::new(UTXO {
+            PartialInput::new(Utxo {
                 outpoint: OutPoint::default(),
                 txout: txout.clone(),
                 secrets: Some(secrets),

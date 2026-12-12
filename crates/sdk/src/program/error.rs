@@ -53,14 +53,14 @@ pub enum ProgramError {
     Pruning(#[from] simplicityhl::simplicity::bit_machine::ExecutionError),
 
     /// Error indicating an input that doesn't carry the output it spends.
-    #[error("Input {input_index} has no witness UTXO")]
+    #[error("Input {input_index} has no witness Utxo")]
     MissingWitnessUtxo {
         /// The index of the input without a witness UTXO.
         input_index: usize,
     },
 
     /// Error indicating an input index points past the bounds of available inputs/UTXOs.
-    #[error("UTXO index {input_index} out of bounds (have {utxo_count} UTXOs)")]
+    #[error("Utxo index {input_index} out of bounds (have {utxo_count} UTXOs)")]
     UtxoIndexOutOfBounds {
         /// The requested input index to spend.
         input_index: usize,

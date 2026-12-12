@@ -1,4 +1,4 @@
-use simplex::elements::{FinalTransaction, OutPoint, PartialInput, ProgramInput, TestContext, UTXO, UnitMode};
+use simplex::elements::{FinalTransaction, OutPoint, PartialInput, ProgramInput, TestContext, UnitMode, Utxo};
 use simplex::transaction::ProgramSignature;
 use simplex::{Outcome, Rejection};
 
@@ -9,7 +9,7 @@ use simplex_example::artifacts::mocks::verify_sig::derived_verify_sig::{VerifySi
 fn verify_sig_spend(context: &TestContext<UnitMode>, public_key: [u8; 32]) -> FinalTransaction {
     let program = VerifySigProgram::new(VerifySigArguments::default());
     let network = context.get_network();
-    let utxo = UTXO::explicit(
+    let utxo = Utxo::explicit(
         OutPoint::default(),
         program.get_script_pubkey(network),
         0,

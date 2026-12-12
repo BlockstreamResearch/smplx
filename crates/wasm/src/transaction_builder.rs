@@ -13,7 +13,7 @@ use simplicityhl::value::StructuralValue;
 use simplicityhl::{ResolvedType, TemplateProgramWitness, Value, WitnessNameToValueMap, WitnessValues};
 
 use smplx_sdk::elements::{
-    ChangeOutput, FinalTransaction, IssuanceInput, PartialInput, PartialOutput, ProgramInput, Signer, UTXO,
+    ChangeOutput, FinalTransaction, IssuanceInput, PartialInput, PartialOutput, ProgramInput, Signer, Utxo,
 };
 use smplx_sdk::transaction::{NativeSignature, ProgramSignature};
 
@@ -662,7 +662,7 @@ impl TransactionBuilder {
         }
     }
 
-    fn utxo(txid: &str, vout: u32, tx_out_hex: &str, secrets_json: Option<&str>) -> Result<UTXO, JsError> {
+    fn utxo(txid: &str, vout: u32, tx_out_hex: &str, secrets_json: Option<&str>) -> Result<Utxo, JsError> {
         let outpoint = OutPoint {
             txid: Txid::from_str(txid).map_err(|e| JsError::new(&format!("Invalid txid: {e}")))?,
             vout,
@@ -672,7 +672,7 @@ impl TransactionBuilder {
         let txout: TxOut =
             elements::encode::deserialize(&bytes).map_err(|e| JsError::new(&format!("Invalid output: {e}")))?;
 
-        Ok(UTXO {
+        Ok(Utxo {
             outpoint,
             secrets: secrets_json
                 .map(Self::blinding_secrets)
@@ -769,7 +769,7 @@ mod tests {
         AssetBlindingNonce, AssetEntropy, AssetId, ContractHash, OutPoint, Script, Sequence, TxOut, TxOutSecrets, Txid,
     };
 
-    use smplx_sdk::elements::{ElementsNetwork, IssuanceDetails as SdkIssuanceDetails, PartialInput, UTXO};
+    use smplx_sdk::elements::{ElementsNetwork, IssuanceDetails as SdkIssuanceDetails, PartialInput, Utxo};
     use smplx_sdk::utils::asset_entropy;
 
     use wasm_bindgen::JsError;
@@ -1003,7 +1003,7 @@ mod tests {
             },
         };
 
-        PartialInput::new(UTXO {
+        PartialInput::new(Utxo {
             outpoint: OutPoint {
                 txid: Txid::from_str(ON_CHAIN[0].0).expect("a chain vector's txid"),
                 vout: 0,

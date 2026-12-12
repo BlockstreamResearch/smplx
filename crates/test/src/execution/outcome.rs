@@ -128,7 +128,7 @@ impl Display for SetupError {
 mod tests {
     use simplicityhl::{Arguments, WitnessValues};
 
-    use smplx_sdk::elements::{ElementsNetwork, FinalTransaction, PartialInput, Program, UTXO};
+    use smplx_sdk::elements::{ElementsNetwork, FinalTransaction, PartialInput, Program, Utxo};
     use smplx_sdk::program::ProgramTrait;
 
     use super::*;
@@ -137,7 +137,7 @@ mod tests {
         let network = ElementsNetwork::default_regtest();
         let program = Program::new(source, Arguments::default());
 
-        let mut utxo = UTXO::default();
+        let mut utxo = Utxo::default();
         utxo.txout.script_pubkey = program.get_script_pubkey(&network);
 
         let mut transaction = FinalTransaction::new();

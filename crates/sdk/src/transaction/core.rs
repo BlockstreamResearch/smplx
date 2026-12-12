@@ -6,6 +6,7 @@ use super::error::{FinalTransactionError, PartialInputError};
 use super::hooks::{PartialInputHooks, PartialOutputHooks};
 use super::program_input::ProgramInput;
 use super::required_signature::{NativeSignature, ProgramSignature, RequiredSignature};
+use super::traits::PartialInputTrait;
 
 /// Weight units per virtual byte.
 const WITNESS_SCALE_FACTOR: usize = 4;

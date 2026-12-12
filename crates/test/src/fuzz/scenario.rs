@@ -479,7 +479,7 @@ mod tests {
     use simplicityhl::value::ValueConstructible;
     use simplicityhl::{Arguments, ResolvedType, TemplateProgramWitness, Value, WitnessValues};
 
-    use smplx_sdk::elements::{PartialOutput, UTXO};
+    use smplx_sdk::elements::{PartialOutput, Utxo};
 
     use crate::fuzz::program_strategy::FuzzProgramStrategy;
     use crate::fuzz::witness_path::WitnessPath;
@@ -516,9 +516,9 @@ mod tests {
         let mut transaction = FinalTransaction::new();
 
         for vout in 0..2 {
-            let utxo = UTXO {
+            let utxo = Utxo {
                 outpoint: OutPoint::new(Txid::from_byte_array(Default::default()), vout),
-                ..UTXO::default()
+                ..Utxo::default()
             };
 
             transaction.add_input(PartialInput::new(utxo), None);

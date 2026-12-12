@@ -1,13 +1,11 @@
-use simplicityhl::simplicity::bitcoin::bip32::DerivationPath;
-use simplicityhl::simplicity::bitcoin::{OutPoint, Psbt, ScriptBuf, Transaction, Txid, Witness};
+use simplicityhl::simplicity::bitcoin::{Psbt, Transaction, Witness};
 
 use crate::bitcoin::BitcoinNetwork;
 use crate::target::Bitcoin;
 use crate::transaction::hooks::{PartialInputHooks, PartialOutputHooks, TransactionHooks};
-use crate::transaction::utxo::Utxo;
-use crate::transaction::{FinalTransaction, FinalTransactionError, PartialInputError, UtxoError};
+use crate::transaction::{FinalTransaction, FinalTransactionError, PartialInputError};
 
-use super::{PartialInput, PartialOutput, UTXO};
+use super::{PartialInput, PartialOutput};
 
 impl TransactionHooks for Bitcoin {
     fn is_balanced(tx: &FinalTransaction<Bitcoin>) -> Result<bool, FinalTransactionError> {
@@ -49,52 +47,14 @@ impl TransactionHooks for Bitcoin {
     }
 }
 
-impl Utxo<Bitcoin> for UTXO {
-    fn explicit(outpoint: OutPoint, script: ScriptBuf, amount: u64, _network: &BitcoinNetwork) -> Self {
-        Self::new(outpoint, script, amount)
-    }
-
-    fn outpoint(&self) -> OutPoint {
-        self.outpoint
-    }
-
-    fn txid(&self) -> Txid {
-        self.outpoint.txid
-    }
-
-    fn amount(&self) -> Result<u64, UtxoError> {
-        Ok(UTXO::amount(self))
-    }
-
-    fn into_input(self) -> PartialInput {
-        PartialInput::new(self)
-    }
-}
-
 impl PartialInputHooks<Bitcoin> for PartialInput {
-    fn outpoint(&self) -> OutPoint {
-        self.outpoint
-    }
-
-    fn derivation_path(&self) -> Option<&DerivationPath> {
-        self.derivation_path.as_ref()
-    }
-
     fn fee_amount(&self, _network: &BitcoinNetwork) -> Option<u64> {
-        Some(self.amount())
+        Some(Self::amount(self))
     }
 }
 
 impl PartialOutputHooks<Bitcoin> for PartialOutput {
-    fn new_payment(to: ScriptBuf, amount: u64, _network: &BitcoinNetwork) -> Self {
-        PartialOutput::new(to, amount)
-    }
-
     fn fee_amount(&self, _network: &BitcoinNetwork) -> u64 {
         self.amount
-    }
-
-    fn amount_mut(&mut self) -> &mut u64 {
-        &mut self.amount
     }
 }

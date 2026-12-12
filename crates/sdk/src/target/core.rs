@@ -10,7 +10,7 @@ use simplicityhl::simplicity::jet::JetEnvironment;
 
 use crate::provider::NetworkConvertError;
 use crate::transaction::hooks::{PartialInputHooks, PartialOutputHooks};
-use crate::transaction::utxo::Utxo;
+use crate::transaction::traits::{PartialInputTrait, PartialOutputTrait, UtxoTrait};
 
 use super::bitcoin::Bitcoin;
 use super::elements::Elements;
@@ -121,11 +121,11 @@ pub trait Target: sealed::TargetHooks + Copy + Debug + Default + Send + Sync + '
     type Env: JetEnvironment;
 
     /// An unspent output.
-    type Utxo: Clone + Debug + Utxo<Self>;
+    type Utxo: Clone + Debug + UtxoTrait<Self>;
     /// An input under construction.
-    type PartialInput: Clone + Debug + PartialInputHooks<Self>;
+    type PartialInput: Clone + Debug + PartialInputTrait<Self> + PartialInputHooks<Self>;
     /// An output under construction.
-    type PartialOutput: Clone + Debug + PartialOutputHooks<Self>;
+    type PartialOutput: Clone + Debug + PartialOutputTrait<Self> + PartialOutputHooks<Self>;
     /// Where the wallet sends the change.
     type ChangeOutput: Clone + Debug;
     /// An asset issuance carried by an input.

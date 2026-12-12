@@ -7,7 +7,7 @@ use simplicityhl::simplicity::bitcoin::secp256k1::SECP256K1;
 use elements_miniscript::bitcoin::{PrivateKey, PublicKey};
 
 #[cfg(feature = "provider")]
-use crate::elements::UTXO;
+use crate::elements::Utxo;
 use crate::target::Elements;
 use crate::wallet::core::Wallet;
 #[cfg(feature = "provider")]
@@ -37,7 +37,7 @@ impl Wallet<Elements> {
     /// # Errors
     /// Returns a `WalletError` if querying the provider fails.
     #[cfg(feature = "provider")]
-    pub fn get_utxos_asset(&self, asset: AssetId) -> Result<Vec<UTXO>, WalletError> {
+    pub fn get_utxos_asset(&self, asset: AssetId) -> Result<Vec<Utxo>, WalletError> {
         self.get_utxos_filter(&|utxo| utxo.asset().is_ok_and(|id| id == asset), &|utxo| {
             utxo.asset().is_ok_and(|id| id == asset)
         })
@@ -55,9 +55,9 @@ impl Wallet<Elements> {
     #[cfg(feature = "provider")]
     pub fn get_utxos_filter(
         &self,
-        explicit_filter: &dyn Fn(&UTXO) -> bool,
-        confidential_filter: &dyn Fn(&UTXO) -> bool,
-    ) -> Result<Vec<UTXO>, WalletError> {
+        explicit_filter: &dyn Fn(&Utxo) -> bool,
+        confidential_filter: &dyn Fn(&Utxo) -> bool,
+    ) -> Result<Vec<Utxo>, WalletError> {
         // Fetch explicit and confidential utxos
         let fetched_utxos = self
             .get_provider()?
@@ -128,7 +128,7 @@ mod tests {
 
     struct StubProvider {
         network: ElementsNetwork,
-        utxos: Vec<UTXO>,
+        utxos: Vec<Utxo>,
     }
 
     impl ProviderTrait<Elements> for StubProvider {
@@ -136,7 +136,7 @@ mod tests {
             &self.network
         }
 
-        fn fetch_address_utxos(&self, _: &Address) -> Result<Vec<UTXO>, ProviderError> {
+        fn fetch_address_utxos(&self, _: &Address) -> Result<Vec<Utxo>, ProviderError> {
             Ok(self.utxos.clone())
         }
 
@@ -180,20 +180,20 @@ mod tests {
             unimplemented!()
         }
 
-        fn fetch_scripthash_utxos(&self, _: &Script) -> Result<Vec<UTXO>, ProviderError> {
+        fn fetch_scripthash_utxos(&self, _: &Script) -> Result<Vec<Utxo>, ProviderError> {
             unimplemented!()
         }
     }
 
-    fn wallet_with(utxos: impl FnOnce(&Wallet) -> Vec<UTXO>) -> Wallet {
+    fn wallet_with(utxos: impl FnOnce(&Wallet) -> Vec<Utxo>) -> Wallet {
         let network = ElementsNetwork::default_regtest();
         let utxos = utxos(&Wallet::from_mnemonic(TEST_MNEMONIC, network));
 
         Wallet::new(TEST_MNEMONIC, Box::new(StubProvider { network, utxos }))
     }
 
-    fn explicit_coin(wallet: &Wallet, vout: u32, amount: u64) -> UTXO {
-        UTXO::explicit(
+    fn explicit_coin(wallet: &Wallet, vout: u32, amount: u64) -> Utxo {
+        Utxo::explicit(
             OutPoint::new(Txid::from_byte_array([0x02; 32]), vout),
             wallet.get_address().script_pubkey(),
             amount,
@@ -201,7 +201,7 @@ mod tests {
         )
     }
 
-    fn confidential_coin(wallet: &Wallet, vout: u32, amount: u64) -> UTXO {
+    fn confidential_coin(wallet: &Wallet, vout: u32, amount: u64) -> Utxo {
         let asset = wallet.get_network().policy_asset();
         let spent = [TxOutSecrets::new(
             asset,
@@ -219,7 +219,7 @@ mod tests {
         )
         .unwrap();
 
-        UTXO {
+        Utxo {
             outpoint: OutPoint::new(Txid::from_byte_array([0x02; 32]), vout),
             txout,
             secrets: None,
@@ -241,7 +241,7 @@ mod tests {
         let asset_bf = AssetBlindingFactor::new(&mut thread_rng());
         let value_bf = ValueBlindingFactor::new(&mut thread_rng());
 
-        PartialInput::new(UTXO {
+        PartialInput::new(Utxo {
             outpoint: OutPoint::new(Txid::from_byte_array([0x01; 32]), 0),
             txout: TxOut {
                 asset: Asset::new_confidential(SECP256K1, asset, asset_bf),
@@ -377,7 +377,7 @@ mod tests {
 
         let mut ft = FinalTransaction::new();
         ft.add_input(
-            PartialInput::new(UTXO {
+            PartialInput::new(Utxo {
                 outpoint,
                 txout: TxOut::default(),
                 secrets: None,
@@ -407,7 +407,7 @@ mod tests {
         let mut ft = FinalTransaction::new();
         // A native input first, so the program sits at index 1
         ft.add_input(
-            PartialInput::new(UTXO::explicit(
+            PartialInput::new(Utxo::explicit(
                 OutPoint::new(Txid::from_byte_array([0x01; 32]), 0),
                 wallet.get_address().script_pubkey(),
                 1000,
@@ -416,7 +416,7 @@ mod tests {
             Some(NativeSignature::Ecdsa),
         );
         ft.add_program_input(
-            PartialInput::new(UTXO::explicit(
+            PartialInput::new(Utxo::explicit(
                 OutPoint::new(Txid::from_byte_array([0x02; 32]), 0),
                 program.get_script_pubkey(wallet.get_network()),
                 1000,
@@ -455,7 +455,7 @@ mod tests {
         let (amount_in, amount_out, fee_rate) = (100_000, 10_000, 100.);
 
         let script = wallet.get_address().script_pubkey();
-        let funding = UTXO {
+        let funding = Utxo {
             outpoint: OutPoint::new(Txid::from_byte_array(Default::default()), 0),
             txout: TxOut {
                 script_pubkey: script.clone(),
@@ -474,7 +474,7 @@ mod tests {
         funded.verify_tx_amt_proofs(SECP256K1, &[funding.txout]).unwrap();
 
         // Adding a malformed input.
-        let mixed = UTXO {
+        let mixed = Utxo {
             outpoint: OutPoint::new(Txid::from_byte_array(Default::default()), 0),
             txout: TxOut {
                 asset: Asset::new_confidential(

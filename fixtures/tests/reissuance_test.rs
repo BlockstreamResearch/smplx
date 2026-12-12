@@ -1,6 +1,6 @@
 use simplex::elements::{
     AssetId, FinalTransaction, IssuanceDetails, IssuanceInput, OutPoint, PartialInput, PartialOutput, ProgramInput,
-    Script, TxReceipt, Txid, UTXO, Wallet,
+    Script, TxReceipt, Txid, Utxo, Wallet,
 };
 use simplex::simplicityhl::elements::confidential::AssetBlindingFactor;
 use simplex::simplicityhl::elements::secp256k1_zkp::SECP256K1;
@@ -134,11 +134,11 @@ fn factor(n: u8) -> AssetBlindingFactor {
 }
 
 /// The reissuance token at output 1 of `txid`, unblinded with the wallet's blinding key.
-fn token_of(context: &simplex::elements::TestContext, txid: Txid) -> anyhow::Result<UTXO> {
+fn token_of(context: &simplex::elements::TestContext, txid: Txid) -> anyhow::Result<Utxo> {
     let txout = context.get_default_provider().fetch_transaction(&txid)?.output[1].clone();
     let secrets = txout.unblind(SECP256K1, context.get_default_wallet().get_blinding_private_key().inner)?;
 
-    Ok(UTXO {
+    Ok(Utxo {
         outpoint: OutPoint::new(txid, 1),
         txout,
         secrets: Some(secrets),
@@ -150,7 +150,7 @@ fn token_of(context: &simplex::elements::TestContext, txid: Txid) -> anyhow::Res
 fn reissue_from_program(
     context: &simplex::elements::TestContext,
     program: &P2pkProgram,
-    token: UTXO,
+    token: Utxo,
     issuance_details: &IssuanceDetails,
     next_asset_bf: AssetBlindingFactor,
 ) -> anyhow::Result<Txid> {

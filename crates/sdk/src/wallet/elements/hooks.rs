@@ -1,5 +1,5 @@
 #[cfg(feature = "provider")]
-use crate::elements::UTXO;
+use crate::elements::Utxo;
 use crate::elements::{ChangeOutput, FinalTransaction, PartialOutput};
 use crate::target::{Elements, Target};
 use crate::wallet::core::{PLACEHOLDER_FEE, Wallet};
@@ -11,17 +11,17 @@ const NATIVE_INPUT_WEIGHT: usize = 274;
 
 impl WalletHooks for Elements {
     #[cfg(feature = "provider")]
-    fn fetch_utxos(wallet: &Wallet<Elements>) -> Result<Vec<UTXO>, WalletError> {
+    fn fetch_utxos(wallet: &Wallet<Elements>) -> Result<Vec<Utxo>, WalletError> {
         wallet.get_utxos_filter(&|_| true, &|_| true)
     }
 
     #[cfg(feature = "provider")]
-    fn funding_utxos(wallet: &Wallet<Elements>, tx: &FinalTransaction) -> Result<Vec<UTXO>, WalletError> {
+    fn funding_utxos(wallet: &Wallet<Elements>, tx: &FinalTransaction) -> Result<Vec<Utxo>, WalletError> {
         let mut utxos = wallet.get_utxos_asset(wallet.get_network().policy_asset())?;
 
         // An explicit change target can't balance a confidential input unless another output is confidential
         if tx.change().is_some_and(|change| change.blinding_key.is_none()) && !tx.needs_blinding() {
-            utxos.retain(UTXO::is_explicit);
+            utxos.retain(Utxo::is_explicit);
         }
 
         Ok(utxos)

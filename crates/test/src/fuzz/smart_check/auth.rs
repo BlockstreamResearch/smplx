@@ -143,7 +143,7 @@ impl<'a> AuthCheck<'a> {
 mod tests {
     use simplicityhl::{Arguments, TemplateProgramWitness};
 
-    use smplx_sdk::elements::{ElementsNetwork, PartialInput, Program, ProgramInput, UTXO};
+    use smplx_sdk::elements::{ElementsNetwork, PartialInput, Program, ProgramInput, Utxo};
     use smplx_sdk::transaction::ProgramSignature;
 
     use crate::config::DEFAULT_TEST_MNEMONIC;
@@ -180,7 +180,7 @@ mod tests {
 
             let program = Program::new(self.source, arguments);
 
-            let mut utxo = UTXO::default();
+            let mut utxo = Utxo::default();
             utxo.txout.script_pubkey = program.get_script_pubkey(wallet.get_network());
 
             let mut transaction = FinalTransaction::new();

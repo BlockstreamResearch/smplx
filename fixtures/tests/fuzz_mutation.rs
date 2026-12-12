@@ -1,6 +1,6 @@
 use simplex::elements::{
     AssetId, FinalTransaction, FuzzMode, LockTime, OutPoint, PartialInput, PartialOutput, Script, Sequence,
-    TestContext, UTXO,
+    TestContext, Utxo,
 };
 
 use simplex::fuzz::{Expect, FuzzCase, Mutation, Mutations, Scenario};
@@ -19,7 +19,7 @@ fn vault_scenario(fee: u64) -> Scenario {
 
     let mut transaction = FinalTransaction::new();
     transaction.add_input(
-        PartialInput::new(UTXO::explicit(OutPoint::default(), Script::new(), 1000, asset)),
+        PartialInput::new(Utxo::explicit(OutPoint::default(), Script::new(), 1000, asset)),
         None,
     );
     transaction.add_output(PartialOutput::new(Script::new(), 1000 - fee, asset));
@@ -162,7 +162,7 @@ fn paired_output_is_judged_under_layout(test_context: TestContext<FuzzMode>) {
 /// Input 1 holds the auth UTXO the witness points at.
 #[simplex::fuzz]
 fn auth_input_requirement_follows_its_utxo(test_context: TestContext<FuzzMode>) {
-    let auth = UTXO::explicit(
+    let auth = Utxo::explicit(
         OutPoint::default(),
         Script::new_op_return(b"auth"),
         0,
