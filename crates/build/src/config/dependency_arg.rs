@@ -11,7 +11,8 @@ const STD_ALIAS: &str = "std";
 /// The repository backing [`STD_ALIAS`].
 const STD_URL: &str = "https://github.com/BlockstreamResearch/simplicityhl-std.git";
 
-pub(super) struct DepSpec {
+/// A dependency as given to `simplex add`.
+pub(super) struct DependencyArg {
     pub alias: String,
     pub source: Source,
 }
@@ -21,8 +22,8 @@ pub(super) enum Source {
     Path(String),
 }
 
-impl DepSpec {
-    /// Parses a raw CLI token into a [`DepSpec`].
+impl DependencyArg {
+    /// Parses a raw CLI token into a [`DependencyArg`].
     ///
     /// Accepted forms:
     /// - `std`: Shorthand for [`STD_URL`], pinned to its latest release tag.
@@ -39,9 +40,9 @@ impl DepSpec {
     ///   no non-empty path segment).
     /// - `TomlEditError::RemoteTags` / `TomlEditError::NoTags`: If `raw` is `std` and
     ///   its latest tag cannot be resolved.
-    pub(super) fn parse_dep(raw: &str) -> Result<DepSpec, TomlEditError> {
+    pub(super) fn parse(raw: &str) -> Result<Self, TomlEditError> {
         if raw == STD_ALIAS {
-            return Self::std_spec();
+            return Self::std();
         }
 
         let (alias, source_str) = match raw.split_once('=') {
@@ -52,10 +53,10 @@ impl DepSpec {
 
         let source = Self::classify_source(source_str);
 
-        Ok(DepSpec { alias, source })
+        Ok(Self { alias, source })
     }
 
-    /// Renders the spec as the inline table written under `[dependencies]`.
+    /// Renders the dependency as the inline table written under `[dependencies]`.
     #[must_use]
     pub(super) fn to_inline(&self) -> InlineTable {
         let mut inline = InlineTable::new();
@@ -76,21 +77,21 @@ impl DepSpec {
         inline
     }
 
-    /// Formats a batch of dependency specs as a bracketed, one-per-line list.
+    /// Formats a batch of dependencies as a bracketed, one-per-line list.
     #[must_use]
-    pub(super) fn format_batch(specs: &[DepSpec]) -> String {
-        if specs.is_empty() {
+    pub(super) fn format_batch(args: &[Self]) -> String {
+        if args.is_empty() {
             return "[]".to_owned();
         }
 
         let mut out = String::from("[");
 
-        for (index, spec) in specs.iter().enumerate() {
+        for (index, arg) in args.iter().enumerate() {
             if index > 0 {
                 out.push(',');
             }
 
-            let _ = write!(out, "\n    {} = {}", spec.alias, spec.to_inline());
+            let _ = write!(out, "\n    {} = {}", arg.alias, arg.to_inline());
         }
 
         out.push_str("\n]");
@@ -98,12 +99,12 @@ impl DepSpec {
         out
     }
 
-    /// Builds the spec for the standard library, pinned to the newest tag currently
+    /// Builds the dependency on the standard library, pinned to the newest tag currently
     /// published by [`STD_URL`].
-    fn std_spec() -> Result<DepSpec, TomlEditError> {
+    fn std() -> Result<Self, TomlEditError> {
         let tag = Self::latest_tag(STD_URL)?;
 
-        Ok(DepSpec {
+        Ok(Self {
             alias: STD_ALIAS.to_owned(),
             source: Source::Git {
                 url: STD_URL.to_owned(),

@@ -14,6 +14,8 @@ use simplicityhl::source::CanonPath;
 #[cfg(feature = "full")]
 use simplicityhl::str::FunctionName;
 
+use smplx_sdk::target::TargetKind;
+
 use crate::collector::DepCollector;
 use crate::config::{DEFAULT_DEPENDENCY_DIR, Dependency, GitRef};
 use crate::{BuildConfig, CONFIG_FILENAME, DependencyConfig};
@@ -134,7 +136,12 @@ impl ArtifactsResolver {
     /// Each dependency may have its own config file declaring further dependencies.
     /// Those are registered with their own directory as the context, so that
     /// `crate::` and sibling imports resolve correctly relative to each package root.
-    pub fn resolve_remappings(root_dir: &Path, deps_config: &DependencyConfig) -> Result<ValidatedDeps, BuildError> {
+    /// Every dependency must support `target`.
+    pub fn resolve_remappings(
+        root_dir: &Path,
+        deps_config: &DependencyConfig,
+        target: TargetKind,
+    ) -> Result<ValidatedDeps, BuildError> {
         let canon_root = CanonPath::canonicalize(root_dir).map_err(BuildError::PathCanonicalization)?;
 
         let config_source = fs::read_to_string(canon_root.as_path().join(CONFIG_FILENAME))?;
@@ -147,7 +154,7 @@ impl ArtifactsResolver {
         // (which never create `deps/`) don't fail here.
         let deps_dir = canon_root.as_path().join(DEFAULT_DEPENDENCY_DIR);
 
-        DepCollector::new().collect(deps_config, &canon_root, &root_simf_dir, &deps_dir)
+        DepCollector::new(target).collect(deps_config, &canon_root, &root_simf_dir, &deps_dir)
     }
 
     /// Resolves the on-disk package root for a single dependency.

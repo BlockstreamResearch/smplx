@@ -2,7 +2,11 @@
 # Omitted settings use the built-in defaults.
 # To override a setting, uncomment its section header and the setting.
 
+# [project]
 # target = "elements" # "elements" or "bitcoin".
+
+# [lib]
+# targets = ["elements", "bitcoin"] # If a project is a library, targets it supports. All by default.
 
 # [build]
 # src_dir = "simf"

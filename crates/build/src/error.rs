@@ -1,6 +1,8 @@
 use std::io;
 use std::path::PathBuf;
 
+use smplx_sdk::target::TargetKind;
+
 #[cfg(feature = "full")]
 use globwalk::GlobError;
 
@@ -54,7 +56,7 @@ pub enum TomlEditError {
     #[error("`[dependencies]` in `{CONFIG_FILENAME}` is not a table")]
     MalformedDependenciesTable,
 
-    #[error("malformed dependency spec `{0}` (expected `<source>` or `<alias>=<source>`)")]
+    #[error("malformed dependency `{0}` (expected `<source>` or `<alias>=<source>`)")]
     MalformedDep(String),
 
     #[error("dependency `{0}` already exists")]
@@ -138,6 +140,16 @@ pub enum BuildError {
 
     #[error("Invalid git repository URL: '{0}'")]
     InvalidGitUrl(String),
+
+    #[error(
+        "Dependency '{dependency}' doesn't support the project's target `{target}`, only: {}",
+        .supported.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ")
+    )]
+    TargetNotSupported {
+        dependency: String,
+        target: TargetKind,
+        supported: Vec<TargetKind>,
+    },
 
     #[cfg(feature = "full")]
     #[error(transparent)]

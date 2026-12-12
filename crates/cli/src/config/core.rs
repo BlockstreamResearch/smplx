@@ -12,13 +12,14 @@ use smplx_sdk::target::TargetKind;
 use smplx_test::TestConfig;
 
 use super::error::ConfigError;
+use super::project::ProjectConfig;
 
 pub const INIT_CONFIG: &str = include_str!("../../assets/Simplex.default.toml");
 
 #[derive(Debug, Default, Clone, Deserialize)]
 #[serde(default)]
 pub struct Config {
-    pub target: TargetKind,
+    pub project: ProjectConfig,
     pub build: BuildConfig,
     pub dependencies: DependencyConfig,
     pub regtest: RegtestConfig,
@@ -97,9 +98,9 @@ impl Config {
 
     fn validate(config: &Config) -> Result<(), ConfigError> {
         if let Some(esplora_config) = config.test.esplora.as_ref() {
-            Self::validate_network(config.target, &esplora_config.network)?;
+            Self::validate_network(config.project.target, &esplora_config.network)?;
 
-            let regtest = Self::regtest_network(config.target);
+            let regtest = Self::regtest_network(config.project.target);
 
             if config.test.rpc.is_some() && esplora_config.network != regtest {
                 return Err(ConfigError::NetworkNameUnmatched {
@@ -110,10 +111,10 @@ impl Config {
         }
 
         if let Some(network) = config.test.fuzz.as_ref().and_then(|fuzz| fuzz.network.as_deref()) {
-            Self::validate_network(config.target, network)?;
+            Self::validate_network(config.project.target, network)?;
         }
 
-        if config.target == TargetKind::Bitcoin {
+        if config.project.target == TargetKind::Bitcoin {
             for bitcoins in [config.regtest.bitcoins, config.test.bitcoins] {
                 if bitcoins > MAX_BITCOINS_ON_BITCOIN {
                     return Err(ConfigError::TooManyBitcoins {
@@ -209,6 +210,7 @@ mod tests {
     fn network_of_another_target_is_rejected() {
         let config: Config = toml::from_str(
             r#"
+                [project]
                 target = "bitcoin"
 
                 [test.esplora]
@@ -230,7 +232,10 @@ mod tests {
     #[test]
     fn bitcoins_above_the_bitcoin_cap_are_rejected() {
         let config = |bitcoins: u64| -> Config {
-            toml::from_str(&format!("target = \"bitcoin\"\n[regtest]\nbitcoins = {bitcoins}")).unwrap()
+            toml::from_str(&format!(
+                "[project]\ntarget = \"bitcoin\"\n[regtest]\nbitcoins = {bitcoins}"
+            ))
+            .unwrap()
         };
 
         assert!(Config::validate(&config(MAX_BITCOINS_ON_BITCOIN)).is_ok());

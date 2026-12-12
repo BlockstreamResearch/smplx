@@ -8,7 +8,7 @@ use toml_edit::{DocumentMut, Item};
 use serde::Deserialize;
 
 #[cfg(feature = "full")]
-use super::dep_spec::DepSpec;
+use super::dependency_arg::DependencyArg;
 
 #[cfg(feature = "full")]
 use crate::error::TomlEditError;
@@ -100,9 +100,9 @@ impl DependencyConfig {
             return Ok(());
         }
 
-        let specs: Vec<DepSpec> = deps
+        let args: Vec<DependencyArg> = deps
             .iter()
-            .map(|raw| DepSpec::parse_dep(raw))
+            .map(|raw| DependencyArg::parse(raw))
             .collect::<Result<_, _>>()?;
 
         let raw = std::fs::read_to_string(path)?;
@@ -117,17 +117,17 @@ impl DependencyConfig {
             .as_table_mut()
             .ok_or(TomlEditError::MalformedDependenciesTable)?;
 
-        for spec in &specs {
-            if deps_table.contains_key(&spec.alias) {
-                return Err(TomlEditError::DuplicateAlias(spec.alias.clone()));
+        for arg in &args {
+            if deps_table.contains_key(&arg.alias) {
+                return Err(TomlEditError::DuplicateAlias(arg.alias.clone()));
             }
 
-            deps_table.insert(&spec.alias, Item::Value(spec.to_inline().into()));
+            deps_table.insert(&arg.alias, Item::Value(arg.to_inline().into()));
         }
 
         std::fs::write(path, doc.to_string())?;
 
-        println!("Added: {}", DepSpec::format_batch(&specs));
+        println!("Added: {}", DependencyArg::format_batch(&args));
 
         Ok(())
     }

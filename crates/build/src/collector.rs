@@ -5,7 +5,10 @@ use std::path::Path;
 use simplicityhl::resolution::{DependencyMapBuilder, ValidatedDeps};
 use simplicityhl::source::CanonPath;
 
+use smplx_sdk::target::TargetKind;
+
 use crate::CONFIG_FILENAME;
+use crate::config::LibConfig;
 use crate::{ArtifactsResolver, BuildConfig, DependencyConfig};
 
 use super::error::BuildError;
@@ -16,13 +19,16 @@ use super::error::BuildError;
 pub(crate) struct DepCollector {
     builder: DependencyMapBuilder,
     visited: HashSet<CanonPath>,
+    /// The project's target, which every dependency must support.
+    target: TargetKind,
 }
 
 impl DepCollector {
-    pub(crate) fn new() -> Self {
+    pub(crate) fn new(target: TargetKind) -> Self {
         Self {
             builder: DependencyMapBuilder::new(),
             visited: HashSet::new(),
+            target,
         }
     }
 
@@ -77,6 +83,15 @@ impl DepCollector {
 
             let config_path = loaded_context.as_path().join(CONFIG_FILENAME);
             let config_source = fs::read_to_string(config_path)?;
+
+            let lib = LibConfig::from_source(&config_source)?;
+            if !lib.supports(self.target) {
+                return Err(BuildError::TargetNotSupported {
+                    dependency: dep_name.clone(),
+                    target: self.target,
+                    supported: lib.targets.unwrap_or_default(),
+                });
+            }
 
             let loaded_src_dir = BuildConfig::from_source(&config_source)?.src_dir;
             let loaded_simf_dir = CanonPath::canonicalize(&loaded_context.as_path().join(loaded_src_dir))

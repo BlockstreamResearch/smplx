@@ -54,7 +54,11 @@ The example below keeps the default settings. Dependencies, regtest ports, fuzz 
 ```toml
 # Simplex configuration.
 
+[project]
 target = "elements" # "elements" or "bitcoin".
+
+# [lib]
+# targets = ["elements", "bitcoin"] # If a project is a library, targets it supports. All by default.
 
 [build]
 src_dir = "simf"
@@ -98,7 +102,10 @@ verbosity = "None" # "None", "Debug", or "Trace".
 
 Where:
 
-- `target` - The chain the project targets, `"elements"` (the default) or `"bitcoin"`. Network names in `test` must belong to the target.
+- `project`
+  - `target` - The chain the project targets, `"elements"` (the default) or `"bitcoin"`. Network names in `test` must belong to that target.
+- `lib` (read when the project is a dependency)
+  - `targets` - If the project is a library, targets it supports. All by default.
 - `build` (`simplex build` config)
   - `src_dir` - The simplicity contracts source directory.
   - `simf_files` - A list of glob patterns indicating which contracts are in scope.
