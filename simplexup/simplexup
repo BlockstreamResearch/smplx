@@ -3,7 +3,7 @@ set -eo pipefail
 
 # NOTE: if you make modifications to this script, please increment the version number.
 # WARNING: the SemVer pattern: major.minor.patch must be followed as we use it to determine if the script is up to date.
-SIMPLEXUP_INSTALLER_VERSION="0.0.10"
+SIMPLEXUP_INSTALLER_VERSION="0.1.0"
 
 BASE_DIR=${XDG_CONFIG_HOME:-$HOME}
 SIMPLEX_DIR=${SIMPLEX_DIR:-"$BASE_DIR/.simplex"}
@@ -16,7 +16,7 @@ SIMPLEXUP_IGNORE_VERIFICATION=false
 
 SMPLX_BIN_NAME="simplex"
 # Every binary a release may ship
-ALL_BINS=("${SMPLX_BIN_NAME}" elementsd electrs smplx-nextest simfmt)
+ALL_BINS=("${SMPLX_BIN_NAME}" elementsd electrs bitcoind-simplicity electrs-bitcoin smplx-nextest simfmt)
 # Written last into a version dir, so an interrupted or rejected install is never used
 COMPLETE_MARKER=".complete"
 
@@ -521,6 +521,7 @@ detect_platform_arch() {
 # Releases ship:
 # - `smplx-nextest` since 0.0.6.
 # - `simfmt` since 0.2.0.
+# - `bitcoind-simplicity` and `electrs-bitcoin` since 0.4.0.
 set_release_bins() {
   local bins_to_include=("${SMPLX_BIN_NAME}" elementsd electrs)
 
@@ -530,6 +531,10 @@ set_release_bins() {
 
   if ! version_gt "0.2.0" "$1"; then
     bins_to_include+=(simfmt)
+  fi
+
+  if ! version_gt "0.4.0" "$1"; then
+    bins_to_include+=(bitcoind-simplicity electrs-bitcoin)
   fi
 
   RELEASE_BINS=("${bins_to_include[@]}")
