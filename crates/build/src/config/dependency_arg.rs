@@ -150,7 +150,7 @@ impl DependencyArg {
     /// path segment and stripping a trailing `.git`.
     ///
     /// # Errors
-    /// - `BuildError::MalformedDep`: If `source` contains no non-empty path segment
+    /// - `TomlEditError::MalformedDep`: If `source` contains no non-empty path segment
     ///   (e.g. an empty string or one consisting only of separators).
     fn derive_alias(source: &str) -> Result<String, TomlEditError> {
         let last = source

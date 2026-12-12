@@ -39,10 +39,7 @@ impl<T: Target> SimplexProvider<T> {
     }
 }
 
-impl<T: Target> ProviderTrait<T> for SimplexProvider<T>
-where
-    EsploraProvider<T>: ProviderTrait<T>,
-{
+impl<T: Target> ProviderTrait<T> for SimplexProvider<T> {
     fn get_network(&self) -> &T::Network {
         self.esplora.get_network()
     }

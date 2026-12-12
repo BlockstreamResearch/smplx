@@ -21,11 +21,11 @@ impl<T: Target> NetworkUtils<T> {
 
             self.rpc.generate_blocks(blocks_to_mine).map_err(ProviderError::from)?;
 
-            let mut h = 0;
+            let mut esplora_height = 0;
             for _ in 0..50 {
-                h = self.esplora.fetch_tip_height()? as u64;
+                esplora_height = self.esplora.fetch_tip_height()? as u64;
 
-                if h >= target_height {
+                if esplora_height >= target_height {
                     return Ok(());
                 }
 
@@ -33,7 +33,7 @@ impl<T: Target> NetworkUtils<T> {
             }
 
             return Err(NetworkUtilsError::UnsuccessfulSync(format!(
-                "Esplora reached height {h} instead of {target_height}",
+                "Esplora reached height {esplora_height} instead of {target_height}",
             )));
         }
 

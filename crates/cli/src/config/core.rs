@@ -76,6 +76,7 @@ impl Config {
     /// - `ConfigError::PathIsNotFile`: If the given path is not a file.
     /// - `ConfigError::PathNotExists`: If the given path does not exist.
     /// - `ConfigError::UnableToDeserialize`: If the file's contents cannot be parsed as valid TOML.
+    /// - `ConfigError::TargetInTest`: If `[test]` sets `target`, which only `[project]` sets.
     /// - Any other I/O errors that may occur when reading the file.
     pub fn load(path_buf: impl AsRef<Path>) -> Result<Self, ConfigError> {
         let path = path_buf.as_ref().to_path_buf();
@@ -88,8 +89,25 @@ impl Config {
             return Err(ConfigError::PathNotExists(path));
         }
 
-        let conf_str = std::fs::read_to_string(path)?;
-        let config: Config = toml::from_str(conf_str.as_str()).map_err(ConfigError::UnableToDeserialize)?;
+        Self::parse(&std::fs::read_to_string(path)?)
+    }
+
+    /// Parses and validates the config, and gives `[test]` the project's target.
+    fn parse(source: &str) -> Result<Self, ConfigError> {
+        let table: toml::Table = toml::from_str(source).map_err(ConfigError::UnableToDeserialize)?;
+
+        let sets_test_target = table
+            .get("test")
+            .and_then(toml::Value::as_table)
+            .is_some_and(|test| test.contains_key("target"));
+
+        if sets_test_target {
+            return Err(ConfigError::TargetInTest);
+        }
+
+        let mut config: Config = table.try_into().map_err(ConfigError::UnableToDeserialize)?;
+
+        config.test.target = config.project.target;
 
         Self::validate(&config)?;
 
@@ -226,6 +244,17 @@ mod tests {
                 target: TargetKind::Bitcoin,
                 ..
             })
+        ));
+    }
+
+    #[test]
+    fn test_target_is_rejected() {
+        let config = Config::parse("[project]\ntarget = \"bitcoin\"").unwrap();
+
+        assert_eq!(config.test.target, TargetKind::Bitcoin);
+        assert!(matches!(
+            Config::parse("[test]\ntarget = \"bitcoin\""),
+            Err(ConfigError::TargetInTest)
         ));
     }
 

@@ -106,10 +106,9 @@ impl ProgramSignature {
     /// supplied witness value must already take the branches the path names, and the value at
     /// the end of the path must have the signature's type, `[u8; 64]`.
     ///
-    /// The wallet returns `WalletError::WitnessInjectError` if the program doesn't have the field,
-    /// or if the path doesn't fit the field's type or value. It panics if the program has the
-    /// field but the witness supplied in the [`ProgramInput`](super::ProgramInput) doesn't
-    /// contain the field.
+    /// The wallet returns `WalletError::WitnessInjectError` if the program or the witness
+    /// supplied in the [`ProgramInput`](super::ProgramInput) doesn't have the field, or if the
+    /// path doesn't fit the field's type or value.
     #[must_use]
     pub fn at_path<I>(mut self, path: I) -> Self
     where

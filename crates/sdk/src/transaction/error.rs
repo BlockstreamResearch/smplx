@@ -24,8 +24,8 @@ pub enum FinalTransactionError {
         /// The index of the reissuance input in the transaction.
         input_index: usize,
     },
-    /// The difference of the policy asset amounts of the inputs and outputs overflows `i64`.
-    #[error("The policy asset amounts overflow the fee delta")]
+    /// The fee delta of the inputs and outputs overflows `i64`.
+    #[error("The input and output amounts overflow the fee delta")]
     AmountOverflow,
     /// An input spends the outpoint an earlier input spends.
     #[error("Input {input_index} spends an outpoint an earlier input spends")]
@@ -62,10 +62,10 @@ pub enum FinalTransactionError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum UtxoError {
     /// Neither an explicit asset ID nor unblinding secrets are available.
-    #[error("Utxo {0} has no explicit asset or unblinding secrets")]
+    #[error("UTXO {0} has no explicit asset or unblinding secrets")]
     UnknownAsset(OutPoint),
     /// Neither an explicit amount nor unblinding secrets are available.
-    #[error("Utxo {0} has no explicit amount or unblinding secrets")]
+    #[error("UTXO {0} has no explicit amount or unblinding secrets")]
     UnknownAmount(OutPoint),
 }
 

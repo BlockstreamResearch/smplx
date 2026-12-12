@@ -346,6 +346,54 @@ impl FinalTransaction<Elements> {
         Ok(pst)
     }
 
+    /// Whether for every asset the outputs take what the inputs and issuances bring in.
+    /// A zero-amount `OP_RETURN` output takes nothing.
+    pub(super) fn balances_every_asset(&self) -> Result<bool, FinalTransactionError> {
+        let mut transfers: HashMap<AssetId, i128> = HashMap::new();
+
+        for (input_index, input) in self.inputs.iter().enumerate() {
+            let (asset, amount) = input
+                .get_asset_and_amount()
+                .ok_or(FinalTransactionError::MissingInputSecrets { input_index })?;
+
+            let transfer_entry = transfers.entry(asset).or_insert(0);
+            *transfer_entry += i128::from(amount);
+
+            // Issuance brings new assets into the transaction, so the declared amounts count as inputs.
+            // A reissuance mints no new inflation tokens
+            if let Some(issuance_details) = input.get_issuance_details()
+                && let Some(issuance_input) = &input.issuance_input
+            {
+                let (issuance_amount, inflation_amount) = match issuance_input {
+                    IssuanceInput::Issuance {
+                        issuance_amount,
+                        inflation_amount,
+                        ..
+                    } => (*issuance_amount, *inflation_amount),
+                    IssuanceInput::Reissuance { issuance_amount, .. } => (*issuance_amount, 0),
+                };
+
+                *transfers.entry(issuance_details.asset_id).or_insert(0) += i128::from(issuance_amount);
+                *transfers.entry(issuance_details.inflation_asset_id).or_insert(0) += i128::from(inflation_amount);
+            }
+        }
+
+        for output in &self.outputs {
+            if output.script_pubkey.is_op_return() && output.amount == 0 {
+                continue;
+            }
+
+            match transfers.get_mut(&output.asset) {
+                Some(value) => {
+                    *value -= i128::from(output.amount);
+                }
+                None => return Ok(false),
+            }
+        }
+
+        Ok(transfers.values().all(|&value| value == 0))
+    }
+
     /// Blinds output `index` of `pst` with `asset_bf` and `value_bf`, using this transaction's
     /// output `index` for the asset, amount, script and blinding key.
     ///

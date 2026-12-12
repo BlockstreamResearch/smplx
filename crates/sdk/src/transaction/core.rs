@@ -70,11 +70,16 @@ pub struct FinalTransaction<T: Target> {
     pub(super) locktime: T::LockTime,
 }
 
+impl<T: Target> Default for FinalTransaction<T> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl<T: Target> FinalTransaction<T> {
     /// Creates an empty transaction with no change target, no transaction-wide sequence, and a
     /// zero locktime.
     #[must_use]
-    #[allow(clippy::new_without_default)]
     pub fn new() -> Self {
         Self {
             inputs: Vec::new(),
@@ -122,9 +127,9 @@ impl<T: Target> FinalTransaction<T> {
 
     /// Sets where the wallet sends this transaction's change.
     ///
-    /// Without a change target, change goes to the wallet's own address, blinded with the
-    /// wallet's blinding key. An explicit target works only if the transaction has another
-    /// blinded output or doesn't spend any confidential input.
+    /// Without a change target, change goes to the wallet's own address. On Elements that change
+    /// is blinded with the wallet's blinding key, and an explicit target works only if the
+    /// transaction has another blinded output or doesn't spend any confidential input.
     pub fn add_change(&mut self, change: T::ChangeOutput) {
         self.change = Some(change);
     }
@@ -286,17 +291,17 @@ impl<T: Target> FinalTransaction<T> {
         }
     }
 
-    /// Checks that the asset and amount of each input are known.
-    pub(crate) fn check_inputs(&self) -> Result<(), PartialInputError> {
-        T::check_inputs(self)
-    }
-
     /// The unsigned PST, blinded on Elements.
     ///
     /// # Errors
     /// Returns a [`FinalTransactionError`] when the transaction can't be extracted.
     pub fn extract_pst(&self) -> Result<T::Pst, FinalTransactionError> {
         T::extract_pst(self)
+    }
+
+    /// Checks that the asset and amount of each input are known.
+    pub(crate) fn check_inputs(&self) -> Result<(), PartialInputError> {
+        T::check_inputs(self)
     }
 
     /// Appends the fee output, paying `amount`, on targets that have one.

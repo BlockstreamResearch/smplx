@@ -9,7 +9,10 @@ use super::error::RegtestError;
 
 pub const DEFAULT_REGTEST_MNEMONIC: &str =
     "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+/// The bitcoins regtest funds the wallet with by default.
 pub const DEFAULT_BITCOINS: u64 = 5_000;
+/// The most bitcoins Bitcoin regtest can fund, since matured coinbases must stay below the
+/// halving at height 150.
 pub const MAX_BITCOINS_ON_BITCOIN: u64 = 7_400;
 
 #[derive(Debug, Clone, Deserialize)]

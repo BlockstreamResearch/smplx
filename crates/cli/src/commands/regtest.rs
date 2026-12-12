@@ -7,7 +7,7 @@ use smplx_sdk::target::{Bitcoin, Elements, TargetKind};
 
 use crate::commands::error::CommandError;
 
-pub struct Regtest {}
+pub struct Regtest;
 
 impl Regtest {
     /// Starts the regtest environment of `target` and blocks until terminated via Ctrl-C.

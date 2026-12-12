@@ -8,7 +8,6 @@ use simplicityhl::simplicity::bitcoin::amount::{Amount, Denomination};
 use simplicityhl::simplicity::bitcoin::{Address, Txid};
 
 use crate::target::Bitcoin;
-use crate::utils::sat2btc;
 
 use super::core::NodeRpc;
 use super::error::RpcError;
@@ -40,9 +39,7 @@ impl NodeRpc<Bitcoin> {
     pub fn send_to_address(&self, address: &Address, satoshi: u64) -> Result<Txid, RpcError> {
         const METHOD: &str = "sendtoaddress";
 
-        let btc = Amount::from_btc(sat2btc(satoshi))
-            .expect("a satoshi amount is a valid BTC amount")
-            .to_string_in(Denomination::Bitcoin);
+        let btc = Amount::from_sat(satoshi).to_string_in(Denomination::Bitcoin);
 
         let r = self
             .inner

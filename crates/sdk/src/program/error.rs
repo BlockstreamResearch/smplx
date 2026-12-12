@@ -1,3 +1,6 @@
+use crate::target::Target;
+use crate::transaction::{FinalTransaction, LockTimeTrait, PartialInputTrait, SequenceTrait};
+
 /// Errors that can occur when compiling, preparing, and executing Simplicity programs.
 #[derive(Debug, thiserror::Error)]
 pub enum ProgramError {
@@ -7,11 +10,18 @@ pub enum ProgramError {
     /// Raised before broadcast. `source` says why: `ProgramError::Pruning` when the contract
     /// rejects the spend, and other variants, such as `ProgramError::WitnessSatisfaction`,
     /// `ProgramError::ScriptPubkeyMismatch` or `ProgramError::InsufficientBudget`, when the
-    /// program can't run on this input or its witness stack doesn't cover the execution cost.
-    #[error("Program input {input_index} did not execute: {source}")]
+    /// program can't run on this input or its witness stack doesn't cover the execution cost. The
+    /// locktime and sequence identify most timelock failures.
+    #[error(
+        "Program input {input_index} did not execute (transaction locktime {locktime}, input sequence {sequence}): {source}"
+    )]
     ProgramExecution {
         /// The index of the input whose program failed.
         input_index: usize,
+        /// The locktime the transaction being satisfied carries.
+        locktime: u32,
+        /// The sequence of the failing input.
+        sequence: u32,
         /// The underlying program failure.
         source: Box<ProgramError>,
     },
@@ -53,14 +63,14 @@ pub enum ProgramError {
     Pruning(#[from] simplicityhl::simplicity::bit_machine::ExecutionError),
 
     /// Error indicating an input that doesn't carry the output it spends.
-    #[error("Input {input_index} has no witness Utxo")]
+    #[error("Input {input_index} has no witness UTXO")]
     MissingWitnessUtxo {
         /// The index of the input without a witness UTXO.
         input_index: usize,
     },
 
     /// Error indicating an input index points past the bounds of available inputs/UTXOs.
-    #[error("Utxo index {input_index} out of bounds (have {utxo_count} UTXOs)")]
+    #[error("UTXO index {input_index} out of bounds (have {utxo_count} UTXOs)")]
     UtxoIndexOutOfBounds {
         /// The requested input index to spend.
         input_index: usize,
@@ -92,10 +102,17 @@ pub enum ProgramError {
 }
 
 impl ProgramError {
-    /// Input `input_index` failing to run.
-    pub(crate) fn program_execution(input_index: usize, source: Self) -> Self {
+    /// Input `input_index` of `tx` failing to run, with the locktime and sequence it ran with.
+    pub(crate) fn program_execution<T: Target>(tx: &FinalTransaction<T>, input_index: usize, source: Self) -> Self {
+        let sequence = tx.inputs()[input_index]
+            .partial_input
+            .sequence()
+            .unwrap_or_else(|| tx.sequence());
+
         Self::ProgramExecution {
             input_index,
+            locktime: tx.locktime().to_consensus_u32(),
+            sequence: sequence.to_consensus_u32(),
             source: Box::new(source),
         }
     }

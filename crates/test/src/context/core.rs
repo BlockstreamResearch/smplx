@@ -36,16 +36,23 @@ mod sealed {
     }
 }
 
+/// A context that has read the config and hasn't picked a mode yet.
 pub struct InitMode<T: Target> {
     target: PhantomData<T>,
 }
 
+/// Runs integration tests against a regtest node pair, or the configured Esplora and RPC.
+///
+/// The default wallet comes from the config's mnemonic and is funded on the internal regtest.
 pub struct RegularMode<T: Target> {
     pub(super) wallet: Wallet<T>,
-    pub(super) _provider_info: ProviderInfo,
-    pub(super) _client: Option<RegtestClient>,
+    pub(super) provider_info: ProviderInfo,
+    pub(super) client: Option<RegtestClient>,
 }
 
+/// Runs fuzz tests locally, without a node.
+///
+/// The default wallet comes from the config's mnemonic and has no provider.
 pub struct FuzzMode<T: Target> {
     pub(super) wallet: Wallet<T>,
     pub(super) proptest_config: ProptestConfig,
@@ -75,18 +82,26 @@ impl<T: Target> ContextMode for UnitMode<T> {
     type Target = T;
 }
 
+/// The context a Simplex test receives, in the mode of its attribute.
 pub struct TestContext<Mode: ContextMode> {
     pub(super) config: TestConfig,
     pub(crate) mode: Mode,
 }
 
 impl<T: Target> TestContext<InitMode<T>> {
+    /// Reads the config at `config_path`.
+    ///
+    /// # Errors
+    /// Returns a [`TestError`] when the config can't be read, or as [`TestContext::from_config`]
+    /// does.
     pub fn new(config_path: PathBuf) -> Result<Self, TestError> {
         let config = TestConfig::from_file(&config_path)?;
 
         Self::from_config(config)
     }
 
+    /// Takes a loaded config and sets the global verbosity from the config.
+    ///
     /// # Errors
     /// Returns [`TestError::TargetMismatch`] when the project's target isn't the test's.
     pub fn from_config(config: TestConfig) -> Result<Self, TestError> {
@@ -108,6 +123,11 @@ impl<T: Target> TestContext<InitMode<T>> {
 }
 
 impl<T: RegtestTarget> TestContext<InitMode<T>> {
+    /// Switches to [`RegularMode`], starting the internal regtest unless the config names an
+    /// Esplora.
+    ///
+    /// # Errors
+    /// Returns a [`TestError`] when the regtest can't start or the config's network is unknown.
     pub fn regular(self) -> Result<TestContext<RegularMode<T>>, TestError> {
         let mode = RegularMode::setup(self.get_config())?;
 
@@ -147,8 +167,9 @@ impl<T: RegtestTarget> TestContext<InitMode<T>> {
 }
 
 impl<T: Target> TestContext<RegularMode<T>> {
+    /// Creates a wallet from `mnemonic`, with a provider for this context's network.
     pub fn create_wallet(&self, mnemonic: &str) -> Wallet<T> {
-        let provider_info = &self.mode._provider_info;
+        let provider_info = &self.mode.provider_info;
 
         let provider: Box<dyn ProviderTrait<T>> = match (&provider_info.rpc_url, &provider_info.auth) {
             // local regtest or external regtest
@@ -168,10 +189,12 @@ impl<T: Target> TestContext<RegularMode<T>> {
         Wallet::new(mnemonic, provider)
     }
 
+    /// Creates a wallet from a random mnemonic, with a provider for this context's network.
     pub fn random_wallet(&self) -> Wallet<T> {
         self.create_wallet(random_mnemonic().as_str())
     }
 
+    /// Returns the default wallet, created from the config.
     pub fn get_default_wallet(&self) -> &Wallet<T> {
         &self.mode.wallet
     }
@@ -194,7 +217,7 @@ impl<T: Target> TestContext<RegularMode<T>> {
     /// # Panics
     /// Panics when the context has no node RPC, as with an external Esplora.
     pub fn get_network_utils(&self) -> NetworkUtils<T> {
-        let provider_info = &self.mode._provider_info;
+        let provider_info = &self.mode.provider_info;
 
         let (Some(rpc_url), Some(auth)) = (&provider_info.rpc_url, &provider_info.auth) else {
             panic!("Network utils need a regtest node with RPC access");
@@ -208,19 +231,7 @@ impl<T: Target> TestContext<RegularMode<T>> {
 }
 
 impl<T: Target> TestContext<FuzzMode<T>> {
-    /// Builds a fuzz engine for `scenario` with this context's proptest configuration and a fresh
-    /// copy of the default wallet, so it can be called repeatedly.
-    pub fn engine(&self, scenario: Scenario<T>) -> SimplexFuzzEngine<T>
-    where
-        T: FuzzTarget,
-    {
-        SimplexFuzzEngine::new(
-            self.mode.proptest_config.clone(),
-            self.create_wallet(self.config.mnemonic.as_str()),
-            scenario,
-        )
-    }
-
+    /// Creates a wallet from `mnemonic`, without a provider.
     pub fn create_wallet(&self, mnemonic: &str) -> Wallet<T> {
         Wallet::from_mnemonic(mnemonic, *self.get_network())
     }
@@ -246,7 +257,20 @@ impl<T: Target> TestContext<FuzzMode<T>> {
     }
 }
 
+impl<T: FuzzTarget> TestContext<FuzzMode<T>> {
+    /// Builds a fuzz engine for `scenario` with this context's proptest configuration and a fresh
+    /// copy of the default wallet, so it can be called repeatedly.
+    pub fn engine(&self, scenario: Scenario<T>) -> SimplexFuzzEngine<T> {
+        SimplexFuzzEngine::new(
+            self.mode.proptest_config.clone(),
+            self.create_wallet(self.config.mnemonic.as_str()),
+            scenario,
+        )
+    }
+}
+
 impl<T: Target> TestContext<UnitMode<T>> {
+    /// Creates a wallet from `mnemonic`, without a provider.
     pub fn create_wallet(&self, mnemonic: &str) -> Wallet<T> {
         Wallet::from_mnemonic(mnemonic, *self.get_network())
     }
@@ -363,6 +387,7 @@ impl<T: Target> TestContext<UnitMode<T>> {
 }
 
 impl<M: ContextMode> TestContext<M> {
+    /// Returns the test config.
     pub fn get_config(&self) -> &TestConfig {
         &self.config
     }
@@ -376,12 +401,12 @@ impl<T: RegtestTarget> RegularMode<T> {
 
             return Ok(Self {
                 wallet,
-                _provider_info: ProviderInfo {
+                provider_info: ProviderInfo {
                     esplora_url: client.esplora_url(),
                     rpc_url: Some(client.rpc_url()),
                     auth: Some(client.auth()),
                 },
-                _client: Some(client),
+                client: Some(client),
             });
         };
 
@@ -417,8 +442,8 @@ impl<T: RegtestTarget> RegularMode<T> {
 
         Ok(Self {
             wallet: Wallet::new(config.mnemonic.as_str(), provider),
-            _provider_info: provider_info,
-            _client: None,
+            provider_info,
+            client: None,
         })
     }
 }
@@ -427,7 +452,7 @@ impl<T: Target> Drop for RegularMode<T> {
     fn drop(&mut self) {
         ProgramLogger::flush_logs();
 
-        if let Some(client) = &mut self._client {
+        if let Some(client) = &mut self.client {
             let _ = client.kill();
         }
     }

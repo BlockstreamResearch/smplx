@@ -32,8 +32,8 @@ pub struct EsploraProvider<T: Target> {
     /// How many times `wait` polls for a confirmation before giving up. Default:
     /// [`DEFAULT_CONFIRMATION_ATTEMPTS`].
     ///
-    /// `wait` polls every 100 ms on regtest and every 10 seconds on other networks, so by default
-    /// it gives up after about 1 second or about 90 seconds.
+    /// `wait` polls every 10 seconds on public networks, every second on Bitcoin regtest and every
+    /// 100 ms on Elements regtest, so by default it gives up after about 90, 9 or 1 second(s).
     pub confirmation_attempts: u32,
     /// The HTTP client, which keeps the connection pool.
     agent: Agent,

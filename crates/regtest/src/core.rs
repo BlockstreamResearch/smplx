@@ -8,7 +8,8 @@ use crate::client::RegtestClient;
 use crate::error::RegtestError;
 use crate::target::RegtestTarget;
 
-pub struct Regtest {}
+/// Starts a local regtest node pair and funds a wallet.
+pub struct Regtest;
 
 impl Regtest {
     /// Starts the node pair of target `T` and returns its client and a funded wallet.

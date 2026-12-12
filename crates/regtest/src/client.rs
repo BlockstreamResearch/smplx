@@ -84,7 +84,7 @@ impl RegtestClient {
     /// Returns a `RegtestError` if terminating the `electrs` daemon fails.
     pub fn kill(&mut self) -> Result<(), RegtestError> {
         // electrs stops the node automatically
-        self.electrs.kill().map_err(|_| RegtestError::ElectrsTermination())?;
+        self.electrs.kill().map_err(|_| RegtestError::ElectrsTermination)?;
 
         Ok(())
     }

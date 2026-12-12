@@ -92,7 +92,7 @@ impl<T: Target> NodeRpc<T> {
         const METHOD: &str = "getblockcount";
 
         self.inner
-            .call::<serde_json::Value>(METHOD, &[])?
+            .call::<Value>(METHOD, &[])?
             .as_u64()
             .ok_or_else(|| RpcError::UnexpectedReturn(METHOD.into()))
     }

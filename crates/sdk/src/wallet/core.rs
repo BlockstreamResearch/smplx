@@ -88,7 +88,7 @@ const SIGHASH_ALL: u8 = 0x01;
 /// confidential input and exactly one other output is blinded.
 /// `finalize_strict_fee` has no change to keep, so it refuses that second transaction instead.
 ///
-/// Change is paid only in the policy asset. Every other asset must already balance.
+/// On Elements change is paid only in the policy asset, and every other asset must already balance.
 pub struct Wallet<T: Target> {
     pub(super) signer: Signer<T>,
     #[cfg(feature = "provider")]
@@ -138,8 +138,8 @@ impl<T: Target> Wallet<T> {
         }
     }
 
-    /// Sends `amount` of the network's policy asset to `to`, from the wallet's funds, and
-    /// broadcasts the transaction.
+    /// Sends `amount` satoshis to `to`, in the policy asset on Elements, from the wallet's funds,
+    /// and broadcasts the transaction.
     ///
     /// This is [`Wallet::broadcast`] on a transaction with that one output.
     ///
@@ -190,7 +190,7 @@ impl<T: Target> Wallet<T> {
     ///   outputs can't be blinded.
     /// - `WalletError::ConfidentialInputWithoutBlindedOutput` if `tx` spends a confidential input,
     ///   has an explicit change target, and doesn't have any blinded output.
-    /// - `WalletError::Unbalanced` if an asset other than the policy asset doesn't balance.
+    /// - `WalletError::Unbalanced` if, on Elements, an asset other than the policy asset doesn't balance.
     /// - `WalletError::InvalidFeeRate` if the provider's fee rate isn't a finite, non-negative number.
     /// - `WalletError::Provider` or `WalletError::ProviderUnavailable` for provider failures.
     /// - The errors of [`FinalTransaction::calculate_fee_delta`] and [`Wallet::sign_tx`], including
@@ -229,13 +229,13 @@ impl<T: Target> Wallet<T> {
     /// - `WalletError::FinalTransaction` with `FinalTransactionError::DuplicateInput` if the
     ///   transaction spends an outpoint twice, or with the errors of
     ///   [`FinalTransaction::extract_blinded_pset`] if its outputs can't be blinded.
-    /// - `WalletError::DustAmount` if the inputs don't exceed the outputs by at least [`Target::MIN_FEE`] of
-    ///   the policy asset.
+    /// - `WalletError::DustAmount` if the inputs don't exceed the outputs by at least [`Target::MIN_FEE`], in
+    ///   the policy asset on Elements.
     /// - `WalletError::NotEnoughFeeAmount` if that surplus can't pay the fee, or the fee and the
     ///   smallest blinded change when the change can't be dropped.
     /// - `WalletError::ConfidentialInputWithoutBlindedOutput` if the transaction spends a
     ///   confidential input, has an explicit change target, and doesn't have any blinded output.
-    /// - `WalletError::Unbalanced` if an asset other than the policy asset doesn't balance.
+    /// - `WalletError::Unbalanced` if, on Elements, an asset other than the policy asset doesn't balance.
     /// - The errors of [`FinalTransaction::calculate_fee_delta`] and [`Wallet::sign_tx`].
     pub fn finalize_strict(
         &self,
@@ -335,7 +335,8 @@ impl<T: Target> Wallet<T> {
         Ok(Self::complete_strict_fee(tx, network, fee_rate)?.1)
     }
 
-    /// Blinds and signs exactly the transaction it is given, and finalizes every program input.
+    /// Signs exactly the transaction it is given, blinding the transaction on Elements, and
+    /// finalizes every program input.
     ///
     /// Doesn't add any input, change output or fee output, and doesn't check that `tx` balances.
     /// The node rejects a transaction that doesn't balance, including its fee output. Runs
@@ -348,15 +349,15 @@ impl<T: Target> Wallet<T> {
     pub fn sign_tx(&self, tx: &FinalTransaction<T>) -> Result<T::Pst, WalletError> {
         let (mut pst, signed_witnesses) = self.sign_witnesses(tx)?;
 
-        for (index, input_i) in tx.inputs().iter().enumerate() {
-            let Some(program_input) = &input_i.program_input else {
+        for (index, input) in tx.inputs().iter().enumerate() {
+            let Some(program_input) = &input.program_input else {
                 continue;
             };
 
             let pruned_witness = program_input
                 .program
                 .finalize(&pst, &signed_witnesses[&index], index, self.get_network())
-                .map_err(|source| ProgramError::program_execution(index, source))?;
+                .map_err(|source| ProgramError::program_execution(tx, index, source))?;
 
             T::set_final_witness(&mut pst, index, pruned_witness);
         }
@@ -364,10 +365,11 @@ impl<T: Target> Wallet<T> {
         Ok(pst)
     }
 
-    /// Blinds the transaction, signs the `NativeEcdsa` inputs and injects signatures into program witnesses,
-    /// without executing or finalizing the programs. Inputs that require no signature stay unsigned.
+    /// Signs the `RequiredSignature::NativeEcdsa` inputs and injects signatures into program witnesses,
+    /// without executing or finalizing the programs, blinding the transaction on Elements first.
+    /// Inputs that require no signature stay unsigned.
     ///
-    /// Returns the PSET, with the native inputs finalized, and each program input's witness with
+    /// Returns the PST, with the native inputs finalized, and each program input's witness with
     /// its signature inserted, by input index. Blinding draws a new ephemeral key for every blinded
     /// output, so when `tx` has blinded outputs, every call produces a different `sighash_all`.
     ///
@@ -389,11 +391,11 @@ impl<T: Target> Wallet<T> {
         let mut signed_witnesses = HashMap::new();
         let mut native_inputs = Vec::new();
 
-        for (index, input_i) in inputs.iter().enumerate() {
-            let derivation_path = input_i.partial_input.derivation_path();
+        for (index, input) in inputs.iter().enumerate() {
+            let derivation_path = input.partial_input.derivation_path();
 
-            if let Some(program_input) = &input_i.program_input {
-                let signed_witness = match &input_i.required_sig {
+            if let Some(program_input) = &input.program_input {
+                let signed_witness = match &input.required_sig {
                     // Sign the program and inject the signature into the witness
                     RequiredSignature::Program(program_signature) => {
                         let signature = self.signer.sign_program(
@@ -411,7 +413,7 @@ impl<T: Target> Wallet<T> {
                 };
 
                 signed_witnesses.insert(index, signed_witness);
-            } else if matches!(input_i.required_sig, RequiredSignature::NativeEcdsa) {
+            } else if matches!(input.required_sig, RequiredSignature::NativeEcdsa) {
                 // An input that requires no signature is left for its owner to satisfy
                 native_inputs.push((index, derivation_path));
             }
@@ -669,9 +671,9 @@ impl<T: Target> Wallet<T> {
     fn measure_fee(tx: &FinalTransaction<T>, network: &T::Network, fee_rate: f32) -> Result<u64, WalletError> {
         let mut pst = tx.extract_pst()?;
 
-        for (index, input_i) in tx.inputs().iter().enumerate() {
-            let stack = if let Some(program_input) = &input_i.program_input {
-                let witness = match &input_i.required_sig {
+        for (index, input) in tx.inputs().iter().enumerate() {
+            let stack = if let Some(program_input) = &input.program_input {
+                let witness = match &input.required_sig {
                     RequiredSignature::Program(signature) => {
                         program_input.signed_witness(signature, [0; SCHNORR_SIGNATURE_BYTES])?
                     }
@@ -681,8 +683,8 @@ impl<T: Target> Wallet<T> {
                 program_input
                     .program
                     .finalize_unverified(&pst, &witness, index, network)
-                    .map_err(|source| ProgramError::program_execution(index, source))?
-            } else if matches!(input_i.required_sig, RequiredSignature::NativeEcdsa) {
+                    .map_err(|source| ProgramError::program_execution(tx, index, source))?
+            } else if matches!(input.required_sig, RequiredSignature::NativeEcdsa) {
                 vec![vec![0; MAX_ECDSA_SIGNATURE_BYTES], vec![0; COMPRESSED_KEY_BYTES]]
             } else {
                 continue;

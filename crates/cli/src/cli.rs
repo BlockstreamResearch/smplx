@@ -60,11 +60,8 @@ impl Cli {
             Command::Test { args, flags } => {
                 let config_path = Config::get_ancestors_config_path()?;
                 let loaded_config = Config::load(config_path)?;
-                let mut test = loaded_config.test;
 
-                test.target = loaded_config.project.target;
-
-                Ok(Test::run(test, args, flags)?)
+                Ok(Test::run(loaded_config.test, args, flags)?)
             }
             Command::Regtest { flags } => {
                 let config_path = Config::get_ancestors_config_path()?;

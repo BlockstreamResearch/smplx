@@ -109,7 +109,7 @@ impl<T: Target> Signer<T> {
     /// # Errors
     /// Returns `SignerError::KeyMismatch` if the spent output isn't the P2WPKH output of the key,
     /// `SignerError::InvalidDerivationPath` for a malformed `derivation_path`, and
-    /// `SignerError::SighashConstruction` or `SignerError::TxExtraction` if the PSET is incomplete.
+    /// `SignerError::SighashConstruction` or `SignerError::TxExtraction` if the PST is incomplete.
     pub fn sign_input(
         &self,
         pst: &T::Pst,
@@ -125,7 +125,7 @@ impl<T: Target> Signer<T> {
         &self.network
     }
 
-    /// The P2WPKH address of the key at the default path, without a blinding key.
+    /// The P2WPKH address of the key at the default path, unconfidential on Elements.
     #[must_use]
     pub fn get_address(&self) -> T::Address {
         self.address.clone()

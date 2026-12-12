@@ -3,7 +3,7 @@ use std::sync::{Arc, OnceLock};
 use dyn_clone::DynClone;
 
 use simplicityhl::simplicity::bitcoin::XOnlyPublicKey;
-use simplicityhl::simplicity::hashes::{hash160, sha256};
+use simplicityhl::simplicity::hashes::hash160;
 use simplicityhl::simplicity::jet::JetEnvironment;
 use simplicityhl::simplicity::{Cmr, RedeemNode};
 use simplicityhl::{Arguments, Parameters, WitnessTypes, WitnessValues};
@@ -13,7 +13,7 @@ use crate::global::GlobalConfig;
 use crate::program::logger::ProgramLogger;
 use crate::target::Target;
 use crate::transaction::AddressTrait;
-use crate::utils::{check_budget, tap_data_hash, tr_unspendable_key};
+use crate::utils::{check_budget, hash_script, tap_data_hash, tr_unspendable_key};
 
 use super::error::ProgramError;
 use super::unverified_env::UnverifiedEnv;
@@ -420,7 +420,7 @@ impl<T: Target> Program<T> {
     /// Panics if the program doesn't compile.
     #[must_use]
     pub fn get_script_hash(&self, network: &T::Network) -> [u8; 32] {
-        sha256::Hash::hash(T::script_bytes(&self.get_script_pubkey(network))).to_byte_array()
+        hash_script(T::script_bytes(&self.get_script_pubkey(network)))
     }
 
     /// The tapleaf hash of the program's leaf. Storage doesn't affect this hash.
@@ -621,13 +621,5 @@ mod tests {
         assert_eq!(Program::taproot_leaf_depths(3), vec![2, 2, 1]);
         assert_eq!(Program::taproot_leaf_depths(4), vec![3, 3, 2, 1]);
         assert_eq!(Program::taproot_leaf_depths(5), vec![4, 4, 3, 2, 1]);
-    }
-
-    // A balanced tree and a left fold agree up to three leaves. With four leaves, a balanced tree
-    // has depths [2, 2, 2, 2] and a left fold doesn't.
-    #[test]
-    fn left_fold_differs_from_a_balanced_tree_at_four_leaves() {
-        assert_eq!(Program::taproot_leaf_depths(3), vec![2, 2, 1]);
-        assert_ne!(Program::taproot_leaf_depths(4), vec![2, 2, 2, 2]);
     }
 }

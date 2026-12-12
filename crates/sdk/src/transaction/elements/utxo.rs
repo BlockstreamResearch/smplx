@@ -58,7 +58,7 @@ impl Utxo {
     /// This function will panic if the UTXO's asset is confidential.
     #[must_use]
     pub fn explicit_asset(&self) -> AssetId {
-        self.txout.asset.explicit().expect("The Utxo's asset is not explicit")
+        self.txout.asset.explicit().expect("The UTXO's asset is not explicit")
     }
 
     /// Retrieves the explicit amount contained within the transaction output (UTXO).
@@ -67,7 +67,7 @@ impl Utxo {
     /// This function will panic if the UTXO's amount is confidential.
     #[must_use]
     pub fn explicit_amount(&self) -> u64 {
-        self.txout.value.explicit().expect("The Utxo's amount is not explicit")
+        self.txout.value.explicit().expect("The UTXO's amount is not explicit")
     }
 
     /// Retrieves the unblinded `AssetId` from `secrets`.
@@ -77,7 +77,7 @@ impl Utxo {
     /// confidential one that hasn't been unblinded.
     #[must_use]
     pub fn unblinded_asset(&self) -> AssetId {
-        self.secrets.expect("The Utxo is not unblinded").asset
+        self.secrets.expect("The UTXO is not unblinded").asset
     }
 
     /// Retrieves the unblinded amount from `secrets`.
@@ -87,7 +87,7 @@ impl Utxo {
     /// confidential one that hasn't been unblinded.
     #[must_use]
     pub fn unblinded_amount(&self) -> u64 {
-        self.secrets.expect("The Utxo is not unblinded").value
+        self.secrets.expect("The UTXO is not unblinded").value
     }
 
     /// Retrieves the asset ID from unblinding secrets or the explicit output field.

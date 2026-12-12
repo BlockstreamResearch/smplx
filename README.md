@@ -133,9 +133,9 @@ Where:
     - `url` - Esplora API endpoint url.
     - `network` - Esplora network type (`Liquid`, `LiquidTestnet`, `ElementsRegtest`; or `BitcoinRegtest`, `BitcoinSignet` on Bitcoin).
   - `rpc`
-    - `url` - Elements RPC endpoint url.
-    - `username` - Elements RPC username.
-    - `password` - Elements RPC password.
+    - `url` - Node RPC endpoint url.
+    - `username` - Node RPC username.
+    - `password` - Node RPC password.
 
 ### CLI
 

@@ -24,6 +24,9 @@ pub enum ConfigError {
     #[error("Network name should be `{expected}` when RPC is specified, got: {network}")]
     NetworkNameUnmatched { expected: &'static str, network: String },
 
+    #[error("`target` belongs in `[project]`, not in `[test]`")]
+    TargetInTest,
+
     #[error("Network `{network}` isn't on the project's target, {target:?}")]
     NetworkNotOnTarget { network: String, target: TargetKind },
 

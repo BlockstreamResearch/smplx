@@ -18,7 +18,7 @@ pub enum SignerError {
     TxExtraction(#[from] simplicityhl::elements::pset::Error),
 
     /// Error indicating failure to construct the sighash of a native input, with the reason.
-    #[error("Failed to construct a message for the input spending: {0}")]
+    #[error("Failed to compute the sighash of a native input: {0}")]
     SighashConstruction(String),
 
     /// A derivation path doesn't have exactly two unhardened steps, such as `0/5`.

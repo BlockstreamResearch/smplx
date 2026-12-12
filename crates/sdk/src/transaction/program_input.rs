@@ -78,15 +78,15 @@ impl<T: Target> ProgramInput<T> {
             )?
         };
 
-        let mut hm: HashMap<_, _> = self
+        let mut witness_values: HashMap<_, _> = self
             .witness
             .iter()
             .map(|(name, value)| (name.clone(), value.clone()))
             .collect();
 
-        hm.insert(witness_name, sig_val);
+        witness_values.insert(witness_name, sig_val);
 
-        Ok(WitnessValues::from_map(hm))
+        Ok(WitnessValues::from_map(witness_values))
     }
 }
 

@@ -12,7 +12,7 @@ pub enum RegtestError {
     Wallet(#[from] WalletError),
 
     #[error("Failed to terminate electrs")]
-    ElectrsTermination(),
+    ElectrsTermination,
 
     #[error("Regtest can fund at most {max} bitcoins on Bitcoin, got {bitcoins}")]
     TooManyBitcoins { bitcoins: u64, max: u64 },
