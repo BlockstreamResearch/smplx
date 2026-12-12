@@ -1,8 +1,9 @@
-use simplex::{FuzzMode, TestContext};
+use simplex::elements::{
+    AssetId, FinalTransaction, FuzzMode, LockTime, OutPoint, PartialInput, PartialOutput, Script, Sequence,
+    TestContext, UTXO,
+};
 
 use simplex::fuzz::{Expect, FuzzCase, Mutation, Mutations, Scenario};
-use simplex::simplicityhl::elements::{AssetId, LockTime, OutPoint, Script, Sequence};
-use simplex::transaction::{FinalTransaction, PartialInput, PartialOutput, UTXO};
 
 use simplex_fixtures::artifacts::conserving_vault::ConservingVaultProgram;
 use simplex_fixtures::artifacts::dummy_accept::DummyAcceptProgram;
@@ -205,7 +206,7 @@ fn sequence_mutation_reaches_the_signed_transaction(test_context: TestContext<Fu
             });
 
             if let Some(sequence) = mutated {
-                let signed = case.transaction().extract_pst().unwrap().0.extract_tx().unwrap();
+                let signed = case.transaction().extract_pset().unwrap().0.extract_tx().unwrap();
 
                 assert_eq!(signed.input[0].sequence, sequence);
                 assert_eq!(case.input_sequence(0), sequence);

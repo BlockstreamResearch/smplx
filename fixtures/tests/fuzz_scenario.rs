@@ -1,9 +1,9 @@
-use simplex::{FuzzMode, TestContext};
+use simplex::elements::{
+    AssetId, FinalTransaction, FuzzMode, OutPoint, PartialInput, PartialOutput, ProgramInput, TestContext, Txid, UTXO,
+};
 
 use simplex::fuzz::{Expect, Scenario};
 use simplex::simplicityhl::WitnessValues;
-use simplex::simplicityhl::elements::{AssetId, OutPoint, Txid};
-use simplex::transaction::{FinalTransaction, PartialInput, PartialOutput, ProgramInput, UTXO};
 
 use simplex_fixtures::artifacts::counter::CounterProgram;
 use simplex_fixtures::artifacts::dummy_accept::DummyAcceptProgram;

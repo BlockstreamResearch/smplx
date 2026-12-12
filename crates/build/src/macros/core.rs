@@ -1,113 +1,145 @@
-use std::error::Error;
-
-use proc_macro2::Span;
+use proc_macro2::{Span, TokenStream};
 use quote::quote;
 
-use simplicityhl::ast::ElementsJetHinter;
 use simplicityhl::{AbiMeta, TemplateAst, UnstableFeatures};
+
+use smplx_sdk::target::TargetKind;
 
 use super::codegen::{
     GeneratedArgumentTokens, GeneratedProgramTraitHelperTokens, GeneratedWitnessTokens, SimfContractMeta,
-    convert_contract_name_to_contract_module,
 };
-use super::parse::{SimfContent, SynFilePath};
+use super::parse::{IncludeSimfArgs, SimfContent};
 
-pub fn expand(input: &SynFilePath) -> syn::Result<proc_macro2::TokenStream> {
-    let simf_content = SimfContent::new(input)?;
-    let abi_meta = compile_simf(&simf_content).map_err(|e| syn::Error::new(Span::call_site(), e))?;
-    let generated = expand_inner(simf_content, abi_meta).map_err(|e| syn::Error::new(Span::call_site(), e))?;
-
-    Ok(generated)
+/// The expansion of `include_simf!`: the contract compiled for its target, and the module of
+/// helpers generated from the contract.
+pub struct IncludeSimf {
+    meta: SimfContractMeta,
 }
 
-fn expand_inner(simf_content: SimfContent, meta: AbiMeta) -> Result<proc_macro2::TokenStream, Box<dyn Error>> {
-    let mod_ident = convert_contract_name_to_contract_module(&simf_content.contract_name);
+impl IncludeSimf {
+    /// Reads the contract and compiles it with the target's jets.
+    ///
+    /// # Errors
+    /// Returns a `syn::Error` if the file can't be read or the contract doesn't compile.
+    pub fn new(args: &IncludeSimfArgs) -> syn::Result<Self> {
+        let content = SimfContent::new(args)?;
+        let abi_meta = Self::compile(&content, args.target)?;
 
-    let derived_meta = SimfContractMeta::try_from(simf_content, meta)?;
+        Ok(Self {
+            meta: SimfContractMeta::try_from(content, abi_meta, args.target)?,
+        })
+    }
 
-    let program_helpers = construct_program_helpers(&derived_meta);
-    let witness_helpers = construct_witness_helpers(&derived_meta)?;
-    let arguments_helpers = construct_argument_helpers(&derived_meta)?;
-    let program_trait_helpers = construct_program_trait_helpers(&derived_meta)?;
+    /// The `derived_{name}` module with the source, the witness and argument structs and the
+    /// program traits.
+    ///
+    /// # Errors
+    /// Returns a `syn::Error` if a type of the contract has no Rust counterpart.
+    pub fn expand(&self) -> syn::Result<TokenStream> {
+        let mod_ident = self.meta.simf_content.contract_name.module_ident();
 
-    Ok(quote! {
-        pub mod #mod_ident{
-            #program_helpers
+        let program_helpers = self.program_helpers();
+        let witness_helpers = self.witness_helpers()?;
+        let arguments_helpers = self.argument_helpers()?;
+        let program_trait_helpers = self.program_trait_helpers()?;
 
-            #witness_helpers
+        Ok(quote! {
+            pub mod #mod_ident{
+                #program_helpers
 
-            #arguments_helpers
+                #witness_helpers
 
-            #program_trait_helpers
+                #arguments_helpers
+
+                #program_trait_helpers
+            }
+        })
+    }
+
+    fn compile(content: &SimfContent, target: TargetKind) -> syn::Result<AbiMeta> {
+        let error = |e: String| syn::Error::new(Span::call_site(), e);
+
+        TemplateAst::new_with_unstable(content.content.as_str(), &UnstableFeatures::all(), target.jet_hinter())
+            .map_err(|diags| error(diags.to_string()))?
+            .generate_abi_meta()
+            .map_err(error)
+    }
+
+    fn program_helpers(&self) -> TokenStream {
+        let contract_content = &self.meta.simf_content.content;
+        let contract_source_name = &self.meta.contract_source_const_name;
+
+        quote! {
+            pub const #contract_source_name: &str = #contract_content;
         }
-    })
-}
+    }
 
-fn construct_program_helpers(derived_meta: &SimfContractMeta) -> proc_macro2::TokenStream {
-    let contract_content = &derived_meta.simf_content.content;
-    let contract_source_name = &derived_meta.contract_source_const_name;
+    fn witness_helpers(&self) -> syn::Result<TokenStream> {
+        let GeneratedWitnessTokens {
+            imports,
+            struct_token_stream,
+            struct_impl,
+        } = self.meta.witness_struct.generate_witness_impl()?;
 
-    quote! {
-        pub const #contract_source_name: &str = #contract_content;
+        Ok(quote! {
+            pub use build_witness::*;
+            mod build_witness {
+                #imports
+
+                #struct_token_stream
+
+                #struct_impl
+            }
+        })
+    }
+
+    fn argument_helpers(&self) -> syn::Result<TokenStream> {
+        let GeneratedArgumentTokens {
+            imports,
+            struct_token_stream,
+            struct_impl,
+        } = self.meta.args_struct.generate_arguments_impl()?;
+
+        Ok(quote! {
+            pub use build_arguments::*;
+            mod build_arguments {
+                #imports
+
+                #struct_token_stream
+
+                #struct_impl
+            }
+        })
+    }
+
+    fn program_trait_helpers(&self) -> syn::Result<TokenStream> {
+        let GeneratedProgramTraitHelperTokens { imports, helper_impls } =
+            self.meta.generate_program_trait_helpers_impl()?;
+
+        Ok(quote! {
+            mod program_helpers {
+                #imports
+
+                #helper_impls
+            }
+        })
     }
 }
 
-fn construct_witness_helpers(derived_meta: &SimfContractMeta) -> syn::Result<proc_macro2::TokenStream> {
-    let GeneratedWitnessTokens {
-        imports,
-        struct_token_stream,
-        struct_impl,
-    } = derived_meta.witness_struct.generate_witness_impl()?;
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-    Ok(quote! {
-        pub use build_witness::*;
-        mod build_witness {
-            #imports
+    use crate::macros::contract_name::ContractName;
 
-            #struct_token_stream
+    #[test]
+    fn elements_jets_dont_compile_on_bitcoin() {
+        let content = SimfContent {
+            content: "fn main() { let _: (Asset1, Amount1) = jet::current_amount(); }".to_string(),
+            contract_name: ContractName::new("amount").unwrap(),
+        };
 
-            #struct_impl
-        }
-    })
-}
-
-fn construct_argument_helpers(derived_meta: &SimfContractMeta) -> syn::Result<proc_macro2::TokenStream> {
-    let GeneratedArgumentTokens {
-        imports,
-        struct_token_stream,
-        struct_impl,
-    } = derived_meta.args_struct.generate_arguments_impl()?;
-
-    Ok(quote! {
-        pub use build_arguments::*;
-        mod build_arguments {
-            #imports
-
-            #struct_token_stream
-
-            #struct_impl
-        }
-    })
-}
-
-fn compile_simf(content: &SimfContent) -> Result<AbiMeta, Box<dyn Error>> {
-    let program = content.content.as_str();
-
-    Ok(
-        TemplateAst::new_with_unstable(program, &UnstableFeatures::all(), Box::new(ElementsJetHinter))?
-            .generate_abi_meta()?,
-    )
-}
-
-fn construct_program_trait_helpers(derived_meta: &SimfContractMeta) -> syn::Result<proc_macro2::TokenStream> {
-    let GeneratedProgramTraitHelperTokens { imports, helper_impls } =
-        derived_meta.generate_program_trait_helpers_impl()?;
-
-    Ok(quote! {
-        mod program_helpers {
-            #imports
-
-            #helper_impls
-        }
-    })
+        assert!(IncludeSimf::compile(&content, TargetKind::Elements).is_ok());
+        assert!(IncludeSimf::compile(&content, TargetKind::Bitcoin).is_err());
+    }
 }

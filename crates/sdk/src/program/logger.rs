@@ -37,10 +37,10 @@ pub struct ProgramInfo {
 /// With [`Verbosity`](crate::global::Verbosity) `Debug` or `Trace`, every
 /// [`ProgramTrait::finalize`](super::ProgramTrait::finalize) and
 /// [`ProgramTrait::finalize_unverified`](super::ProgramTrait::finalize_unverified) replaces its
-/// input's buffer, so only the last run's output is kept. The signer's `estimate*` methods print the buffers after
+/// input's buffer, so only the last run's output is kept. The wallet's `estimate*` methods print the buffers after
 /// measuring, and its `finalize*` methods after signing, or after measuring when that fails.
 /// Measuring runs every program with its signature checks passing. Code that calls
-/// `ProgramTrait::finalize` or `Signer::sign_tx` directly must call [`ProgramLogger::flush_logs`]
+/// `ProgramTrait::finalize` or `Wallet::sign_tx` directly must call [`ProgramLogger::flush_logs`]
 /// to see the output, except in a regular `simplex` test, which flushes when its context drops.
 pub struct ProgramLogger {
     /// A mapping of program ids to program logs

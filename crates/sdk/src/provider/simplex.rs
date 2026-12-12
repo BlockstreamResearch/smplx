@@ -2,61 +2,61 @@ use std::collections::HashMap;
 
 use bitcoincore_rpc::Auth;
 
-use simplicityhl::elements::{Address, Block, Script, Transaction, Txid};
-
-use crate::provider::SimplicityNetwork;
-use crate::transaction::{TxReceipt, UTXO};
+use crate::target::Target;
+use crate::transaction::TxReceipt;
 
 use super::core::ProviderTrait;
 use super::error::ProviderError;
-use super::{ElementsRpc, EsploraProvider};
+use super::{EsploraProvider, NodeRpc};
 
-/// A provider for a regtest node: an [`EsploraProvider`] for queries and an [`ElementsRpc`] that
-/// mines blocks.
+/// A provider for a regtest node: an [`EsploraProvider`] for queries and a [`NodeRpc`] that mines
+/// blocks.
 ///
 /// Every method forwards to `esplora`, except that `broadcast_transaction` also mines one block
 /// and waits for the transaction to confirm. So each broadcast advances the height by one. Use it
 /// only against a regtest node.
 #[derive(Debug)]
-pub struct SimplexProvider {
+pub struct SimplexProvider<T: Target> {
     /// The Esplora provider for handling REST API queries.
-    pub esplora: EsploraProvider,
-    /// The Elements RPC provider for direct node operations and wallet interaction.
-    pub elements: ElementsRpc,
+    pub esplora: EsploraProvider<T>,
+    /// The node RPC client for direct node operations and wallet interaction.
+    pub rpc: NodeRpc<T>,
 }
 
-impl SimplexProvider {
+impl<T: Target> SimplexProvider<T> {
     /// Creates a provider from the Esplora URL, the node's RPC URL and credentials, and the network.
     ///
     /// # Panics
     /// Panics if the node doesn't answer the RPC client's first request.
     #[must_use]
-    pub fn new(esplora_url: String, elements_url: String, auth: Auth, network: SimplicityNetwork) -> Self {
-        let elements = ElementsRpc::new(elements_url, auth)
-            .unwrap_or_else(|error| panic!("Cannot reach the Elements node: {error}"));
+    pub fn new(esplora_url: String, rpc_url: String, auth: Auth, network: T::Network) -> Self {
+        let rpc = NodeRpc::new(rpc_url, auth).unwrap_or_else(|error| panic!("Cannot reach the node: {error}"));
 
         Self {
             esplora: EsploraProvider::new(esplora_url, network),
-            elements,
+            rpc,
         }
     }
 }
 
-impl ProviderTrait for SimplexProvider {
-    fn get_network(&self) -> &SimplicityNetwork {
+impl<T: Target> ProviderTrait<T> for SimplexProvider<T>
+where
+    EsploraProvider<T>: ProviderTrait<T>,
+{
+    fn get_network(&self) -> &T::Network {
         self.esplora.get_network()
     }
 
-    fn broadcast_transaction(&self, tx: &Transaction) -> Result<TxReceipt<'_>, ProviderError> {
+    fn broadcast_transaction(&self, tx: &T::Transaction) -> Result<TxReceipt<'_, T>, ProviderError> {
         let tx_receipt = self.esplora.broadcast_transaction(tx)?;
 
-        self.elements.generate_blocks(1)?;
+        self.rpc.generate_blocks(1)?;
         self.esplora.wait(tx_receipt.as_ref())?;
 
         Ok(TxReceipt::new(self, tx_receipt.txid()))
     }
 
-    fn wait(&self, txid: &Txid) -> Result<(), ProviderError> {
+    fn wait(&self, txid: &T::Txid) -> Result<(), ProviderError> {
         self.esplora.wait(txid)
     }
 
@@ -76,23 +76,23 @@ impl ProviderTrait for SimplexProvider {
         self.esplora.fetch_block_hash_at_height(block_height)
     }
 
-    fn fetch_block_txids(&self, block_hash: &str) -> Result<Vec<Txid>, ProviderError> {
+    fn fetch_block_txids(&self, block_hash: &str) -> Result<Vec<T::Txid>, ProviderError> {
         self.esplora.fetch_block_txids(block_hash)
     }
 
-    fn fetch_block(&self, block_hash: &str) -> Result<Block, ProviderError> {
+    fn fetch_block(&self, block_hash: &str) -> Result<T::Block, ProviderError> {
         self.esplora.fetch_block(block_hash)
     }
 
-    fn fetch_transaction(&self, txid: &Txid) -> Result<Transaction, ProviderError> {
+    fn fetch_transaction(&self, txid: &T::Txid) -> Result<T::Transaction, ProviderError> {
         self.esplora.fetch_transaction(txid)
     }
 
-    fn fetch_address_utxos(&self, address: &Address) -> Result<Vec<UTXO>, ProviderError> {
+    fn fetch_address_utxos(&self, address: &T::Address) -> Result<Vec<T::Utxo>, ProviderError> {
         self.esplora.fetch_address_utxos(address)
     }
 
-    fn fetch_scripthash_utxos(&self, script: &Script) -> Result<Vec<UTXO>, ProviderError> {
+    fn fetch_scripthash_utxos(&self, script: &T::Script) -> Result<Vec<T::Utxo>, ProviderError> {
         self.esplora.fetch_scripthash_utxos(script)
     }
 

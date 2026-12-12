@@ -1,4 +1,5 @@
-use smplx_sdk::provider::{ElementsRpc, EsploraProvider, ProviderError, ProviderTrait};
+use smplx_sdk::elements::{ElementsRpc, EsploraProvider};
+use smplx_sdk::provider::{ProviderError, ProviderTrait};
 
 use crate::error::NetworkUtilsError;
 

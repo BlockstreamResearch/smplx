@@ -1,10 +1,5 @@
 use std::collections::HashMap;
-use std::collections::hash_map::Entry;
-use std::str::FromStr;
 use std::time::Duration;
-
-use simplicityhl::elements::encode;
-use simplicityhl::elements::{Address, AssetId, Block, BlockHash, OutPoint, Script, Transaction, Txid};
 
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -12,8 +7,8 @@ use serde::de::DeserializeOwned;
 use ureq::http::{Response, StatusCode};
 use ureq::{Agent, Body};
 
-use crate::provider::SimplicityNetwork;
-use crate::transaction::{TxReceipt, UTXO};
+use crate::target::Target;
+use crate::transaction::TxReceipt;
 use crate::utils::hash_script;
 
 use super::core::{DEFAULT_CONFIRMATION_ATTEMPTS, DEFAULT_ESPLORA_TIMEOUT_SECS, ProviderTrait};
@@ -27,18 +22,18 @@ use super::error::ProviderError;
 /// Requests go over pooled keep-alive connections, so consecutive requests to the same Esplora
 /// skip the TCP and TLS handshakes.
 #[derive(Debug)]
-pub struct EsploraProvider {
+pub struct EsploraProvider<T: Target> {
     /// The base URL of the Esplora REST API, without a trailing slash.
     pub esplora_url: String,
     /// The network the API serves.
-    pub network: SimplicityNetwork,
+    pub network: T::Network,
     /// The timeout of each request. Default: [`DEFAULT_ESPLORA_TIMEOUT_SECS`].
     pub timeout: Duration,
     /// How many times `wait` polls for a confirmation before giving up. Default:
     /// [`DEFAULT_CONFIRMATION_ATTEMPTS`].
     ///
-    /// `wait` polls every 100 ms on [`SimplicityNetwork::ElementsRegtest`] and every 10 seconds on
-    /// other networks, so by default it gives up after about 1 second or about 90 seconds.
+    /// `wait` polls every 100 ms on regtest and every 10 seconds on other networks, so by default
+    /// it gives up after about 1 second or about 90 seconds.
     pub confirmation_attempts: u32,
     /// The HTTP client, which keeps the connection pool.
     agent: Agent,
@@ -54,19 +49,11 @@ struct EsploraBlock {
     timestamp: u64,
 }
 
-#[derive(Deserialize)]
-struct EsploraUtxo {
-    txid: String,
-    vout: u32,
-    value: Option<u64>,
-    asset: Option<String>,
-}
-
-impl EsploraProvider {
+impl<T: Target> EsploraProvider<T> {
     /// Creates a provider for the Esplora API at `url`, which serves `network`, with the default
     /// timeout and confirmation attempts.
     #[must_use]
-    pub fn new(url: String, network: SimplicityNetwork) -> Self {
+    pub fn new(url: String, network: T::Network) -> Self {
         Self {
             esplora_url: url,
             network,
@@ -82,6 +69,14 @@ impl EsploraProvider {
                 .build()
                 .new_agent(),
         }
+    }
+
+    /// Parses the JSON body of a 200 response to a GET of `path`.
+    pub(super) fn get_json<R: DeserializeOwned>(&self, path: &str) -> Result<R, ProviderError> {
+        self.get(path)?
+            .body_mut()
+            .read_json()
+            .map_err(|e| ProviderError::Deserialize(e.to_string()))
     }
 
     /// Sends a GET to `path` under the Esplora URL, whatever the response status.
@@ -121,68 +116,22 @@ impl EsploraProvider {
         Ok(text.trim().to_owned())
     }
 
-    fn get_json<T: DeserializeOwned>(&self, path: &str) -> Result<T, ProviderError> {
-        self.get(path)?
-            .body_mut()
-            .read_json()
-            .map_err(|e| ProviderError::Deserialize(e.to_string()))
-    }
-
-    /// The body of a 200 response to a GET of `path`, up to 10 MiB, which holds any Liquid block.
+    /// The body of a 200 response to a GET of `path`, up to 10 MiB, which holds any Liquid or
+    /// Bitcoin block.
     fn get_bytes(&self, path: &str) -> Result<Vec<u8>, ProviderError> {
         self.get(path)?
             .body_mut()
             .read_to_vec()
             .map_err(|e| ProviderError::Deserialize(e.to_string()))
     }
-
-    /// The UTXOs of `utxos`, all locked by `script`. Explicit ones are built from the response alone.
-    /// Confidential ones need their transaction for the nonce and range proof.
-    fn to_utxos(&self, utxos: &[EsploraUtxo], script: &Script) -> Result<Vec<UTXO>, ProviderError> {
-        let mut transactions: HashMap<Txid, Transaction> = HashMap::new();
-
-        utxos
-            .iter()
-            .map(|utxo| {
-                let txid = Txid::from_str(&utxo.txid).map_err(|e| ProviderError::InvalidTxid(e.to_string()))?;
-                let outpoint = OutPoint::new(txid, utxo.vout);
-
-                if let (Some(value), Some(asset)) = (utxo.value, &utxo.asset) {
-                    let asset = AssetId::from_str(asset).map_err(|e| ProviderError::Deserialize(e.to_string()))?;
-
-                    return Ok(UTXO::explicit(outpoint, script.clone(), value, asset));
-                }
-
-                if let Entry::Vacant(entry) = transactions.entry(txid) {
-                    entry.insert(self.fetch_transaction(&txid)?);
-                }
-
-                let txout = transactions[&txid]
-                    .output
-                    .get(utxo.vout as usize)
-                    .ok_or(ProviderError::BadResponse)?;
-
-                if txout.script_pubkey != *script {
-                    return Err(ProviderError::UnexpectedScript(outpoint));
-                }
-
-                Ok(UTXO {
-                    outpoint,
-                    txout: txout.clone(),
-                    secrets: None,
-                })
-            })
-            .collect()
-    }
 }
 
-impl ProviderTrait for EsploraProvider {
-    fn get_network(&self) -> &SimplicityNetwork {
+impl<T: Target> ProviderTrait<T> for EsploraProvider<T> {
+    fn get_network(&self) -> &T::Network {
         &self.network
     }
 
-    fn broadcast_transaction(&self, tx: &Transaction) -> Result<TxReceipt<'_>, ProviderError> {
-        let tx_hex = encode::serialize_hex(tx);
+    fn broadcast_transaction(&self, tx: &T::Transaction) -> Result<TxReceipt<'_, T>, ProviderError> {
         let url = format!("{}/tx", self.esplora_url);
 
         let mut response = self
@@ -191,7 +140,7 @@ impl ProviderTrait for EsploraProvider {
             .config()
             .timeout_global(Some(self.timeout))
             .build()
-            .send(tx_hex)
+            .send(T::serialize_transaction(tx))
             .map_err(|e| ProviderError::Request(e.to_string()))?;
 
         let status = response.status();
@@ -210,25 +159,22 @@ impl ProviderTrait for EsploraProvider {
             });
         }
 
-        let returned = Txid::from_str(&body).map_err(|e| ProviderError::InvalidTxid(e.to_string()))?;
+        let expected = T::txid(tx);
+        let returned = T::parse_txid(&body)?;
 
-        if returned != tx.txid() {
+        if returned != expected {
             return Err(ProviderError::UnexpectedTxid {
-                expected: tx.txid(),
-                returned,
+                expected: expected.to_string(),
+                returned: returned.to_string(),
             });
         }
 
         Ok(TxReceipt::new(self, returned))
     }
 
-    fn wait(&self, txid: &Txid) -> Result<(), ProviderError> {
+    fn wait(&self, txid: &T::Txid) -> Result<(), ProviderError> {
         let path = format!("/tx/{txid}/status");
-
-        let confirmation_poll = match self.network {
-            SimplicityNetwork::ElementsRegtest { .. } => Duration::from_millis(100),
-            _ => Duration::from_secs(10),
-        };
+        let poll = T::confirmation_poll(&self.network);
 
         for _ in 0..self.confirmation_attempts {
             let mut response = self.request(&path)?;
@@ -248,7 +194,7 @@ impl ProviderTrait for EsploraProvider {
                 let _ = response.body_mut().read_to_vec();
             }
 
-            std::thread::sleep(confirmation_poll);
+            std::thread::sleep(poll);
         }
 
         Err(ProviderError::Confirmation)
@@ -275,52 +221,50 @@ impl ProviderTrait for EsploraProvider {
         self.get_text(&format!("/block-height/{block_height}"))
     }
 
-    fn fetch_block_txids(&self, block_hash: &str) -> Result<Vec<Txid>, ProviderError> {
-        self.get_json(&format!("/block/{block_hash}/txids"))
+    fn fetch_block_txids(&self, block_hash: &str) -> Result<Vec<T::Txid>, ProviderError> {
+        let txids: Vec<String> = self.get_json(&format!("/block/{block_hash}/txids"))?;
+
+        txids.iter().map(|txid| T::parse_txid(txid)).collect()
     }
 
-    fn fetch_block(&self, block_hash: &str) -> Result<Block, ProviderError> {
-        let expected = BlockHash::from_str(block_hash).map_err(|e| ProviderError::InvalidBlockHash(e.to_string()))?;
+    fn fetch_block(&self, block_hash: &str) -> Result<T::Block, ProviderError> {
+        let expected = T::parse_block_hash(block_hash)?;
 
-        let raw = self.get_bytes(&format!("/block/{expected}/raw"))?;
-        let block: Block = encode::deserialize(&raw).map_err(|e| ProviderError::Deserialize(e.to_string()))?;
+        let block = T::deserialize_block(&self.get_bytes(&format!("/block/{expected}/raw"))?)?;
+        let returned = T::block_hash(&block);
 
-        if block.block_hash() != expected {
+        if returned != expected {
             return Err(ProviderError::UnexpectedBlockHash {
-                expected,
-                returned: block.block_hash(),
+                expected: expected.to_string(),
+                returned: returned.to_string(),
             });
         }
 
         Ok(block)
     }
 
-    fn fetch_transaction(&self, txid: &Txid) -> Result<Transaction, ProviderError> {
-        let raw = self.get_bytes(&format!("/tx/{txid}/raw"))?;
-        let transaction: Transaction =
-            encode::deserialize(&raw).map_err(|e| ProviderError::Deserialize(e.to_string()))?;
+    fn fetch_transaction(&self, txid: &T::Txid) -> Result<T::Transaction, ProviderError> {
+        let transaction = T::deserialize_transaction(&self.get_bytes(&format!("/tx/{txid}/raw"))?)?;
+        let returned = T::txid(&transaction);
 
-        if transaction.txid() != *txid {
+        if returned != *txid {
             return Err(ProviderError::UnexpectedTxid {
-                expected: *txid,
-                returned: transaction.txid(),
+                expected: txid.to_string(),
+                returned: returned.to_string(),
             });
         }
 
         Ok(transaction)
     }
 
-    fn fetch_address_utxos(&self, address: &Address) -> Result<Vec<UTXO>, ProviderError> {
-        let utxos: Vec<EsploraUtxo> = self.get_json(&format!("/address/{address}/utxo"))?;
-
-        self.to_utxos(&utxos, &address.script_pubkey())
+    fn fetch_address_utxos(&self, address: &T::Address) -> Result<Vec<T::Utxo>, ProviderError> {
+        T::esplora_utxos(self, &format!("/address/{address}/utxo"), &T::address_script(address))
     }
 
-    fn fetch_scripthash_utxos(&self, script: &Script) -> Result<Vec<UTXO>, ProviderError> {
-        let scripthash = hex::encode(hash_script(script));
-        let utxos: Vec<EsploraUtxo> = self.get_json(&format!("/scripthash/{scripthash}/utxo"))?;
+    fn fetch_scripthash_utxos(&self, script: &T::Script) -> Result<Vec<T::Utxo>, ProviderError> {
+        let scripthash = hex::encode(hash_script(T::script_bytes(script)));
 
-        self.to_utxos(&utxos, script)
+        T::esplora_utxos(self, &format!("/scripthash/{scripthash}/utxo"), script)
     }
 
     fn fetch_fee_estimates(&self) -> Result<HashMap<String, f64>, ProviderError> {

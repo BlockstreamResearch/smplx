@@ -1,15 +1,14 @@
 use simplicityhl::elements::Script;
 
-use smplx_sdk::signer::Signer;
-use smplx_sdk::transaction::FinalTransaction;
+use smplx_sdk::elements::{FinalTransaction, Wallet};
 
 use crate::execution::SetupError;
 use crate::execution::SignedTransaction;
 
 /// Checks that an accepted spend depends on the outputs it locks.
 pub(crate) struct LockCheck<'a> {
-    signer: &'a Signer,
-    attacker: &'a Signer,
+    wallet: &'a Wallet,
+    attacker: &'a Wallet,
     transaction: &'a FinalTransaction,
     locked_outputs: Vec<(usize, &'a str)>,
 }
@@ -17,13 +16,13 @@ pub(crate) struct LockCheck<'a> {
 impl<'a> LockCheck<'a> {
     /// `None` when no output is locked. Each locked output comes with the program it is locked to.
     pub(crate) fn new(
-        signer: &'a Signer,
-        attacker: &'a Signer,
+        wallet: &'a Wallet,
+        attacker: &'a Wallet,
         transaction: &'a FinalTransaction,
         locked_outputs: Vec<(usize, &'a str)>,
     ) -> Option<Self> {
         (!locked_outputs.is_empty()).then_some(Self {
-            signer,
+            wallet,
             attacker,
             transaction,
             locked_outputs,
@@ -56,6 +55,6 @@ impl<'a> LockCheck<'a> {
 
     /// Signatures are redone, so a valid signature cannot hide a missing output check.
     fn accepts(&self, transaction: &FinalTransaction) -> Result<bool, SetupError> {
-        SignedTransaction::new(self.signer, transaction)?.accepts_all()
+        SignedTransaction::new(self.wallet, transaction)?.accepts_all()
     }
 }

@@ -1,11 +1,9 @@
-use simplex::simplicityhl::elements::Script;
-
-use simplex::transaction::{FinalTransaction, PartialInput, ProgramInput};
+use simplex::elements::{FinalTransaction, PartialInput, ProgramInput, Script};
 
 use simplex_fixtures::artifacts::imports::multidep::MultidepProgram;
 use simplex_fixtures::artifacts::imports::multidep::derived_multidep::{MultidepArguments, MultidepWitness};
 
-fn get_multidep(context: &simplex::TestContext) -> (MultidepProgram, Script) {
+fn get_multidep(context: &simplex::elements::TestContext) -> (MultidepProgram, Script) {
     let arguments = MultidepArguments { prev_hash: 5 };
 
     let p2pk = MultidepProgram::new(arguments);
@@ -14,19 +12,19 @@ fn get_multidep(context: &simplex::TestContext) -> (MultidepProgram, Script) {
     (p2pk, p2pk_script)
 }
 
-fn spend_p2wpkh(context: &simplex::TestContext) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
+fn spend_p2wpkh(context: &simplex::elements::TestContext) -> anyhow::Result<()> {
+    let wallet = context.get_default_wallet();
 
     let (_, script) = get_multidep(context);
 
-    let tx_receipt = signer.send(script.clone(), 50)?;
+    let tx_receipt = wallet.send(script.clone(), 50)?;
     println!("Broadcast: {}", tx_receipt);
 
     Ok(())
 }
 
-fn spend_p2pk(context: &simplex::TestContext) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
+fn spend_p2pk(context: &simplex::elements::TestContext) -> anyhow::Result<()> {
+    let wallet = context.get_default_wallet();
     let provider = context.get_default_provider();
 
     let (program, script) = get_multidep(context);
@@ -43,14 +41,14 @@ fn spend_p2pk(context: &simplex::TestContext) -> anyhow::Result<()> {
         None,
     );
 
-    let tx_receipt = signer.broadcast(&ft)?;
+    let tx_receipt = wallet.broadcast(&ft)?;
     println!("Broadcast: {}", tx_receipt);
 
     Ok(())
 }
 
 #[simplex::test]
-fn multidep_test(context: simplex::TestContext) -> anyhow::Result<()> {
+fn multidep_test(context: simplex::elements::TestContext) -> anyhow::Result<()> {
     spend_p2wpkh(&context)?;
     spend_p2pk(&context)?;
 

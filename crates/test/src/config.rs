@@ -14,7 +14,7 @@ use super::error::TestError;
 pub const TEST_ENV_NAME: &str = "SIMPLEX_TEST_ENV";
 pub const DEFAULT_TEST_MNEMONIC: &str =
     "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
-pub const DEFAULT_BITCOINS: u64 = 10_000_000;
+pub const DEFAULT_BITCOINS: u64 = 5_000;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]

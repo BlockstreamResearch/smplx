@@ -1,4 +1,4 @@
-use smplx_sdk::transaction::IssuanceDetails as SdkIssuanceDetails;
+use smplx_sdk::elements::IssuanceDetails as SdkIssuanceDetails;
 
 use wasm_bindgen::prelude::*;
 

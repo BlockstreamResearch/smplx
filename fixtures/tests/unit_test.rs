@@ -1,7 +1,7 @@
+use simplex::elements::{FinalTransaction, OutPoint, PartialInput, ProgramInput, TestContext, UTXO, UnitMode};
 use simplex::simplicityhl::WitnessValues;
-use simplex::simplicityhl::elements::OutPoint;
-use simplex::transaction::{FinalTransaction, PartialInput, ProgramInput, ProgramSignature, UTXO};
-use simplex::{Outcome, Rejection, TestContext, UnitMode};
+use simplex::transaction::ProgramSignature;
+use simplex::{Outcome, Rejection};
 
 use simplex_fixtures::artifacts::dummy_accept::DummyAcceptProgram;
 use simplex_fixtures::artifacts::dummy_accept::derived_dummy_accept::{DummyAcceptArguments, DummyAcceptWitness};
@@ -117,8 +117,8 @@ fn missing_witness_is_a_setup_error(context: TestContext<UnitMode>) {
 }
 
 #[simplex::unit]
-fn run_in_signs_with_the_default_signer(context: TestContext<UnitMode>) {
-    let public_key = context.get_default_signer().get_schnorr_public_key().serialize();
+fn run_in_signs_with_the_default_wallet(context: TestContext<UnitMode>) {
+    let public_key = context.get_default_wallet().get_schnorr_public_key().serialize();
 
     assert_eq!(
         context.run_in(&p2pk_spend(&context, public_key), 0).unwrap(),
@@ -127,12 +127,12 @@ fn run_in_signs_with_the_default_signer(context: TestContext<UnitMode>) {
 }
 
 #[simplex::unit]
-fn run_in_signed_by_signs_with_a_custom_signer(context: TestContext<UnitMode>) {
-    let signer = context.random_signer();
-    let transaction = p2pk_spend(&context, signer.get_schnorr_public_key().serialize());
+fn run_in_signed_by_signs_with_a_custom_wallet(context: TestContext<UnitMode>) {
+    let wallet = context.random_wallet();
+    let transaction = p2pk_spend(&context, wallet.get_schnorr_public_key().serialize());
 
     assert_eq!(
-        context.run_in_signed_by(&transaction, 0, &signer).unwrap(),
+        context.run_in_signed_by(&transaction, 0, &wallet).unwrap(),
         Outcome::Accepted
     );
     assert_eq!(

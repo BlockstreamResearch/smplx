@@ -1,8 +1,6 @@
 use simplex::include_simf;
-use simplex::program::Program;
-use simplex::provider::SimplicityNetwork;
+use simplex::elements::{ElementsNetwork, Program, Script};
 use simplex::simplicityhl::elements::secp256k1_zkp::XOnlyPublicKey;
-use simplex::simplicityhl::elements::Script;
 use simplex::simplicityhl::{Arguments, WitnessValues};
 use simplex::fuzz::{random_arguments, random_witness};
 
@@ -44,11 +42,11 @@ impl ArrayTrStorageProgram {
         self.program.get_storage_at(index)
     }
     #[must_use]
-    pub fn get_script_pubkey(&self, network: &SimplicityNetwork) -> Script {
+    pub fn get_script_pubkey(&self, network: &ElementsNetwork) -> Script {
         self.program.get_script_pubkey(network)
     }
     #[must_use]
-    pub fn get_script_hash(&self, network: &SimplicityNetwork) -> [u8; 32] {
+    pub fn get_script_hash(&self, network: &ElementsNetwork) -> [u8; 32] {
         self.program.get_script_hash(network)
     }
 }
@@ -63,7 +61,7 @@ impl AsMut<Program> for ArrayTrStorageProgram {
     }
 }
 
-include_simf!("../../../../crates/simplex/tests/ui_simfs/array_tr_storage.simf");
+include_simf!("../../../../crates/simplex/tests/ui_simfs/array_tr_storage.simf", target = "elements");
 
 fn main() -> Result<(), String> {
     let _ = test_e2e_behaviour()?;

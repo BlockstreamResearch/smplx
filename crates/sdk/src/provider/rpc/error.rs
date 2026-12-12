@@ -1,11 +1,11 @@
 /// Errors that can occur when calling JSON-RPC methods on a Bitcoin Core or Elements node.
 #[derive(thiserror::Error, Debug)]
 pub enum RpcError {
-    /// Transparent wrapper mapping underlying errors generated directly from the Core/Elements RPC node client.
+    /// The RPC client failed, or the node answered with an error.
     #[error(transparent)]
-    ElementsRpcError(#[from] bitcoincore_rpc::Error),
+    Rpc(#[from] bitcoincore_rpc::Error),
 
-    /// Error indicating the requested Elements RPC call succeeded but the resulting JSON data payload did not map to the expected type or structure.
-    #[error("Elements RPC returned an unexpected value for call {0}")]
-    ElementsRpcUnexpectedReturn(String),
+    /// The RPC call succeeded, but its result doesn't have the expected type or structure.
+    #[error("Node RPC returned an unexpected value for call {0}")]
+    UnexpectedReturn(String),
 }

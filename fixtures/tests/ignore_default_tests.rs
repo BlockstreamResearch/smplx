@@ -3,7 +3,7 @@
 #[cfg(test)]
 mod test {
     #[simplex::test]
-    fn simplex_test_is_run(_: simplex::TestContext) -> anyhow::Result<()> {
+    fn simplex_test_is_run(_: simplex::elements::TestContext) -> anyhow::Result<()> {
         Ok(())
     }
 

@@ -4,7 +4,7 @@ use crate::provider::rpc::error::RpcError;
 /// Errors from a [`ProviderTrait`](super::ProviderTrait) implementation.
 #[derive(Debug, thiserror::Error)]
 pub enum ProviderError {
-    /// An [`ElementsRpc`](super::ElementsRpc) call failed.
+    /// A [`NodeRpc`](super::NodeRpc) call failed.
     #[cfg(feature = "provider")]
     #[error(transparent)]
     Rpc(#[from] RpcError),
@@ -36,23 +36,23 @@ pub enum ProviderError {
     #[error("Expected transaction {expected}, the provider returned {returned}")]
     UnexpectedTxid {
         /// The transaction asked for or broadcast.
-        expected: simplicityhl::elements::Txid,
+        expected: String,
         /// The transaction the provider returned.
-        returned: simplicityhl::elements::Txid,
+        returned: String,
     },
 
     /// Error indicating the provider answered with another block.
     #[error("Expected block {expected}, the provider returned {returned}")]
     UnexpectedBlockHash {
         /// The block asked for.
-        expected: simplicityhl::elements::BlockHash,
+        expected: String,
         /// The block the provider returned.
-        returned: simplicityhl::elements::BlockHash,
+        returned: String,
     },
 
     /// Error indicating the provider listed an output that isn't locked by the queried script.
     #[error("The provider listed {0}, which the queried script doesn't lock")]
-    UnexpectedScript(simplicityhl::elements::OutPoint),
+    UnexpectedScript(String),
 
     /// Error indicating that a provider's raw response body was unable to be correctly deserialized into native structs or types.
     #[error("Failed to deserialize response: {0}")]
@@ -75,6 +75,8 @@ pub enum ProviderError {
 #[derive(thiserror::Error, Debug)]
 pub enum NetworkConvertError {
     /// The provided network name is not supported.
-    #[error("Network name should either be `Liquid`, `LiquidTestnet` or `ElementsRegtest`, got: {0}")]
+    #[error(
+        "Network name should be `Liquid`, `LiquidTestnet`, `ElementsRegtest`, `BitcoinRegtest` or `BitcoinSignet`, got: {0}"
+    )]
     BadNetworkName(String),
 }

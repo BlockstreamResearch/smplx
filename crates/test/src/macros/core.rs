@@ -22,135 +22,116 @@ pub const SMPLX_UNIT_MARKER: &str = smplx_test_marker!(unit);
 
 type AttributeArgs = syn::punctuated::Punctuated<syn::Meta, syn::Token![,]>;
 
-pub fn expand_test(args: TokenStream, input: syn::ItemFn) -> syn::Result<TokenStream> {
-    let parser = AttributeArgs::parse_terminated;
-    let args = parser.parse2(args)?;
-
-    expand_inner(&input, args)
+/// The expansion of `#[simplex::test]`, `#[simplex::fuzz]` and `#[simplex::unit]`: a Rust test that
+/// builds the `TestContext` in the mode and passes the context to the function.
+pub struct TestMacro {
+    mode: TestMode,
+    input: syn::ItemFn,
 }
 
-pub fn expand_fuzz(args: TokenStream, input: syn::ItemFn) -> syn::Result<TokenStream> {
-    let parser = AttributeArgs::parse_terminated;
-    let args = parser.parse2(args)?;
-
-    expand_fuzz_inner(&input, args)
+/// The mode a test runs in, one per attribute.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TestMode {
+    /// `#[simplex::test]`, on a regtest or a configured network.
+    Regular,
+    /// `#[simplex::fuzz]`.
+    Fuzz,
+    /// `#[simplex::unit]`, without a network.
+    Unit,
 }
 
-pub fn expand_unit(args: TokenStream, input: syn::ItemFn) -> syn::Result<TokenStream> {
-    let parser = AttributeArgs::parse_terminated;
-    let args = parser.parse2(args)?;
+impl TestMacro {
+    /// Takes the test function. The attribute takes no arguments yet, but malformed ones still
+    /// fail to parse.
+    ///
+    /// # Errors
+    /// Returns a `syn::Error` if the attribute arguments don't parse.
+    pub fn new(mode: TestMode, args: TokenStream, input: syn::ItemFn) -> syn::Result<Self> {
+        AttributeArgs::parse_terminated.parse2(args)?;
 
-    expand_unit_inner(&input, args)
-}
+        Ok(Self { mode, input })
+    }
 
-// TODO: args?
-fn expand_inner(input: &syn::ItemFn, _args: AttributeArgs) -> syn::Result<proc_macro2::TokenStream> {
-    let ret = &input.sig.output;
-    let name = quote::format_ident!("{}_{}", &input.sig.ident.to_string(), SMPLX_TEST_MARKER);
-    let inputs = &input.sig.inputs;
-    let body = &input.block;
-    let attrs = &input.attrs;
+    /// The test function, renamed with the mode's marker, which `simplex test` filters on.
+    #[must_use]
+    pub fn expand(&self) -> TokenStream {
+        let ret = &self.input.sig.output;
+        // `String` so that double underscore does not trigger `non_snake_case` in the user's code.
+        let name = quote::format_ident!("{}_{}", self.input.sig.ident.to_string(), self.mode.marker());
+        let inputs = &self.input.sig.inputs;
+        let body = &self.input.block;
+        let attrs = &self.input.attrs;
 
-    let simplex_test_env = TEST_ENV_NAME;
-    let test_context = test_context_tokens(simplex_test_env);
+        let test_context = Self::test_context();
+        let enter_mode = self.mode.enter_mode(&name);
 
-    let expansion = quote::quote! {
-        #[::core::prelude::v1::test]
-        #(#attrs)*
-        fn #name() #ret {
-            fn #name(#inputs) #ret {
-                #body
+        quote::quote! {
+            #[::core::prelude::v1::test]
+            #(#attrs)*
+            fn #name() #ret {
+                fn #name(#inputs) #ret {
+                    #body
+                }
+
+                let test_context = #test_context;
+                #enter_mode
+
+                #name(test_context)
             }
-
-            let test_context = #test_context;
-            let test_context = test_context.regular().unwrap();
-
-            #name(test_context)
         }
-    };
+    }
 
-    Ok(expansion)
-}
+    /// The `TestContext` from the config `simplex test` passes in the environment.
+    fn test_context() -> TokenStream {
+        let simplex_test_env = TEST_ENV_NAME;
 
-// TODO: args?
-fn expand_fuzz_inner(input: &syn::ItemFn, _args: AttributeArgs) -> syn::Result<proc_macro2::TokenStream> {
-    let ret = &input.sig.output;
-    let name = quote::format_ident!("{}_{}", &input.sig.ident.to_string(), SMPLX_FUZZ_MARKER);
-    let inputs = &input.sig.inputs;
-    let body = &input.block;
-    let attrs = &input.attrs;
-
-    let simplex_test_env = TEST_ENV_NAME;
-    let test_context = test_context_tokens(simplex_test_env);
-
-    let expansion = quote::quote! {
-        #[::core::prelude::v1::test]
-        #(#attrs)*
-        fn #name() #ret {
-            fn #name(#inputs) #ret {
-                #body
+        quote::quote! {
+            match ::std::env::var(#simplex_test_env) {
+                ::core::result::Result::Err(_) => {
+                    ::core::panic!("Failed to run this test, required to use `simplex test`");
+                },
+                ::core::result::Result::Ok(path) => {
+                    ::simplex::TestContext::new(::std::path::PathBuf::from(path)).unwrap()
+                }
             }
-
-            let test_context = #test_context;
-
-            let test_name = ::core::concat!(
-                ::core::module_path!(),
-                "::",
-                ::core::stringify!(#name)
-            );
-            let source_file = ::core::concat!(
-                ::core::env!("CARGO_MANIFEST_DIR"),
-                "/src/",
-                ::core::stringify!(#name),
-                ".any"
-            );
-            let test_context = test_context.fuzz(test_name, source_file).unwrap();
-
-            #name(test_context)
         }
-    };
-
-    Ok(expansion)
+    }
 }
 
-// TODO: args?
-fn expand_unit_inner(input: &syn::ItemFn, _args: AttributeArgs) -> syn::Result<proc_macro2::TokenStream> {
-    let ret = &input.sig.output;
-    let name = quote::format_ident!("{}_{}", &input.sig.ident.to_string(), SMPLX_UNIT_MARKER);
-    let inputs = &input.sig.inputs;
-    let body = &input.block;
-    let attrs = &input.attrs;
-
-    let simplex_test_env = TEST_ENV_NAME;
-    let test_context = test_context_tokens(simplex_test_env);
-
-    let expansion = quote::quote! {
-        #[::core::prelude::v1::test]
-        #(#attrs)*
-        fn #name() #ret {
-            fn #name(#inputs) #ret {
-                #body
-            }
-
-            let test_context = #test_context;
-            let test_context = test_context.unit();
-
-            #name(test_context)
+impl TestMode {
+    /// The suffix of the generated test's name.
+    #[must_use]
+    pub const fn marker(self) -> &'static str {
+        match self {
+            Self::Regular => SMPLX_TEST_MARKER,
+            Self::Fuzz => SMPLX_FUZZ_MARKER,
+            Self::Unit => SMPLX_UNIT_MARKER,
         }
-    };
+    }
 
-    Ok(expansion)
-}
-
-fn test_context_tokens(simplex_test_env: &str) -> TokenStream {
-    quote::quote! {
-        match ::std::env::var(#simplex_test_env) {
-            ::core::result::Result::Err(_) => {
-                ::core::panic!("Failed to run this test, required to use `simplex test`");
+    /// Turns `test_context` into the context of the mode.
+    fn enter_mode(self, name: &syn::Ident) -> TokenStream {
+        match self {
+            Self::Regular => quote::quote! {
+                let test_context = test_context.regular().unwrap();
             },
-            ::core::result::Result::Ok(path) => {
-                ::simplex::TestContext::new(::std::path::PathBuf::from(path)).unwrap()
-            }
+            Self::Fuzz => quote::quote! {
+                let test_name = ::core::concat!(
+                    ::core::module_path!(),
+                    "::",
+                    ::core::stringify!(#name)
+                );
+                let source_file = ::core::concat!(
+                    ::core::env!("CARGO_MANIFEST_DIR"),
+                    "/src/",
+                    ::core::stringify!(#name),
+                    ".any"
+                );
+                let test_context = test_context.fuzz(test_name, source_file).unwrap();
+            },
+            Self::Unit => quote::quote! {
+                let test_context = test_context.unit();
+            },
         }
     }
 }

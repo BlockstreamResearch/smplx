@@ -5,7 +5,7 @@ use proptest::test_runner::{Reason, TestRng, TestRunner};
 
 use rand::RngExt;
 
-use smplx_sdk::transaction::FinalTransaction;
+use smplx_sdk::elements::FinalTransaction;
 
 use crate::execution::SetupError;
 use crate::fuzz::common::FixedValueTree;

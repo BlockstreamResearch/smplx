@@ -1,10 +1,8 @@
 use simplex::constants::DUMMY_SIGNATURE;
-use simplex::program::Program;
-use simplex::signer::Signer;
+use simplex::elements::{FinalTransaction, PartialInput, PartialOutput, Program, ProgramInput, Script, UTXO, Wallet};
 use simplex::simplicityhl::WitnessValues;
-use simplex::simplicityhl::elements::Script;
 use simplex::simplicityhl::elements::secp256k1_zkp::SECP256K1;
-use simplex::transaction::{FinalTransaction, PartialInput, PartialOutput, ProgramInput, ProgramSignature, UTXO};
+use simplex::transaction::ProgramSignature;
 
 use simplex_fixtures::artifacts::nested_sig::NestedSigProgram;
 use simplex_fixtures::artifacts::nested_sig::derived_nested_sig::{NestedSigArguments, NestedSigWitness};
@@ -15,16 +13,16 @@ const FEE_RATE: f32 = 1000.0;
 
 const LOCKED: u64 = 50_000;
 
-/// Funds `program`, then spends the funds back to the signer at the fee the keyless estimate
+/// Funds `program`, then spends the funds back to the wallet at the fee the keyless estimate
 /// gives. With `blinded`, both the locked and the spending outputs are blinded.
 fn spend_at_strict_fee(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     program: &Program,
     witness: impl Into<WitnessValues>,
     signature: ProgramSignature,
     blinded: bool,
 ) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
+    let wallet = context.get_default_wallet();
     let provider = context.get_default_provider();
     let script = program.get_script_pubkey(context.get_network());
     let witness = witness.into();
@@ -39,13 +37,13 @@ fn spend_at_strict_fee(
             Some(signature.clone()),
         );
         let output = PartialOutput::new(
-            signer.get_address().script_pubkey(),
+            wallet.get_address().script_pubkey(),
             LOCKED - fee,
             context.get_network().policy_asset(),
         );
 
         ft.add_output(if blinded {
-            output.with_blinding_key(signer.get_blinding_public_key())
+            output.with_blinding_key(wallet.get_blinding_public_key())
         } else {
             output
         });
@@ -53,16 +51,16 @@ fn spend_at_strict_fee(
         ft
     };
 
-    let fee = Signer::estimate_strict_fee(&spend(0), context.get_network(), FEE_RATE)?;
-    let (tx, paid) = signer.finalize_strict_fee(&spend(fee), FEE_RATE)?;
+    let fee = Wallet::estimate_strict_fee(&spend(0), context.get_network(), FEE_RATE)?;
+    let (tx, paid) = wallet.finalize_strict_fee(&spend(fee), FEE_RATE)?;
 
     // At 1000 sats/kvb, the fee is one sat per vbyte of the signed transaction
     assert_eq!(fee, u64::try_from(tx.discount_vsize())?);
     assert_eq!(paid, fee);
 
     // A larger surplus is paid as the fee, a smaller one is refused
-    assert_eq!(signer.finalize_strict_fee(&spend(fee + 100), FEE_RATE)?.1, fee + 100);
-    assert!(signer.finalize_strict_fee(&spend(fee - 1), FEE_RATE).is_err());
+    assert_eq!(wallet.finalize_strict_fee(&spend(fee + 100), FEE_RATE)?.1, fee + 100);
+    assert!(wallet.finalize_strict_fee(&spend(fee - 1), FEE_RATE).is_err());
 
     provider.broadcast_transaction(&tx)?;
 
@@ -71,31 +69,31 @@ fn spend_at_strict_fee(
 
 /// Locks `LOCKED` to `script`, `blinded` or not, and returns the locked output, with its secrets
 /// when blinded.
-fn lock(context: &simplex::TestContext, script: &Script, blinded: bool) -> anyhow::Result<UTXO> {
-    let signer = context.get_default_signer();
+fn lock(context: &simplex::elements::TestContext, script: &Script, blinded: bool) -> anyhow::Result<UTXO> {
+    let wallet = context.get_default_wallet();
     let output = PartialOutput::new(script.clone(), LOCKED, context.get_network().policy_asset());
     let mut ft = FinalTransaction::new();
 
     ft.add_output(if blinded {
-        output.with_blinding_key(signer.get_blinding_public_key())
+        output.with_blinding_key(wallet.get_blinding_public_key())
     } else {
         output
     });
-    signer.broadcast(&ft)?;
+    wallet.broadcast(&ft)?;
 
     let mut utxo = context.get_default_provider().fetch_scripthash_utxos(script)?[0].clone();
 
     if blinded {
-        utxo.secrets = Some(utxo.txout.unblind(SECP256K1, signer.get_blinding_private_key().inner)?);
+        utxo.secrets = Some(utxo.txout.unblind(SECP256K1, wallet.get_blinding_private_key().inner)?);
     }
 
     Ok(utxo)
 }
 
 #[simplex::test]
-fn strict_fee_pays_a_p2pk_spend(context: simplex::TestContext) -> anyhow::Result<()> {
+fn strict_fee_pays_a_p2pk_spend(context: simplex::elements::TestContext) -> anyhow::Result<()> {
     let p2pk = P2pkProgram::new(P2pkArguments {
-        public_key: context.get_default_signer().get_schnorr_public_key().serialize(),
+        public_key: context.get_default_wallet().get_schnorr_public_key().serialize(),
     });
 
     spend_at_strict_fee(
@@ -108,9 +106,9 @@ fn strict_fee_pays_a_p2pk_spend(context: simplex::TestContext) -> anyhow::Result
 }
 
 #[simplex::test]
-fn strict_fee_pays_a_spend_of_a_blinded_program_output(context: simplex::TestContext) -> anyhow::Result<()> {
+fn strict_fee_pays_a_spend_of_a_blinded_program_output(context: simplex::elements::TestContext) -> anyhow::Result<()> {
     let p2pk = P2pkProgram::new(P2pkArguments {
-        public_key: context.get_default_signer().get_schnorr_public_key().serialize(),
+        public_key: context.get_default_wallet().get_schnorr_public_key().serialize(),
     });
 
     // The program input carries the secrets that open the output it spends. Blinding is random, so
@@ -125,9 +123,9 @@ fn strict_fee_pays_a_spend_of_a_blinded_program_output(context: simplex::TestCon
 }
 
 #[simplex::test]
-fn strict_fee_pays_a_spend_with_pruned_branches(context: simplex::TestContext) -> anyhow::Result<()> {
+fn strict_fee_pays_a_spend_with_pruned_branches(context: simplex::elements::TestContext) -> anyhow::Result<()> {
     let nested_sig = NestedSigProgram::new(NestedSigArguments {
-        public_key: context.get_default_signer().get_schnorr_public_key().serialize(),
+        public_key: context.get_default_wallet().get_schnorr_public_key().serialize(),
     });
     let cold = NestedSigWitness {
         inherit_or_not: simplex::either::Either::Right(simplex::either::Either::Left(DUMMY_SIGNATURE)),

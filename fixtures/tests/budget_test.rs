@@ -1,18 +1,18 @@
 use simplex::constants::DUMMY_SIGNATURE;
 use simplex::either::Either;
+use simplex::elements::{FinalTransaction, PartialInput, ProgramInput, Script};
 use simplex::program::ProgramError;
-use simplex::signer::SignerError;
-use simplex::simplicityhl::elements::Script;
-use simplex::transaction::{FinalTransaction, PartialInput, ProgramInput, ProgramSignature};
+use simplex::transaction::ProgramSignature;
+use simplex::wallet::WalletError;
 
 use simplex_fixtures::artifacts::budget::BudgetProgram;
 use simplex_fixtures::artifacts::budget::derived_budget::{BudgetArguments, BudgetWitness};
 
-fn get_budget(context: &simplex::TestContext) -> (BudgetProgram, Script) {
-    let signer = context.get_default_signer();
+fn get_budget(context: &simplex::elements::TestContext) -> (BudgetProgram, Script) {
+    let wallet = context.get_default_wallet();
 
     let arguments = BudgetArguments {
-        public_key: signer.get_schnorr_public_key().serialize(),
+        public_key: wallet.get_schnorr_public_key().serialize(),
     };
 
     let program = BudgetProgram::new(arguments);
@@ -23,16 +23,16 @@ fn get_budget(context: &simplex::TestContext) -> (BudgetProgram, Script) {
 
 /// Funds the budget program and assembles a spend of it along `sig_path`.
 fn spend_budget(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     witness: BudgetWitness,
     sig_path: &str,
 ) -> anyhow::Result<FinalTransaction> {
-    let signer = context.get_default_signer();
+    let wallet = context.get_default_wallet();
     let provider = context.get_default_provider();
 
     let (program, script) = get_budget(context);
 
-    let tx_receipt = signer.send(script.clone(), 50_000)?;
+    let tx_receipt = wallet.send(script.clone(), 50_000)?;
     println!("Funded: {}", tx_receipt);
 
     let utxos = provider.fetch_scripthash_utxos(&script)?;
@@ -48,9 +48,9 @@ fn spend_budget(
     Ok(ft)
 }
 
-fn assert_insufficient_budget<T>(result: Result<T, SignerError>) {
+fn assert_insufficient_budget<T>(result: Result<T, WalletError>) {
     match result {
-        Err(SignerError::Program(ProgramError::ProgramExecution {
+        Err(WalletError::Program(ProgramError::ProgramExecution {
             input_index: 0, source, ..
         })) => match *source {
             ProgramError::InsufficientBudget {
@@ -72,8 +72,8 @@ fn assert_insufficient_budget<T>(result: Result<T, SignerError>) {
 
 /// The node accepts a program whose cost fits the budget, so the local check is not stricter than consensus.
 #[simplex::test]
-fn test_within_budget_is_accepted(context: simplex::TestContext) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
+fn test_within_budget_is_accepted(context: simplex::elements::TestContext) -> anyhow::Result<()> {
+    let wallet = context.get_default_wallet();
 
     let witness = BudgetWitness {
         signature: Either::Left(DUMMY_SIGNATURE),
@@ -81,16 +81,16 @@ fn test_within_budget_is_accepted(context: simplex::TestContext) -> anyhow::Resu
 
     let ft = spend_budget(&context, witness, "Left")?;
 
-    let tx_receipt = signer.broadcast(&ft)?;
+    let tx_receipt = wallet.broadcast(&ft)?;
     println!("Broadcast: {}", tx_receipt);
 
     Ok(())
 }
 
-/// The signer rejects an over-budget program before the transaction reaches the node.
+/// The wallet rejects an over-budget program before the transaction reaches the node.
 #[simplex::test]
-fn test_over_budget_is_rejected_before_broadcast(context: simplex::TestContext) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
+fn test_over_budget_is_rejected_before_broadcast(context: simplex::elements::TestContext) -> anyhow::Result<()> {
+    let wallet = context.get_default_wallet();
 
     let witness = BudgetWitness {
         signature: Either::Right(DUMMY_SIGNATURE),
@@ -98,14 +98,14 @@ fn test_over_budget_is_rejected_before_broadcast(context: simplex::TestContext) 
 
     let ft = spend_budget(&context, witness, "Right")?;
 
-    assert_insufficient_budget(signer.broadcast(&ft));
+    assert_insufficient_budget(wallet.broadcast(&ft));
 
     Ok(())
 }
 
 #[simplex::test]
-fn test_fee_estimation_reports_over_budget(context: simplex::TestContext) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
+fn test_fee_estimation_reports_over_budget(context: simplex::elements::TestContext) -> anyhow::Result<()> {
+    let wallet = context.get_default_wallet();
 
     let witness = BudgetWitness {
         signature: Either::Right(DUMMY_SIGNATURE),
@@ -113,7 +113,7 @@ fn test_fee_estimation_reports_over_budget(context: simplex::TestContext) -> any
 
     let ft = spend_budget(&context, witness, "Right")?;
 
-    assert_insufficient_budget(signer.estimate_strict(&ft, 100.0));
+    assert_insufficient_budget(wallet.estimate_strict(&ft, 100.0));
 
     Ok(())
 }

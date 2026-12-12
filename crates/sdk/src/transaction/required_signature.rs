@@ -23,14 +23,14 @@ pub enum SigMessage {
     Custom(SigMessageFn),
 }
 
-/// The signature the signer puts on a native input, one not locked by a Simplicity program.
+/// The signature the wallet puts on a native input, one not locked by a Simplicity program.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NativeSignature {
     /// An ECDSA signature for a P2WPKH output, with the key at the input's derivation path.
     Ecdsa,
 }
 
-/// A Schnorr signature the signer puts into a field of a program input's witness.
+/// A Schnorr signature the wallet puts into a field of a program input's witness.
 ///
 /// ```ignore
 /// // The signature goes into `witness::SIGNATURE` itself.
@@ -39,7 +39,7 @@ pub enum NativeSignature {
 /// ProgramSignature::new("PATH").at_path(["Right", "Left"]);
 /// ```
 ///
-/// The signer signs the message [`SigMessage`] derives from the input's `sighash_all`, using the
+/// The wallet signs the message [`SigMessage`] derives from the input's `sighash_all`, using the
 /// key at the input's derivation path.
 #[derive(Debug, Clone)]
 pub struct ProgramSignature {
@@ -48,18 +48,18 @@ pub struct ProgramSignature {
     message: SigMessage,
 }
 
-/// The signature the signer adds to an input.
+/// The signature the wallet adds to an input.
 ///
 /// [`FinalTransaction`](super::FinalTransaction)'s `add_*` methods take an
 /// `Option<NativeSignature>` or an `Option<ProgramSignature>` and convert it into this type.
 #[derive(Debug, Clone)]
 pub enum RequiredSignature {
-    /// The signer doesn't sign the input. A native input stays unsigned, for its owner to sign,
+    /// The wallet doesn't sign the input. A native input stays unsigned, for its owner to sign,
     /// and a program input's witness is used as supplied.
     None,
-    /// The signer signs a native input with ECDSA, as [`NativeSignature::Ecdsa`].
+    /// The wallet signs a native input with ECDSA, as [`NativeSignature::Ecdsa`].
     NativeEcdsa,
-    /// The signer puts a signature into the program's witness, as [`ProgramSignature`] describes.
+    /// The wallet puts a signature into the program's witness, as [`ProgramSignature`] describes.
     Program(ProgramSignature),
 }
 
@@ -88,7 +88,7 @@ impl fmt::Debug for SigMessage {
 impl ProgramSignature {
     /// A signature over `sighash_all`, put into the witness field `name`.
     ///
-    /// `name` is the field's name in the contract without the `witness::` prefix. The signer
+    /// `name` is the field's name in the contract without the `witness::` prefix. The wallet
     /// replaces the field's whole value with the 64-byte signature.
     #[must_use]
     pub fn new(name: &str) -> Self {
@@ -106,7 +106,7 @@ impl ProgramSignature {
     /// supplied witness value must already take the branches the path names, and the value at
     /// the end of the path must have the signature's type, `[u8; 64]`.
     ///
-    /// The signer returns `SignerError::WitnessInjectError` if the program doesn't have the field,
+    /// The wallet returns `WalletError::WitnessInjectError` if the program doesn't have the field,
     /// or if the path doesn't fit the field's type or value. It panics if the program has the
     /// field but the witness supplied in the [`ProgramInput`](super::ProgramInput) doesn't
     /// contain the field.

@@ -1,5 +1,6 @@
 pub mod config;
 pub mod context;
+pub mod elements;
 pub mod error;
 pub mod execution;
 pub mod fuzz;

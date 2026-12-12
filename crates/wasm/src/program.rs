@@ -4,7 +4,7 @@ use std::sync::Arc;
 use simplicityhl::ast::ElementsJetHinter;
 use simplicityhl::{Arguments, ResolvedType, TemplateAst, TemplateProgramWitness, UnstableFeatures, WitnessValues};
 
-use smplx_sdk::program::Program as SdkProgram;
+use smplx_sdk::elements::Program as SdkProgram;
 
 use serde::Serialize;
 

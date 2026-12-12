@@ -3,14 +3,14 @@
 //! A fuzz test describes a transaction and the programs in it as a [`Scenario`], and states what
 //! should happen to each spend. [`SimplexFuzzEngine`] then generates cases: for each, it draws
 //! arguments, witnesses and storage for every program, optionally mutates the transaction, signs
-//! it with the test's signer, and finalizes every program input locally, which checks the witness
+//! it with the test's wallet, and finalizes every program input locally, which checks the witness
 //! budget too. It compares the result against the expectation and, for an accepted spend, runs
 //! the lock and authorization checks.
 //!
 //! ```ignore
 //! #[simplex::fuzz]
 //! fn p2pk_fuzz(context: TestContext<FuzzMode>) {
-//!     let public_key = context.get_default_signer().get_schnorr_public_key().serialize();
+//!     let public_key = context.get_default_wallet().get_schnorr_public_key().serialize();
 //!     let program = P2pkProgram::new(P2pkArguments { public_key }).as_ref().clone();
 //!
 //!     let mut transaction = FinalTransaction::new();

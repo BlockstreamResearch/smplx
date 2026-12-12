@@ -12,11 +12,10 @@ use simplicityhl::types::StructuralType;
 use simplicityhl::value::StructuralValue;
 use simplicityhl::{ResolvedType, TemplateProgramWitness, Value, WitnessNameToValueMap, WitnessValues};
 
-use smplx_sdk::signer::Signer as SdkSigner;
-use smplx_sdk::transaction::partial_input::IssuanceInput;
-use smplx_sdk::transaction::{
-    ChangeOutput, FinalTransaction, NativeSignature, PartialInput, PartialOutput, ProgramInput, ProgramSignature, UTXO,
+use smplx_sdk::elements::{
+    ChangeOutput, FinalTransaction, IssuanceInput, PartialInput, PartialOutput, ProgramInput, Signer, UTXO,
 };
+use smplx_sdk::transaction::{NativeSignature, ProgramSignature};
 
 use wasm_bindgen::prelude::*;
 
@@ -81,38 +80,6 @@ impl TransactionBuilder {
         Ok(())
     }
 
-    /// Sets the block height input `input_index` alone may not be mined before, overriding
-    /// `setLocktimeHeight`. Unless a sequence is set, the inputs get one that enforces the
-    /// locktime.
-    ///
-    /// # Errors
-    /// Returns an error if there is no input at `input_index`, or if `height` is `500_000_000` or
-    /// greater, which Elements reads as a time.
-    #[wasm_bindgen(js_name = setInputLocktimeHeight)]
-    pub fn set_input_locktime_height(&mut self, input_index: usize, height: u32) -> Result<(), JsError> {
-        let locktime = LockTime::from_height(height).map_err(|e| JsError::new(&format!("Invalid height: {e}")))?;
-
-        self.partial_input_mut(input_index)?.locktime = Some(locktime);
-
-        Ok(())
-    }
-
-    /// Sets the block time input `input_index` alone may not be mined before, overriding
-    /// `setLocktimeTime`. Unless a sequence is set, the inputs get one that enforces the
-    /// locktime.
-    ///
-    /// # Errors
-    /// Returns an error if there is no input at `input_index`, or if `time` is below
-    /// `500_000_000`, which Elements reads as a height.
-    #[wasm_bindgen(js_name = setInputLocktimeTime)]
-    pub fn set_input_locktime_time(&mut self, input_index: usize, time: u32) -> Result<(), JsError> {
-        let locktime = LockTime::from_time(time).map_err(|e| JsError::new(&format!("Invalid time: {e}")))?;
-
-        self.partial_input_mut(input_index)?.locktime = Some(locktime);
-
-        Ok(())
-    }
-
     /// Gives each witness in `names` of program input `input_index` the zero value of its type.
     ///
     /// For witnesses on branches the spend doesn't take: satisfying the program needs a value for
@@ -157,7 +124,7 @@ impl TransactionBuilder {
 
     /// Sets where this transaction's change should go.
     ///
-    /// Left unset, change returns to the signer's own derived address.
+    /// Left unset, change returns to the wallet's own derived address.
     ///
     /// # Errors
     /// Returns an error if the script or the blinding key cannot be parsed.
@@ -182,7 +149,7 @@ impl TransactionBuilder {
         Ok(())
     }
 
-    /// Drops the change target, returning to the signer's own address.
+    /// Drops the change target, returning to the wallet's own address.
     #[wasm_bindgen(js_name = removeChange)]
     pub fn remove_change(&mut self) {
         self.transaction.remove_change();
@@ -311,7 +278,7 @@ impl TransactionBuilder {
     /// `witness_json` carries the witness values in `SimplicityHL` `.wit` shape.
     /// Passing `None` leaves them unset.
     ///
-    /// `program_signature` names the witness the signer fills with a Schnorr signature over this
+    /// `program_signature` names the witness the wallet fills with a Schnorr signature over this
     /// transaction, such as `SIGNATURE`, or a place inside it, such as `SIGNATURE.Left.1`.
     /// Leaving it `None` means the program needs no signature.
     ///
@@ -319,7 +286,7 @@ impl TransactionBuilder {
     /// `addInput`.
     ///
     /// `derivation_path` is the path of the key that signature is made with, relative to the
-    /// account path. Omitting it keeps the signer's default.
+    /// account path. Omitting it keeps the wallet's default.
     ///
     /// # Errors
     /// Returns an error if the txid, the encoded output, the arguments, the witness, the
@@ -487,7 +454,7 @@ impl TransactionBuilder {
     /// blinded with, instead of random ones. They are hex with their bytes reversed, the order
     /// Elements prints them in, so factor 1 is `01` followed by 31 zero bytes. A chosen factor
     /// needs a blinding key, and at least one blinded output, normally the change, must leave its
-    /// value factor unchosen so that the signer can balance the transaction.
+    /// value factor unchosen so that the wallet can balance the transaction.
     ///
     /// # Errors
     /// Returns an error if the script, asset id, blinding key or a blinding factor cannot be
@@ -774,7 +741,7 @@ impl TransactionBuilder {
     fn relative_path(path: &str) -> Result<DerivationPath, String> {
         let path = DerivationPath::from_str(path).map_err(|e| e.to_string())?;
 
-        SdkSigner::check_derivation_path(&path).map_err(|e| e.to_string())?;
+        Signer::check_derivation_path(&path).map_err(|e| e.to_string())?;
 
         Ok(path)
     }
@@ -799,19 +766,17 @@ mod tests {
     use simplicityhl::elements::confidential::{Asset, AssetBlindingFactor, Value, ValueBlindingFactor};
     use simplicityhl::elements::secp256k1_zkp::SECP256K1;
     use simplicityhl::elements::{
-        AssetBlindingNonce, AssetEntropy, AssetId, ContractHash, LockTime, OutPoint, Script, Sequence, TxOut,
-        TxOutSecrets, Txid,
+        AssetBlindingNonce, AssetEntropy, AssetId, ContractHash, OutPoint, Script, Sequence, TxOut, TxOutSecrets, Txid,
     };
 
-    use smplx_sdk::provider::SimplicityNetwork;
-    use smplx_sdk::transaction::{IssuanceDetails as SdkIssuanceDetails, PartialInput, UTXO};
+    use smplx_sdk::elements::{ElementsNetwork, IssuanceDetails as SdkIssuanceDetails, PartialInput, UTXO};
     use smplx_sdk::utils::asset_entropy;
 
     use wasm_bindgen::JsError;
 
     use crate::issuance_details::IssuanceDetails;
     use crate::program::Program;
-    use crate::signer::Signer;
+    use crate::wallet::Wallet;
 
     use super::TransactionBuilder;
 
@@ -1106,7 +1071,7 @@ mod tests {
 
         // Read the issuance back the way Elements does. A null blinding nonce would make
         // this a new issuance of another asset.
-        let (pst, _) = builder.transaction.extract_pst().unwrap();
+        let (pst, _) = builder.transaction.extract_pset().unwrap();
         let input = &pst.inputs()[0];
         let (asset, minted_token) = input.issuance_ids();
 
@@ -1214,7 +1179,7 @@ mod tests {
 
     #[test]
     fn program_inputs_take_blinding_secrets() {
-        let asset = SimplicityNetwork::LiquidTestnet.policy_asset();
+        let asset = ElementsNetwork::LiquidTestnet.policy_asset();
         let spent = holding(asset, Some(blinder(TOKEN_BLINDER)), blinder(TOKEN_BLINDER));
         let tx_out_hex = hex::encode(simplicityhl::elements::encode::serialize(&spent.witness_utxo));
         let secrets = serde_json::json!({
@@ -1290,7 +1255,7 @@ mod tests {
     #[test]
     fn unused_witness_lets_the_other_branch_be_spent() {
         let network = "liquidtestnet";
-        let policy = SimplicityNetwork::LiquidTestnet.policy_asset();
+        let policy = ElementsNetwork::LiquidTestnet.policy_asset();
         let script_hex = Program::new(COLD_OR_HOT, None, None, None)
             .and_then(|program| program.script_pubkey(network))
             .unwrap();
@@ -1324,13 +1289,13 @@ mod tests {
             .unwrap();
         builder.set_unused_witnesses(0, vec!["B".to_string()]).unwrap();
 
-        assert!(Signer::estimate_strict_fee(&builder, network, 1000.0).is_ok());
+        assert!(Wallet::estimate_strict_fee(&builder, network, 1000.0).is_ok());
     }
 
     #[test]
     fn removing_shifts_the_later_inputs_and_outputs_down() {
         let mut builder = TransactionBuilder::new();
-        let policy = SimplicityNetwork::LiquidTestnet.policy_asset().to_string();
+        let policy = ElementsNetwork::LiquidTestnet.policy_asset().to_string();
 
         builder
             .add_input(ON_CHAIN[0].0, 0, &spent_output(), None, None)
@@ -1348,26 +1313,6 @@ mod tests {
         assert_eq!(builder.transaction.inputs()[0].partial_input.outpoint.vout, 1);
         assert_eq!(builder.output_count(), 1);
         assert_eq!(builder.transaction.outputs()[0].amount, 2_000);
-    }
-
-    #[test]
-    fn input_locktime_overrides_the_transaction_locktime() {
-        let mut builder = TransactionBuilder::new();
-
-        builder
-            .add_input(ON_CHAIN[0].0, 0, &spent_output(), None, None)
-            .unwrap();
-        builder
-            .add_input(ON_CHAIN[0].0, 1, &spent_output(), None, None)
-            .unwrap();
-        builder.set_locktime_height(100);
-        builder.set_input_locktime_height(0, 200).unwrap();
-
-        let locktime_of = |index: usize| builder.transaction.inputs()[index].partial_input.locktime;
-
-        assert_eq!(locktime_of(0), Some(LockTime::from_height(200).unwrap()));
-        assert_eq!(locktime_of(1), None);
-        assert_eq!(builder.transaction.sequence(), Sequence::ENABLE_LOCKTIME_NO_RBF);
     }
 
     #[test]

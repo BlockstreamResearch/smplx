@@ -1,15 +1,15 @@
-use simplex::simplicityhl::elements::Script;
+use simplex::elements::{FinalTransaction, PartialInput, ProgramInput, Script};
 
-use simplex::transaction::{FinalTransaction, PartialInput, ProgramInput, ProgramSignature};
+use simplex::transaction::ProgramSignature;
 
 use simplex_fixtures::artifacts::p2pk::P2pkProgram;
 use simplex_fixtures::artifacts::p2pk::derived_p2pk::{P2pkArguments, P2pkWitness};
 
-fn get_p2pk(context: &simplex::TestContext) -> (P2pkProgram, Script) {
-    let signer = context.get_default_signer();
+fn get_p2pk(context: &simplex::elements::TestContext) -> (P2pkProgram, Script) {
+    let wallet = context.get_default_wallet();
 
     let arguments = P2pkArguments {
-        public_key: signer.get_schnorr_public_key().serialize(),
+        public_key: wallet.get_schnorr_public_key().serialize(),
     };
 
     let p2pk = P2pkProgram::new(arguments);
@@ -18,19 +18,19 @@ fn get_p2pk(context: &simplex::TestContext) -> (P2pkProgram, Script) {
     (p2pk, p2pk_script)
 }
 
-fn spend_p2wpkh(context: &simplex::TestContext) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
+fn spend_p2wpkh(context: &simplex::elements::TestContext) -> anyhow::Result<()> {
+    let wallet = context.get_default_wallet();
 
     let (_, p2pk_script) = get_p2pk(context);
 
-    let tx_receipt = signer.send(p2pk_script.clone(), 50)?;
+    let tx_receipt = wallet.send(p2pk_script.clone(), 50)?;
     println!("Broadcast: {}", tx_receipt);
 
     Ok(())
 }
 
-fn spend_p2pk(context: &simplex::TestContext) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
+fn spend_p2pk(context: &simplex::elements::TestContext) -> anyhow::Result<()> {
+    let wallet = context.get_default_wallet();
     let provider = context.get_default_provider();
 
     let (p2pk, p2pk_script) = get_p2pk(context);
@@ -47,14 +47,14 @@ fn spend_p2pk(context: &simplex::TestContext) -> anyhow::Result<()> {
         Some(ProgramSignature::new("SIGNATURE")),
     );
 
-    let tx_receipt = signer.broadcast(&ft)?;
+    let tx_receipt = wallet.broadcast(&ft)?;
     println!("Broadcast: {}", tx_receipt);
 
     Ok(())
 }
 
 #[simplex::test]
-fn basic_test(context: simplex::TestContext) -> anyhow::Result<()> {
+fn basic_test(context: simplex::elements::TestContext) -> anyhow::Result<()> {
     spend_p2wpkh(&context)?;
     spend_p2pk(&context)?;
 

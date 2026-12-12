@@ -1,6 +1,6 @@
 use simplicityhl::elements::{AssetId, OutPoint, Script, TxOut, TxOutSecrets};
 
-use super::error::UtxoError;
+use crate::transaction::UtxoError;
 
 /// An unspent output: its outpoint, the output itself, and its unblinded secrets if it is
 /// confidential.
@@ -122,8 +122,9 @@ mod tests {
     use simplicityhl::elements::confidential::{AssetBlindingFactor, ValueBlindingFactor};
     use simplicityhl::elements::secp256k1_zkp::Secp256k1;
 
-    use crate::provider::SimplicityNetwork;
-    use crate::signer::Signer;
+    use crate::elements::{ElementsNetwork, Wallet};
+
+    use crate::utils::TEST_MNEMONIC;
 
     use super::*;
 
@@ -160,16 +161,13 @@ mod tests {
         assert_eq!(unblinded.amount(), Ok(99));
     }
 
-    fn explicit(network: &SimplicityNetwork, amount: u64) -> UTXO {
-        const MNEMONIC: &str =
-            "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
-
-        let signer = Signer::from_mnemonic(MNEMONIC, *network);
+    fn explicit(network: &ElementsNetwork, amount: u64) -> UTXO {
+        let wallet = Wallet::from_mnemonic(TEST_MNEMONIC, *network);
 
         UTXO {
             outpoint: OutPoint::new(Txid::from_byte_array(Default::default()), 0),
             txout: TxOut {
-                script_pubkey: signer.get_address().script_pubkey(),
+                script_pubkey: wallet.get_address().script_pubkey(),
                 ..TxOut::new_fee(amount, network.policy_asset())
             },
             secrets: None,
@@ -178,7 +176,7 @@ mod tests {
 
     #[test]
     fn unresolved_utxo_accessors_do_not_panic() {
-        let network = SimplicityNetwork::default_regtest();
+        let network = ElementsNetwork::default_regtest();
 
         let mixed = {
             let asset_bf = AssetBlindingFactor::new(&mut bip39::rand::thread_rng());
@@ -206,7 +204,7 @@ mod tests {
 
     #[test]
     fn unresolved_utxo_value_does_not_panic() {
-        let network = SimplicityNetwork::default_regtest();
+        let network = ElementsNetwork::default_regtest();
 
         let mut utxo = explicit(&network, 600);
         utxo.txout.value = Value::Null;

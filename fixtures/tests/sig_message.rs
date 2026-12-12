@@ -2,9 +2,9 @@ use std::sync::Arc;
 
 use simplex::constants::DUMMY_SIGNATURE;
 use simplex::either::Either;
-use simplex::simplicityhl::elements::Script;
+use simplex::elements::{FinalTransaction, PartialInput, ProgramInput, Script};
 use simplex::simplicityhl::simplicity::hashes::sha256;
-use simplex::transaction::{FinalTransaction, PartialInput, ProgramInput, ProgramSignature, SigMessage};
+use simplex::transaction::{ProgramSignature, SigMessage};
 
 use simplex_fixtures::artifacts::sig_message::SigMessageProgram;
 use simplex_fixtures::artifacts::sig_message::derived_sig_message::{SigMessageArguments, SigMessageWitness};
@@ -12,11 +12,11 @@ use simplex_fixtures::artifacts::sig_message::derived_sig_message::{SigMessageAr
 /// Must match the tag hashed into `tag_hash()` in sig_message.simf.
 const TAG: &str = "SimplexFixture/SigMessage";
 
-fn get_sig_message(context: &simplex::TestContext) -> (SigMessageProgram, Script) {
-    let signer = context.get_default_signer();
+fn get_sig_message(context: &simplex::elements::TestContext) -> (SigMessageProgram, Script) {
+    let wallet = context.get_default_wallet();
 
     let arguments = SigMessageArguments {
-        public_key: signer.get_schnorr_public_key().serialize(),
+        public_key: wallet.get_schnorr_public_key().serialize(),
     };
 
     let program = SigMessageProgram::new(arguments);
@@ -25,22 +25,22 @@ fn get_sig_message(context: &simplex::TestContext) -> (SigMessageProgram, Script
     (program, script)
 }
 
-fn fund_sig_message(context: &simplex::TestContext) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
+fn fund_sig_message(context: &simplex::elements::TestContext) -> anyhow::Result<()> {
+    let wallet = context.get_default_wallet();
     let (_, script) = get_sig_message(context);
 
-    let tx_receipt = signer.send(script, 50_000)?;
+    let tx_receipt = wallet.send(script, 50_000)?;
     println!("Funded: {}", tx_receipt);
 
     Ok(())
 }
 
 fn spend_sig_message(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     witness: SigMessageWitness,
     required_sig: Option<ProgramSignature>,
 ) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
+    let wallet = context.get_default_wallet();
     let provider = context.get_default_provider();
 
     let (program, script) = get_sig_message(context);
@@ -55,7 +55,7 @@ fn spend_sig_message(
         required_sig,
     );
 
-    let tx_receipt = signer.broadcast(&ft)?;
+    let tx_receipt = wallet.broadcast(&ft)?;
     println!("Broadcast: {}", tx_receipt);
 
     Ok(())
@@ -63,7 +63,7 @@ fn spend_sig_message(
 
 /// The program checks the signature against `jet::sig_all_hash()` directly.
 #[simplex::test]
-fn test_sighash_message(context: simplex::TestContext) -> anyhow::Result<()> {
+fn test_sighash_message(context: simplex::elements::TestContext) -> anyhow::Result<()> {
     fund_sig_message(&context)?;
 
     let witness = SigMessageWitness {
@@ -79,7 +79,7 @@ fn test_sighash_message(context: simplex::TestContext) -> anyhow::Result<()> {
 
 /// The program checks the signature against `sha256(tag || tag || sig_all_hash)`.
 #[simplex::test]
-fn test_tagged_message(context: simplex::TestContext) -> anyhow::Result<()> {
+fn test_tagged_message(context: simplex::elements::TestContext) -> anyhow::Result<()> {
     fund_sig_message(&context)?;
 
     let witness = SigMessageWitness {
@@ -100,7 +100,7 @@ fn test_tagged_message(context: simplex::TestContext) -> anyhow::Result<()> {
 /// The program checks the signature against `sha256(sig_all_hash)`, which is neither
 /// the sighash nor a tagged hash, so it can only be expressed as a closure.
 #[simplex::test]
-fn test_custom_message(context: simplex::TestContext) -> anyhow::Result<()> {
+fn test_custom_message(context: simplex::elements::TestContext) -> anyhow::Result<()> {
     fund_sig_message(&context)?;
 
     let witness = SigMessageWitness {

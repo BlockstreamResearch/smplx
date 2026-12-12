@@ -1,8 +1,8 @@
 use simplicityhl::elements::Script;
 use simplicityhl::{Arguments, WitnessValues};
 
-use smplx_sdk::program::{Program, ProgramFactory, ProgramSchema};
-use smplx_sdk::provider::SimplicityNetwork;
+use smplx_sdk::elements::{Elements, ElementsNetwork, Program};
+use smplx_sdk::program::{ProgramFactory, ProgramSchema};
 
 use crate::fuzz::mutations::UtxoMap;
 use crate::fuzz::program_scenario::FuzzProgramScenario;
@@ -10,7 +10,7 @@ use crate::fuzz::program_scenario::FuzzProgramScenario;
 /// A program the fuzz engine can build, describe and decode. Implemented for every `include_simf!()` program.
 pub trait FuzzProgramTrait:
     AsRef<Program>
-    + ProgramFactory<Self>
+    + ProgramFactory<Elements, Self>
     + ProgramSchema<
         Arguments: for<'a> TryFrom<&'a Arguments, Error = String> + Into<Arguments>,
         Witness: for<'a> TryFrom<&'a WitnessValues, Error = String> + Into<WitnessValues>,
@@ -39,7 +39,7 @@ pub trait FuzzProgramTrait:
 
 impl<P> FuzzProgramTrait for P where
     P: AsRef<Program>
-        + ProgramFactory<P>
+        + ProgramFactory<Elements, P>
         + ProgramSchema<
             Arguments: for<'a> TryFrom<&'a Arguments, Error = String> + Into<Arguments>,
             Witness: for<'a> TryFrom<&'a WitnessValues, Error = String> + Into<WitnessValues>,
@@ -52,7 +52,7 @@ impl<P> FuzzProgramTrait for P where
 pub struct FuzzProgram<'a, P: FuzzProgramTrait> {
     program_scenario: &'a FuzzProgramScenario,
     program: &'a Program,
-    network: &'a SimplicityNetwork,
+    network: &'a ElementsNetwork,
     arguments: P::Arguments,
     witness: Option<P::Witness>,
     raw_witness: Option<&'a WitnessValues>,
@@ -67,7 +67,7 @@ impl<'a, P: FuzzProgramTrait> FuzzProgram<'a, P> {
         program: &'a Program,
         raw_witness: Option<&'a WitnessValues>,
         map: &UtxoMap,
-        network: &'a SimplicityNetwork,
+        network: &'a ElementsNetwork,
     ) -> Self {
         Self {
             program_scenario,

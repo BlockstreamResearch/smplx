@@ -39,7 +39,7 @@ simplex test basic_test -v
 
 You will see the test passing.
 
-Under the hood, Simplex spins up a local Electrs + Elements regtest, establishes the connection, prefunds the signer specified in the `simplex.toml`, and runs the test marked via macros `#[simplex::test]`.
+Under the hood, Simplex spins up a local Electrs + Elements regtest, establishes the connection, prefunds the wallet specified in the `simplex.toml`, and runs the test marked via macros `#[simplex::test]`.
 
 Check out `confidential_test.rs` to learn how to issue and spend confidential UTXOs!
 

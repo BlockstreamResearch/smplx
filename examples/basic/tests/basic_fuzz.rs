@@ -1,8 +1,8 @@
-use simplex::{FuzzMode, TestContext};
+use simplex::elements::{FinalTransaction, FuzzMode, PartialInput, ProgramInput, TestContext};
 
 use simplex::fuzz::Scenario;
 use simplex::fuzz::proptest::test_runner::RngSeed;
-use simplex::transaction::{FinalTransaction, PartialInput, ProgramInput, ProgramSignature};
+use simplex::transaction::ProgramSignature;
 
 use simplex_example::artifacts::exceptional_contract::ExceptionalContractProgram;
 use simplex_example::artifacts::p2pk::P2pkProgram;
@@ -10,12 +10,12 @@ use simplex_example::artifacts::p2pk::derived_p2pk::{P2pkArguments, P2pkWitness}
 
 #[simplex::fuzz]
 fn p2pk_fuzz_test(context: TestContext<FuzzMode>) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
+    let wallet = context.get_default_wallet();
 
-    let public_key = signer.get_schnorr_public_key().serialize();
+    let public_key = wallet.get_schnorr_public_key().serialize();
     let program = P2pkProgram::new(P2pkArguments { public_key }).as_ref().clone();
 
-    // Ask the signer to replace each fuzzed `SIGNATURE` with a valid signature.
+    // Ask the wallet to replace each fuzzed `SIGNATURE` with a valid signature.
     let mut transaction = FinalTransaction::new();
     transaction.add_program_input(
         PartialInput::default(),
@@ -24,7 +24,7 @@ fn p2pk_fuzz_test(context: TestContext<FuzzMode>) -> anyhow::Result<()> {
     );
 
     let mut scenario = Scenario::new(transaction);
-    // Keep the signer's public key fixed while fuzzing the witness.
+    // Keep the wallet's public key fixed while fuzzing the witness.
     scenario
         .add::<P2pkProgram>("p2pk")
         .spends(0)
