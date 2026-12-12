@@ -7,8 +7,8 @@ use simplicityhl::simplicity::jet::elements::ElementsEnv;
 
 use crate::elements::{ChangeOutput, ElementsNetwork, IssuanceInput, PartialInput, PartialOutput, Utxo};
 
-use super::core::sealed::TargetHooks;
-use super::core::{Target, TargetKind};
+use crate::target::core::sealed::TargetHooks;
+use crate::target::{Target, TargetKind};
 
 /// Elements and Liquid.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]

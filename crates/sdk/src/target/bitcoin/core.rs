@@ -10,8 +10,8 @@ use simplicityhl::simplicity::jet::bitcoin::BitcoinEnv;
 
 use crate::bitcoin::{BitcoinNetwork, ChangeOutput, PartialInput, PartialOutput, Utxo};
 
-use super::core::sealed::TargetHooks;
-use super::core::{Target, TargetKind};
+use crate::target::core::sealed::TargetHooks;
+use crate::target::{Target, TargetKind};
 
 /// Bitcoin with Simplicity enabled.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
