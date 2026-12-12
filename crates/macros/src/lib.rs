@@ -17,8 +17,8 @@ pub fn include_simf(tokenstream: TokenStream) -> TokenStream {
 pub fn test(args: TokenStream, input: TokenStream) -> TokenStream {
     let input = syn::parse_macro_input!(input as syn::ItemFn);
 
-    match smplx_test::macros::expand_test(args.into(), input) {
-        Ok(ts) => ts.into(),
+    match smplx_test::macros::TestMacro::new(smplx_test::macros::TestMode::Regular, args.into(), input) {
+        Ok(test) => test.expand().into(),
         Err(e) => e.to_compile_error().into(),
     }
 }
@@ -28,8 +28,8 @@ pub fn test(args: TokenStream, input: TokenStream) -> TokenStream {
 pub fn fuzz(args: TokenStream, input: TokenStream) -> TokenStream {
     let input = syn::parse_macro_input!(input as syn::ItemFn);
 
-    match smplx_test::macros::expand_fuzz(args.into(), input) {
-        Ok(ts) => ts.into(),
+    match smplx_test::macros::TestMacro::new(smplx_test::macros::TestMode::Fuzz, args.into(), input) {
+        Ok(test) => test.expand().into(),
         Err(e) => e.to_compile_error().into(),
     }
 }
@@ -39,8 +39,8 @@ pub fn fuzz(args: TokenStream, input: TokenStream) -> TokenStream {
 pub fn unit(args: TokenStream, input: TokenStream) -> TokenStream {
     let input = syn::parse_macro_input!(input as syn::ItemFn);
 
-    match smplx_test::macros::expand_unit(args.into(), input) {
-        Ok(ts) => ts.into(),
+    match smplx_test::macros::TestMacro::new(smplx_test::macros::TestMode::Unit, args.into(), input) {
+        Ok(test) => test.expand().into(),
         Err(e) => e.to_compile_error().into(),
     }
 }
