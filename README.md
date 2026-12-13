@@ -67,7 +67,7 @@ out_dir = "src/artifacts"
 
 [dependencies]
 # my_lib = { path = "../my_lib" }
-# std = { git = "https://github.com/BlockstreamResearch/simplicityhl-std.git", tag = "v0.1.0" }
+# std = { git = "https://github.com/BlockstreamResearch/simplicityhl-std.git", tag = "v0.2.0" }
 
 [regtest]
 mnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
@@ -137,6 +137,27 @@ Where:
     - `username` - Node RPC username.
     - `password` - Node RPC password.
 
+### Targets
+
+Simplex supports Elements and Bitcoin, selected with `target = "elements"` or `target = "bitcoin"`. Tests import the target's types from `simplex::elements` or `simplex::bitcoin`, and both modules provide the same names:
+
+```rust
+// On Elements: use simplex::elements::{FinalTransaction, TestContext};
+use simplex::bitcoin::{FinalTransaction, TestContext};
+
+#[simplex::test]
+fn spends_a_contract(context: TestContext) -> anyhow::Result<()> {
+    let wallet = context.get_default_wallet();
+    let transaction = FinalTransaction::new();
+
+    wallet.broadcast(&transaction)?.wait()?;
+
+    Ok(())
+}
+```
+
+Bitcoin has no assets, issuance, or confidential transactions, and Bitcoin contracts can't use Elements-specific jets. If your project is a library, list its supported targets in `[lib] targets`.
+
 ### CLI
 
 Simplex CLI provides the following commands:
@@ -158,7 +179,7 @@ simplex -h
 
 ### Example
 
-Check out the complete project examples in the `examples` directory to learn more.
+Check out the complete example projects to learn more: [`examples/elements`](examples/elements) for Elements and [`examples/bitcoin`](examples/bitcoin) for Bitcoin.
 
 ## Contributing
 
@@ -170,6 +191,7 @@ We are open to any mind-blowing ideas! Please take a look at our [contributing g
 - [x] SimplicityHL dependencies management.
 - [x] Fuzz testing for SimplicityHL contracts.
 - [x] Browser compatibility.
+- [x] Bitcoin support.
 - [ ] SDK support for taproot signer and custom descriptors.
 - [ ] SimplicityHL contracts static analyzer.
 - [ ] Test coverage reporting.

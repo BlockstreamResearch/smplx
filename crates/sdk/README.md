@@ -6,17 +6,19 @@ It also streamlines building, signing, and broadcasting Simplicity transactions 
 
 ## Functionality
 
-- `wallet` - Finalize and broadcast transactions, and discover the wallet's UTXOs.
-- `signer` - Parse BIP39 mnemonics, hold the private keys, derive the addresses, and sign.
-- `provider` - Connect to existing Elements nodes via RPC or Esplora APIs to query UTXOs and broadcast transactions.
-- `transaction` - High-level builder abstractions over `FinalTransaction`, `Utxo`, `PartialInput`, and `PartialOutput`.
-- `program` - Load and interact with Simplicity (`.simf`) smart contracts.
+- `Wallet` - Finalize and sign transactions. With the `provider` feature, also broadcast transactions and discover the wallet's UTXOs.
+- `Signer` - Parse BIP39 mnemonics, hold the private keys, derive the addresses, and sign.
+- `Provider` - Connect to existing Elements or Bitcoin nodes via RPC or Esplora APIs to query UTXOs and broadcast transactions. Requires the `provider` feature.
+- `Program` - Load and interact with Simplicity (`.simf`) smart contracts.
+- `FinalTransaction` - High-level builder abstractions over `Utxo`, `PartialInput`, `ProgramInput`, and `PartialOutput`.
 
-The `smplx-sdk` can be used as a standalone SDK, however, check out [Smplx](https://github.com/BlockstreamResearch/smplx) for a complete Simplicity development experience.
+The `smplx-sdk` is generic over the target chain. The `smplx_sdk::elements` and `smplx_sdk::bitcoin` modules provide each target's types.
 
 ## Features
 
-By default, `smplx-sdk` is wasm-incompatible with provider functionality turned on. Disable a `provider` feature to make the SDK wasm-compatible.
+- `provider` (default) - The RPC and Esplora providers, with the wallet methods that need a provider: `send`, `broadcast`, `finalize`, `estimate`, and the UTXO queries.
+
+The `provider` feature makes the SDK wasm-incompatible, so disable the feature for wasm builds. Without a provider, the wallet takes the fee rate explicitly through `finalize_strict` and `estimate_strict`.
 
 ## Quick Start
 

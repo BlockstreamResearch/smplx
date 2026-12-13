@@ -15,7 +15,7 @@ target = "bitcoin" # "elements" or "bitcoin".
 
 # [dependencies]
 # my_lib = { path = "../my_lib" }
-# std = { git = "https://github.com/BlockstreamResearch/simplicityhl-std.git", tag = "v0.1.0" }
+# std = { git = "https://github.com/BlockstreamResearch/simplicityhl-std.git", tag = "v0.2.0" }
 
 # [regtest]
 # mnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
