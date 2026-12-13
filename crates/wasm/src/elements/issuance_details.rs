@@ -3,14 +3,14 @@ use smplx_sdk::elements::IssuanceDetails as SdkIssuanceDetails;
 use wasm_bindgen::prelude::*;
 
 /// Asset issuance details.
-#[wasm_bindgen]
+#[wasm_bindgen(js_namespace = elements)]
 pub struct IssuanceDetails {
     asset_id: String,
     asset_entropy: String,
     inflation_asset_id: String,
 }
 
-#[wasm_bindgen]
+#[wasm_bindgen(js_namespace = elements)]
 impl IssuanceDetails {
     pub(crate) fn from_details(details: &SdkIssuanceDetails) -> Self {
         Self {

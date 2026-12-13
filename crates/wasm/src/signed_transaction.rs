@@ -1,8 +1,6 @@
-use simplicityhl::elements::{self, Transaction};
-
 use wasm_bindgen::prelude::*;
 
-/// A finished transaction and the fee it pays.
+/// A finished transaction on either target with the fee it pays.
 #[wasm_bindgen]
 pub struct SignedTransaction {
     fee_sats: u64,
@@ -12,12 +10,8 @@ pub struct SignedTransaction {
 
 #[wasm_bindgen]
 impl SignedTransaction {
-    pub(crate) fn new(transaction: &Transaction, fee_sats: u64) -> Self {
-        Self {
-            fee_sats,
-            hex: elements::encode::serialize_hex(transaction),
-            txid: transaction.txid().to_string(),
-        }
+    pub(crate) fn new(hex: String, txid: String, fee_sats: u64) -> Self {
+        Self { fee_sats, hex, txid }
     }
 
     /// The consensus-encoded transaction, ready to broadcast.
