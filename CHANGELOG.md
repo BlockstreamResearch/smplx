@@ -1,5 +1,56 @@
 # Changelog
 
+## [0.4.0]
+
+- Added Bitcoin support: `[project] target = "bitcoin"` switches building, testing, fuzzing, regtest and the SDK to Bitcoin, with `BitcoinRegtest` and `BitcoinSignet` networks.
+- Added `simplex init --target`, `simplex regtest --target`, and `[lib] targets` to list the targets a library supports.
+- Made the SDK, test and fuzz types generic over the target, with the specific types in `simplex::elements` and `simplex::bitcoin`.
+- Split the signer into `Wallet`, which finalizes transactions, selects UTXOs and estimates fees, and `Signer`, which holds the keys and signs.
+
+### sdk
+
+- Added `Program<T>`, `FinalTransaction<T>`, `Wallet<T>`, `Signer<T>` and `EsploraProvider<T>` over the `Elements` and `Bitcoin` targets, aliased in `smplx_sdk::elements` and `smplx_sdk::bitcoin`.
+- Added the `UtxoTrait`, `PartialInputTrait`, `PartialOutputTrait`, `ScriptTrait`, `AddressTrait`, `SequenceTrait` and `LockTimeTrait` traits for code generic over the target.
+- Removed `SignerTrait`, and renamed `UTXO` to `Utxo`.
+- Removed per-input locktimes, so a transaction has one locktime, set with `set_locktime`.
+- Replaced `check_budget` with `utils::fit_budget`, which pads the witness on Bitcoin when a program costs more than its witness allows.
+- Moved the default fee rate to `Target::DEFAULT_FEE_RATE`, 100 sats/kvb on Elements and 1000 on Bitcoin.
+
+### test
+
+- Renamed `get_default_signer`, `create_signer`, and `random_signer` to `get_default_wallet`, `create_wallet`, and `random_wallet`.
+- Indicated a test failure whose `TestContext` target differs from the project's target.
+
+### fuzz
+
+- Made `Scenario`, `FuzzCase` and `Mutation` generic over the target, with Elements-only mutations in `ElementsMutation` and Bitcoin ones in `BitcoinMutation`.
+- Fixed mutations that zeroed blinded outputs, which can't carry a range proof.
+
+### build
+
+- Generated artifacts for the project's target, and refused dependencies that don't support the target.
+- Fixed the panic messages of out-of-range `u1`, `u2` and `u4` values.
+
+### regtest
+
+- Added `bitcoind-simplicity` and `electrs-bitcoin` for Bitcoin projects.
+- Lowered the default `bitcoins` from 10m to 5000, since Bitcoin regtest allows at most 7400.
+
+### init
+
+- Added `fuzz-failures/` and `deps/` to the generated `.gitignore`.
+
+### wasm
+
+- Moved the classes into the `elements` and `bitcoin` namespaces, and renamed `Signer` to `Wallet`.
+- Removed `setInputLocktimeHeight` and `setInputLocktimeTime`.
+- Made the `Wallet` constructor and the locktime setters throw errors instead of panicking.
+- Made `Program.abi` reject jets that the target doesn't have.
+
+### simplexup
+
+- Installed `bitcoind-simplicity` and `electrs-bitcoin` from 0.4.0.
+
 ## [0.3.1]
 
 - Bumped `simplicityhl` to `0.10.0`, which fixes pruning bug "Trailing bytes after final byte of witness".

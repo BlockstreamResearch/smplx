@@ -139,7 +139,7 @@ Where:
 
 ### Targets
 
-Simplex supports Elements and Bitcoin, selected with `target = "elements"` or `target = "bitcoin"`. Tests import the target's types from `simplex::elements` or `simplex::bitcoin`, and both modules provide the same names:
+Simplex supports Elements and Bitcoin, selected with `target = "elements"` or `target = "bitcoin"`. Simplex tests should import the target's types from `simplex::elements` or `simplex::bitcoin`, where both modules provide the same names:
 
 ```rust
 // On Elements: use simplex::elements::{FinalTransaction, TestContext};
