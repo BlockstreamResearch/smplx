@@ -13,7 +13,7 @@ use crate::global::GlobalConfig;
 use crate::program::logger::ProgramLogger;
 use crate::target::Target;
 use crate::transaction::{AddressTrait, ScriptTrait};
-use crate::utils::{check_budget, hash_script, tap_data_hash, tr_unspendable_key};
+use crate::utils::{fit_budget, hash_script, tap_data_hash, tr_unspendable_key};
 
 use super::error::ProgramError;
 use super::unverified_env::UnverifiedEnv;
@@ -47,16 +47,16 @@ pub trait ProgramTrait<T: Target>: DynClone + Send + Sync {
     fn get_env(&self, pst: &T::Pst, input_index: usize, network: &T::Network) -> Result<T::Env, ProgramError>;
 
     /// Runs the program locally on input `input_index` of `pst` with `witness` and returns the
-    /// input's witness stack: `[witness, program, cmr, control_block]`.
+    /// input's witness stack: `[witness, program, cmr, control_block]`, with an all-zero padding
+    /// item first when Bitcoin needs one to cover the execution cost.
     ///
     /// Satisfies the program and prunes the branches the spend doesn't take, which runs the
     /// program on the Bit Machine. With [`Verbosity`](crate::global::Verbosity) `Debug` or
     /// `Trace`, the execution output is buffered, not printed: call [`ProgramLogger::flush_logs`]
     /// to print the output.
     ///
-    /// Implementations must compare the pruned program's static cost with the budget from the
-    /// exact serialized witness stack they return. Use [`check_budget`] for this check,
-    /// as the built-in `Program` does.
+    /// Implementations must fit the pruned program's static cost into the budget of the witness
+    /// stack they return. Use [`fit_budget`] for this, the same way the built-in `Program` does.
     ///
     /// # Errors
     /// - `ProgramError::WitnessSatisfaction` if the witness doesn't fit the program's witness types.
@@ -493,19 +493,19 @@ impl<T: Target> Program<T> {
         Ok(self.spend_info.get_or_init(|| spend_info))
     }
 
-    /// The witness stack of a spend with `pruned`, checked against its budget.
+    /// The witness stack of a spend with `pruned`, fitted to its budget.
     fn witness_stack(&self, pruned: &RedeemNode) -> Result<Vec<Vec<u8>>, ProgramError> {
         let (simplicity_program_bytes, simplicity_witness_bytes) = pruned.to_vec_with_witness();
         let cmr = pruned.cmr();
 
-        let stack = vec![
+        let mut stack = vec![
             simplicity_witness_bytes,
             simplicity_program_bytes,
             cmr.as_ref().to_vec(),
             T::control_block(self.taproot_spend_info()?, self.cmr()?),
         ];
 
-        check_budget(pruned.bounds().cost, &stack)?;
+        fit_budget::<T>(pruned.bounds().cost, &mut stack)?;
 
         Ok(stack)
     }

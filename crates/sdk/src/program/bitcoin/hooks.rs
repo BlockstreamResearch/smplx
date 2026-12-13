@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
-use simplicityhl::simplicity::Cmr;
+use simplicityhl::simplicity::bitcoin::Weight;
+use simplicityhl::simplicity::bitcoin::consensus::encode;
 use simplicityhl::simplicity::bitcoin::hashes::Hash;
 use simplicityhl::simplicity::bitcoin::secp256k1::SECP256K1;
 use simplicityhl::simplicity::bitcoin::taproot::{
@@ -9,6 +10,7 @@ use simplicityhl::simplicity::bitcoin::taproot::{
 use simplicityhl::simplicity::bitcoin::{Address, Network, Psbt, ScriptBuf, Transaction, TxOut, XOnlyPublicKey};
 use simplicityhl::simplicity::jet::Bitcoin as BitcoinJet;
 use simplicityhl::simplicity::jet::bitcoin::BitcoinEnv;
+use simplicityhl::simplicity::{Cmr, Cost};
 
 use crate::bitcoin::BitcoinNetwork;
 use crate::program::ProgramError;
@@ -97,6 +99,16 @@ impl ProgramHooks for Bitcoin {
     fn is_signature_jet(jet: &BitcoinJet) -> bool {
         matches!(jet, BitcoinJet::Bip0340Verify | BitcoinJet::CheckSigVerify)
     }
+
+    fn pad_witness_stack(cost: Cost, stack: &mut Vec<Vec<u8>>) -> Result<(), ProgramError> {
+        let budget_wu = encode::serialize(stack).len() as u64 + 50;
+        let deficit_wu = Weight::from(cost).to_wu().saturating_sub(budget_wu);
+
+        stack.insert(0, Self::padding(deficit_wu));
+        debug_assert!(cost.is_budget_valid(stack), "padding should cover the cost");
+
+        Ok(())
+    }
 }
 
 impl Bitcoin {
@@ -117,6 +129,18 @@ impl Bitcoin {
             .control_block(&(Self::cmr_script(cmr), Self::leaf_version()))
             .expect("control block should exist")
     }
+
+    /// The shortest all-zero stack item that adds at least `deficit_wu` bytes to the witness.
+    fn padding(deficit_wu: u64) -> Vec<u8> {
+        let deficit = usize::try_from(deficit_wu).expect("deficit should fit in usize");
+
+        // An item adds its length plus a length prefix of 1, 3 or 5 bytes
+        let len = (deficit.saturating_sub(5)..=deficit)
+            .find(|len| encode::serialize(&vec![0_u8; *len]).len() >= deficit)
+            .expect("a length should cover the deficit");
+
+        vec![0; len]
+    }
 }
 
 #[cfg(test)]
@@ -129,6 +153,7 @@ mod tests {
     use crate::bitcoin::Program;
     use crate::elements::{ElementsNetwork, Program as ElementsProgram};
     use crate::program::ProgramTrait;
+    use crate::utils::fit_budget;
 
     use super::*;
 
@@ -146,6 +171,41 @@ mod tests {
                 .get_script_pubkey(&ElementsNetwork::default_regtest())
                 .as_bytes()
         );
+    }
+
+    #[test]
+    fn padding_is_the_shortest_that_covers_the_cost() {
+        // The length prefix of the padding grows from 1 to 3 bytes at 253 bytes
+        for (deficit_wu, len) in [
+            (0, None),
+            (1, Some(0)),
+            (2, Some(1)),
+            (253, Some(252)),
+            (254, Some(253)),
+            (256, Some(253)),
+            (257, Some(254)),
+        ] {
+            let mut stack = vec![vec![0x01; 100], vec![0x02; 300], vec![0x03; 32], vec![0x04; 33]];
+            let budget_wu = u32::try_from(encode::serialize(&stack).len()).unwrap() + 50;
+            let cost = Cost::from_milliweight((budget_wu + deficit_wu) * 1000);
+
+            fit_budget::<Bitcoin>(cost, &mut stack).unwrap();
+
+            let Some(len) = len else {
+                assert_eq!(stack.len(), 4, "a stack within budget gets no padding");
+                continue;
+            };
+
+            assert_eq!(stack[0], vec![0; len], "deficit {deficit_wu}");
+            assert!(cost.is_budget_valid(&stack));
+
+            // The node rejects padding that one byte less would also cover
+            let mut shorter = stack.clone();
+            if shorter[0].pop().is_none() {
+                shorter.remove(0);
+            }
+            assert!(!cost.is_budget_valid(&shorter), "deficit {deficit_wu}");
+        }
     }
 
     #[test]

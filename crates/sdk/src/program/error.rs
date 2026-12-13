@@ -1,3 +1,7 @@
+use simplicityhl::elements::encode;
+use simplicityhl::simplicity::Cost;
+use simplicityhl::simplicity::bitcoin::Weight;
+
 use crate::target::Target;
 use crate::transaction::{FinalTransaction, LockTimeTrait, PartialInputTrait, SequenceTrait};
 
@@ -33,6 +37,8 @@ pub enum ProgramError {
     /// ([script.h L61](https://github.com/ElementsProject/elements/blob/1af7a4d9bea93b4d7f29a77f9751a0e6e03a4390/src/script/script.h#L61)).
     /// The 1000 converts the weight-unit budget to libSimplicity's milli-weight-unit cost
     /// ([eval.c L790](https://github.com/BlockstreamResearch/simplicity/blob/91d89bac54e9411281ee3b6e766a0ea20eb0a3d3/C/eval.c#L790)).
+    ///
+    /// Only Elements raises this error. Bitcoin pads the witness stack to cover the cost.
     #[error(
         "Program cost {cost_wu} WU exceeds the witness budget of {budget_wu} WU ({stack_bytes}-byte witness stack + 50). \
          The serialized witness stack needs {deficit_wu} more bytes if the program cost stays the same"
@@ -114,6 +120,24 @@ impl ProgramError {
             locktime: tx.locktime().to_consensus_u32(),
             sequence: sequence.to_consensus_u32(),
             source: Box::new(source),
+        }
+    }
+
+    /// The `stack` of a spend whose `cost` exceeds the stack's witness budget.
+    #[allow(clippy::ptr_arg)] // `encode::serialize` needs `Vec<Vec<u8>>` for the consensus encoding of a stack
+    pub(crate) fn insufficient_budget(cost: Cost, stack: &Vec<Vec<u8>>) -> Self {
+        let stack_bytes = encode::serialize(stack).len();
+        // `VALIDATION_WEIGHT_OFFSET`. See `ProgramError::InsufficientBudget`.
+        let budget_wu = stack_bytes as u64 + 50;
+        // Rounds up, so the cost exceeds the budget whenever `Cost::is_budget_valid` fails.
+        let cost_wu = Weight::from(cost).to_wu();
+        debug_assert!(cost_wu > budget_wu, "budget check and weight rounding disagree");
+
+        Self::InsufficientBudget {
+            cost_wu,
+            budget_wu,
+            stack_bytes,
+            deficit_wu: cost_wu.saturating_sub(budget_wu),
         }
     }
 }

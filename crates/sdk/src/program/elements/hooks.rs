@@ -7,7 +7,7 @@ use simplicityhl::simplicity::bitcoin::XOnlyPublicKey;
 use simplicityhl::simplicity::bitcoin::secp256k1::SECP256K1;
 use simplicityhl::simplicity::jet::Elements as ElementsJet;
 use simplicityhl::simplicity::jet::elements::{ElementsEnv, ElementsUtxo};
-use simplicityhl::simplicity::{Cmr, leaf_version};
+use simplicityhl::simplicity::{Cmr, Cost, leaf_version};
 
 use crate::elements::ElementsNetwork;
 use crate::program::ProgramError;
@@ -107,6 +107,11 @@ impl ProgramHooks for Elements {
 
     fn is_signature_jet(jet: &ElementsJet) -> bool {
         matches!(jet, ElementsJet::Bip0340Verify | ElementsJet::CheckSigVerify)
+    }
+
+    // A Simplicity leaf takes exactly two stack items, and Elements' policy rejects annexes
+    fn pad_witness_stack(cost: Cost, stack: &mut Vec<Vec<u8>>) -> Result<(), ProgramError> {
+        Err(ProgramError::insufficient_budget(cost, stack))
     }
 }
 

@@ -1,8 +1,8 @@
 use std::fmt::Debug;
 
-use simplicityhl::simplicity::Cmr;
 use simplicityhl::simplicity::bitcoin::XOnlyPublicKey;
 use simplicityhl::simplicity::jet::JetEnvironment;
+use simplicityhl::simplicity::{Cmr, Cost};
 
 use crate::target::Target;
 
@@ -71,4 +71,10 @@ pub trait ProgramHooks {
     fn is_signature_jet(jet: &<Self::Env as JetEnvironment>::Jet) -> bool
     where
         Self: Target;
+
+    /// Pads `stack`, whose witness budget doesn't cover `cost`.
+    ///
+    /// # Errors
+    /// Returns `ProgramError::InsufficientBudget` on a target that can't pad.
+    fn pad_witness_stack(cost: Cost, stack: &mut Vec<Vec<u8>>) -> Result<(), ProgramError>;
 }
