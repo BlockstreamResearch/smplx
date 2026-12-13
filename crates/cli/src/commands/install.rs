@@ -31,7 +31,14 @@ impl Install {
         let mut installed_repos = Vec::<PathBuf>::new();
 
         let deps_dir = root_dir.join(DEFAULT_DEPENDENCY_DIR);
-        fs::create_dir_all(&deps_dir)?;
+
+        if deps
+            .inner
+            .values()
+            .any(|dependency| matches!(dependency, Dependency::Git { .. }))
+        {
+            fs::create_dir_all(&deps_dir)?;
+        }
 
         Self::install_repos(deps, &deps_dir, &mut installed_repos)?;
         let installed_repos = InstalledRepos(installed_repos);

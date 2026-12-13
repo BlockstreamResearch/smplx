@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+
+# Downloads the Simplicity-enabled bitcoind and the Bitcoin electrs into a directory,
+# named `bitcoind-simplicity` and `electrs-bitcoin` as the release archive ships them.
+# Only CI uses this, until 0.4.0 ships both in the release archive; the URLs match `release.yml`.
+#
+# Usage: fetch-bitcoin-bins <bitcoind target> <electrs target> <out dir>
+#   bitcoind target: x86_64-linux-gnu | arm64-apple-darwin-unsigned
+#   electrs target:  linux | macos
+
+set -euo pipefail
+
+BITCOIND_TAG="v29.2-inq-simplicity"
+BITCOIND_COMMIT="32f5911cab01"
+ELECTRS_COMMIT="a33e97e1a1fc63fa9c20a116bb92579bbf43b254"
+
+say() {
+  printf "fetch-bitcoin-bins: %s\n" "$1"
+}
+
+err() {
+  say "$1" >&2
+  exit 1
+}
+
+main() {
+  if [ "$#" -ne 3 ]; then
+    err "Usage: fetch-bitcoin-bins <bitcoind target> <electrs target> <out dir>"
+  fi
+
+  local bitcoind_target="$1"
+  local electrs_target="$2"
+  local out_dir="$3"
+
+  local work_dir
+  work_dir="$(mktemp -d)"
+  trap 'rm -rf "${work_dir:?}"' EXIT
+
+  mkdir -p "$out_dir"
+
+  local bitcoind_filename="bitcoin-${BITCOIND_COMMIT}-${bitcoind_target}.tar.gz"
+  say "downloading ${bitcoind_filename}"
+  curl -fLsS --retry 5 --retry-all-errors --retry-delay 2 \
+    "https://github.com/delta1/bitcoin/releases/download/${BITCOIND_TAG}/${bitcoind_filename}" \
+    -o "${work_dir}/${bitcoind_filename}"
+  tar -xzf "${work_dir}/${bitcoind_filename}" -C "$work_dir"
+  mv "${work_dir}/bitcoin-${BITCOIND_COMMIT}/bin/bitcoind" "${out_dir}/bitcoind-simplicity"
+
+  # The plain electrs zip stores no Unix mode, so the binary needs `chmod +x`
+  local electrs_filename="electrs_${electrs_target}_esplora_${ELECTRS_COMMIT}.zip"
+  say "downloading ${electrs_filename}"
+  curl -fLsS --retry 5 --retry-all-errors --retry-delay 2 \
+    "https://github.com/RCasatta/electrsd/releases/download/electrs_releases/${electrs_filename}" \
+    -o "${work_dir}/${electrs_filename}"
+  unzip -q "${work_dir}/${electrs_filename}" -d "${work_dir}/electrs"
+  mv "${work_dir}/electrs/electrs" "${out_dir}/electrs-bitcoin"
+  chmod +x "${out_dir}/electrs-bitcoin"
+
+  say "installed bitcoind-simplicity and electrs-bitcoin into ${out_dir}"
+}
+
+main "$@"

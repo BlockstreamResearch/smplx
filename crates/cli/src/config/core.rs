@@ -207,7 +207,7 @@ mod tests {
 
     #[test]
     fn discovers_config_in_current_directory() {
-        let project_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
+        let project_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/elements");
 
         let config_path = Config::resolve_config_path(&project_root).expect("config should be discovered");
 
@@ -216,7 +216,7 @@ mod tests {
 
     #[test]
     fn discovers_config_from_nested_directory() {
-        let project_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
+        let project_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/elements");
         let nested_directory = project_root.join("simf/nested/nested_2/imp2");
 
         let config_path = Config::resolve_config_path(&nested_directory).expect("config should be discovered");
@@ -276,7 +276,7 @@ mod tests {
 
     #[test]
     fn discovers_nearest_config() {
-        let fixtures_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
+        let fixtures_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/elements");
         let project_root = fixtures_root.join("deps/math");
         let nested_directory = project_root.join("simf");
 

@@ -42,7 +42,7 @@ cargo add --dev smplx-std
 Optionally, initialize a new project:
 
 ```bash
-simplex init <name>
+simplex init <name> --target <elements|bitcoin>
 ```
 
 ## Usage
@@ -141,7 +141,7 @@ Where:
 
 Simplex CLI provides the following commands:
 
-- `simplex init` - Initializes a new Simplex project.
+- `simplex init` - Initializes a new Simplex project. Provide the `--target` flag to target `elements` or `bitcoin`. Without the flag, the project targets Elements.
 - `simplex config` - Prints the current config.
 - `simplex install <dep>` - Installs SimplicityHL dependencies. Without a `<dep>` provided, installs everything listed in the `[dependencies]` config section. With one or more `<dep>` arguments, appends new entries to the config and then installs everything. The bare name `std` pins the latest `SimplicityHL` [standard library](https://github.com/BlockstreamResearch/simplicityhl-std) release.
 - `simplex build` - Generates simplicity artifacts.

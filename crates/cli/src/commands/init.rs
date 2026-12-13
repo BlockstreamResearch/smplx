@@ -1,5 +1,7 @@
 use std::{fs, fs::OpenOptions, io::Write, path::Path};
 
+use smplx_sdk::target::TargetKind;
+
 use crate::commands::error::CommandError;
 use crate::commands::error::InitError;
 use crate::config::INIT_CONFIG;
@@ -13,27 +15,42 @@ impl Init {
     ///
     /// This method generates the necessary project files and directories (including
     /// `Cargo.toml`, source files, test templates, and configuration files) in place.
+    /// With a `target`, `Simplex.toml` sets `[project] target`. Without one, the project keeps the
+    /// default, Elements.
     ///
     /// # Errors
     /// Returns a `CommandError` if creating directories, writing project files, or fetching the latest crate version from `crates.io` fails.
-    pub fn run(smplx_conf_path: impl AsRef<Path>) -> Result<(), CommandError> {
-        Self::generate_lib_inplace(&smplx_conf_path)?;
+    pub fn run(smplx_conf_path: impl AsRef<Path>, target: Option<TargetKind>) -> Result<(), CommandError> {
+        Self::generate_lib_inplace(&smplx_conf_path, target.unwrap_or_default())?;
 
-        Self::fill_simplex_toml(smplx_conf_path)?;
+        Self::fill_simplex_toml(smplx_conf_path, target)?;
 
         Ok(())
     }
 
-    fn fill_simplex_toml(config_path: impl AsRef<Path>) -> Result<(), InitError> {
+    fn fill_simplex_toml(config_path: impl AsRef<Path>, target: Option<TargetKind>) -> Result<(), InitError> {
         let path_to_write = config_path.as_ref();
-        Self::write_to_file(path_to_write, INIT_CONFIG)?;
+        Self::write_to_file(path_to_write, Self::config_content(target))?;
 
         println!("Config written to: '{}'", path_to_write.display());
 
         Ok(())
     }
 
-    fn generate_lib_inplace(config_path: impl AsRef<Path>) -> Result<(), InitError> {
+    /// The default config, with `[project] target` set when a `target` is given.
+    fn config_content(target: Option<TargetKind>) -> String {
+        let Some(target) = target else {
+            return INIT_CONFIG.to_string();
+        };
+
+        INIT_CONFIG.replacen(
+            "# [project]\n# target = \"elements\"",
+            &format!("[project]\ntarget = \"{target}\""),
+            1,
+        )
+    }
+
+    fn generate_lib_inplace(config_path: impl AsRef<Path>, target: TargetKind) -> Result<(), InitError> {
         let pwd = config_path.as_ref().parent().unwrap();
         let name = Self::get_project_name(pwd)?;
 
@@ -65,23 +82,25 @@ impl Init {
         };
 
         let default_lib_rs_file_content: &[u8] = { b"pub mod artifacts;" };
-        let default_test_file_content: &[u8] = {
-            b"\
+        let default_test_file_content = format!(
+            "\
+use simplex::{target}::TestContext;
+
 /// For a complete working example, browse the source at:
-/// <https://github.com/BlockstreamResearch/smplx/blob/master/examples/basic/tests/basic_test.rs>
+/// <https://github.com/BlockstreamResearch/smplx/blob/master/examples/{target}/tests/basic_test.rs>
 #[simplex::test]
-fn dummy_test(context: simplex::TestContext) {
+fn dummy_test(context: TestContext) {{
     // your test code here
     todo!()
-}"
-        };
+}}"
+        );
         let default_p2pk_simf_file_content: &[u8] = {
             b"\
 fn main() {
     jet::bip_0340_verify((param::PUBLIC_KEY, jet::sig_all_hash()), witness::SIGNATURE)
 }"
         };
-        let default_gitignore_file_content: &[u8] = { b"src/artifacts" };
+        let default_gitignore_file_content: &[u8] = { b"src/artifacts\nfuzz-failures/\ndeps/\n" };
 
         let manifest_path = pwd.join("Cargo.toml");
         let lib_rs_path = pwd.join("src/lib.rs");
@@ -173,6 +192,19 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn config_sets_the_given_target() {
+        let config: toml::Table = toml::from_str(&Init::config_content(Some(TargetKind::Bitcoin))).unwrap();
+
+        assert_eq!(config["project"]["target"].as_str(), Some("bitcoin"));
+        assert!(
+            toml::from_str::<toml::Table>(&Init::config_content(None))
+                .unwrap()
+                .get("project")
+                .is_none()
+        );
+    }
 
     #[test]
     fn rustfmt_accepts_an_absolute_source_path() {

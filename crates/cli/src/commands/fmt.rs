@@ -309,7 +309,7 @@ mod tests {
 
     #[test]
     fn resolves_all_configured_files_in_sorted_order() {
-        let project_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
+        let project_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/elements");
         let config = BuildConfig {
             simf_files: vec!["*.simf".into(), "**/*.simf".into()],
             src_dir: "simf".into(),
@@ -324,7 +324,7 @@ mod tests {
 
     #[test]
     fn rejects_an_empty_formatter_workspace() {
-        let project_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
+        let project_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/elements");
         let config = BuildConfig {
             simf_files: vec!["no-such-file-*.simf".into()],
             src_dir: "simf".into(),

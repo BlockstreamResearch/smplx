@@ -32,7 +32,7 @@ impl Cli {
     /// or if there are file system I/O errors (for example, attempting to initialize over an existing project directory).
     pub fn run(&self) -> Result<(), CliError> {
         match &self.command {
-            Command::Init { name } => {
+            Command::Init { name, target } => {
                 let simplex_conf_path = match name {
                     Some(name) => {
                         let dir = env::current_dir()?.join(name);
@@ -47,7 +47,7 @@ impl Cli {
                     None => Config::get_default_path()?,
                 };
 
-                Ok(Init::run(simplex_conf_path)?)
+                Ok(Init::run(simplex_conf_path, *target)?)
             }
             Command::Config => {
                 let config_path = Config::get_ancestors_config_path()?;

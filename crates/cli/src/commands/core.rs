@@ -1,11 +1,16 @@
 use clap::{Args, Subcommand};
 
+use smplx_sdk::target::TargetKind;
+
 #[derive(Debug, Subcommand)]
 pub enum Command {
     /// Initializes Simplex project.
     Init {
         /// Name of the new project.
         name: Option<String>,
+        /// The chain the project targets: `elements` or `bitcoin`.
+        #[arg(long)]
+        target: Option<TargetKind>,
     },
     /// Prints current Simplex config in use.
     Config,

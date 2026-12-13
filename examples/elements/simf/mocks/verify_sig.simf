@@ -1,0 +1,5 @@
+use crate::bip340::verify_sig;
+
+fn main() {
+    verify_sig(witness::PUBLIC_KEY, witness::SIGNATURE);
+}
