@@ -122,9 +122,9 @@ impl SimfContent {
         };
 
         let mut content = String::new();
-        let mut x = File::open(path)?;
+        let mut file = File::open(path)?;
 
-        x.read_to_string(&mut content)?;
+        file.read_to_string(&mut content)?;
 
         Ok(SimfContent { content, contract_name })
     }

@@ -38,21 +38,21 @@ impl TransactionBuilder {
     /// Sets the block height this transaction may not be mined before.
     /// Unless a sequence is set, the inputs get one that enforces the locktime.
     ///
-    /// # Panics
-    /// Panics if `height` is `500_000_000` or greater, which Elements reads as a time.
+    /// # Errors
+    /// Returns an error if `height` is `500_000_000` or greater, which Elements reads as a time.
     #[wasm_bindgen(js_name = setLocktimeHeight)]
-    pub fn set_locktime_height(&mut self, height: u32) {
-        self.inner.set_locktime_height(height);
+    pub fn set_locktime_height(&mut self, height: u32) -> Result<(), JsError> {
+        self.inner.set_locktime_height(height)
     }
 
     /// Sets the block time this transaction may not be mined before.
     /// Unless a sequence is set, the inputs get one that enforces the locktime.
     ///
-    /// # Panics
-    /// Panics if `time` is below `500_000_000`, which Elements reads as a height.
+    /// # Errors
+    /// Returns an error if `time` is below `500_000_000`, which Elements reads as a height.
     #[wasm_bindgen(js_name = setLocktimeTime)]
-    pub fn set_locktime_time(&mut self, time: u32) {
-        self.inner.set_locktime_time(time);
+    pub fn set_locktime_time(&mut self, time: u32) -> Result<(), JsError> {
+        self.inner.set_locktime_time(time)
     }
 
     /// Sets the sequence of the inputs that don't declare their own.

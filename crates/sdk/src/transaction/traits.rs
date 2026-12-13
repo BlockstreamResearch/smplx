@@ -1,6 +1,7 @@
 use elements_miniscript::bitcoin::bip32::DerivationPath;
 
 use crate::target::Target;
+use crate::utils::hash_script;
 
 use super::error::UtxoError;
 
@@ -78,7 +79,9 @@ pub trait PartialInputTrait<T: Target>: Sized {
     fn script_pubkey_mut(&mut self) -> &mut T::Script;
 
     /// The SHA-256 hash of [`script_pubkey`](Self::script_pubkey).
-    fn script_hash(&self) -> [u8; 32];
+    fn script_hash(&self) -> [u8; 32] {
+        hash_script(self.script_pubkey().as_bytes())
+    }
 
     /// The sequence of this input, `None` for the default.
     fn sequence(&self) -> Option<T::Sequence>;
@@ -111,7 +114,9 @@ pub trait PartialOutputTrait<T: Target>: Sized {
     fn script_pubkey_mut(&mut self) -> &mut T::Script;
 
     /// The SHA-256 hash of [`script_pubkey`](Self::script_pubkey).
-    fn script_hash(&self) -> [u8; 32];
+    fn script_hash(&self) -> [u8; 32] {
+        hash_script(self.script_pubkey().as_bytes())
+    }
 
     /// The amount this output pays.
     fn amount(&self) -> u64;

@@ -1,3 +1,4 @@
+use std::num::NonZeroUsize;
 use std::path::PathBuf;
 use std::process::Stdio;
 
@@ -11,7 +12,7 @@ use super::error::CommandError;
 const SMPLX_NEXTEST_DSL_TEST_MARKER: &str = concat!("test(/", smplx_test_marker!(), "$/)");
 const SMPLX_NEXTEST_FUZZ_DSL_TEST_MARKER: &str = concat!("test(/", smplx_test_marker!(fuzz), "$/)");
 const SMPLX_NEXTEST_UNIT_DSL_TEST_MARKER: &str = concat!("test(/", smplx_test_marker!(unit), "$/)");
-const DEFAULT_THREADS_NUMBER: usize = 1;
+const DEFAULT_THREADS_NUMBER: NonZeroUsize = NonZeroUsize::MIN;
 
 pub struct Test {}
 
@@ -20,9 +21,6 @@ impl Test {
     ///
     /// # Errors
     /// Returns a `CommandError` if building the cache filename fails, writing the config to file fails, or running the system process fails.
-    ///
-    /// # Panics
-    /// Panics if the output of the cargo test command is not valid UTF-8.
     pub fn run(mut config: TestConfig, args: &TestArguments, flags: &TestFlags) -> Result<(), CommandError> {
         let cache_path = Self::get_test_config_cache_name()?;
 
@@ -36,22 +34,14 @@ impl Test {
 
         let mut cargo_nextest_command = Self::build_cargo_nextest_command(&cache_path, args, flags);
 
-        let output = cargo_nextest_command.output()?;
+        let status = cargo_nextest_command.status()?;
 
-        match output.status.code() {
-            Some(code) => {
-                println!("Exit Status: {code}");
-
-                if code == 0 {
-                    println!("{}", String::from_utf8(output.stdout).unwrap());
-                }
-            }
-            None => {
-                println!("Process terminated.");
-            }
+        match status.code() {
+            Some(code) => println!("Exit Status: {code}"),
+            None => println!("Process terminated."),
         }
 
-        Self::result_from_status(output.status)
+        Self::result_from_status(status)
     }
 
     fn result_from_status(status: std::process::ExitStatus) -> Result<(), CommandError> {
@@ -133,11 +123,7 @@ impl Test {
         if flags.verbose == 0 {
             // `--test-threads` flag is ignored by nextest when `--no-capture` is enabled
             cargo_nextest_flags.push("--test-threads".into());
-            cargo_nextest_flags.push(
-                args.test_threads
-                    .unwrap_or(std::num::NonZeroUsize::new(DEFAULT_THREADS_NUMBER).unwrap())
-                    .to_string(),
-            );
+            cargo_nextest_flags.push(args.test_threads.unwrap_or(DEFAULT_THREADS_NUMBER).to_string());
         } else {
             if args.test_threads.is_some() {
                 println!("warning: --test-threads is ignored when -v or -vv is provided");

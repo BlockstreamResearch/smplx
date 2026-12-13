@@ -8,7 +8,6 @@ use crate::transaction::UtxoError;
 use crate::transaction::traits::{
     AddressTrait, LockTimeTrait, PartialInputTrait, PartialOutputTrait, ScriptTrait, SequenceTrait, UtxoTrait,
 };
-use crate::utils::hash_script;
 
 use super::{PartialInput, PartialOutput, Utxo};
 
@@ -91,10 +90,6 @@ impl PartialInputTrait<Bitcoin> for PartialInput {
         &mut self.witness_utxo.script_pubkey
     }
 
-    fn script_hash(&self) -> [u8; 32] {
-        hash_script(self.witness_utxo.script_pubkey.as_bytes())
-    }
-
     fn sequence(&self) -> Option<Sequence> {
         self.sequence
     }
@@ -127,10 +122,6 @@ impl PartialOutputTrait<Bitcoin> for PartialOutput {
 
     fn script_pubkey_mut(&mut self) -> &mut ScriptBuf {
         &mut self.script_pubkey
-    }
-
-    fn script_hash(&self) -> [u8; 32] {
-        hash_script(self.script_pubkey.as_bytes())
     }
 
     fn amount(&self) -> u64 {

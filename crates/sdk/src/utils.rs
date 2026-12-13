@@ -1,6 +1,6 @@
 use bip39::{Mnemonic, WordCount};
 
-use simplicityhl::elements::{AssetEntropy, AssetId, ContractHash, OutPoint};
+use simplicityhl::elements::{AssetEntropy, AssetId, ContractHash, OutPoint, encode};
 use simplicityhl::simplicity::Cost;
 use simplicityhl::simplicity::bitcoin::Amount;
 use simplicityhl::simplicity::bitcoin::secp256k1;
@@ -8,6 +8,10 @@ use simplicityhl::simplicity::hashes::{HashEngine, sha256};
 
 use crate::program::ProgramError;
 use crate::target::Target;
+
+/// The weight units a Simplicity spend gets on top of its serialized witness stack:
+/// `VALIDATION_WEIGHT_OFFSET` in the node.
+const VALIDATION_WEIGHT_OFFSET: u64 = 50;
 
 /// The BIP39 test mnemonic that the sdk's tests derive their keys from.
 #[cfg(test)]
@@ -102,6 +106,12 @@ pub fn fit_budget<T: Target>(cost: Cost, stack: &mut Vec<Vec<u8>>) -> Result<(),
     }
 
     T::pad_witness_stack(cost, stack)
+}
+
+/// The witness budget of `stack`, in weight units: its serialized size plus `VALIDATION_WEIGHT_OFFSET`.
+#[allow(clippy::ptr_arg)] // `encode::serialize` needs `Vec<Vec<u8>>` for the consensus encoding of a stack
+pub(crate) fn witness_budget_wu(stack: &Vec<Vec<u8>>) -> u64 {
+    encode::serialize(stack).len() as u64 + VALIDATION_WEIGHT_OFFSET
 }
 
 #[cfg(test)]

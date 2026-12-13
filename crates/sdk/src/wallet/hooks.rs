@@ -25,7 +25,7 @@ pub trait WalletHooks {
     where
         Self: Target;
 
-    /// The weight of a native input with its signature, as the fee weight counts it.
+    /// The weight of a native input with its signature, as counted in the fee weight.
     fn native_input_weight() -> usize;
 
     /// The change output of `tx`, paying a placeholder amount.

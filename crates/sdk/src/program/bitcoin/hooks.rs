@@ -16,6 +16,7 @@ use crate::bitcoin::BitcoinNetwork;
 use crate::program::ProgramError;
 use crate::program::hooks::ProgramHooks;
 use crate::target::Bitcoin;
+use crate::utils::witness_budget_wu;
 
 impl ProgramHooks for Bitcoin {
     type TaprootSpendInfo = TaprootSpendInfo;
@@ -101,8 +102,7 @@ impl ProgramHooks for Bitcoin {
     }
 
     fn pad_witness_stack(cost: Cost, stack: &mut Vec<Vec<u8>>) -> Result<(), ProgramError> {
-        let budget_wu = encode::serialize(stack).len() as u64 + 50;
-        let deficit_wu = Weight::from(cost).to_wu().saturating_sub(budget_wu);
+        let deficit_wu = Weight::from(cost).to_wu().saturating_sub(witness_budget_wu(stack));
 
         stack.insert(0, Self::padding(deficit_wu));
         debug_assert!(cost.is_budget_valid(stack), "padding should cover the cost");

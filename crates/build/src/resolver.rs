@@ -82,33 +82,38 @@ impl ArtifactsResolver {
             .filter_map(Result::ok);
         let mut paths = BTreeSet::new();
 
-        for img in walker {
-            paths.insert(img.path().to_path_buf().canonicalize()?);
+        for entry in walker {
+            paths.insert(entry.path().to_path_buf().canonicalize()?);
         }
 
         Ok(paths)
     }
 
+    /// The directory `path` names, relative to `root_dir` unless absolute.
+    ///
+    /// The directory may not exist yet, so the path isn't canonicalized.
+    ///
+    /// # Errors
+    /// Returns `BuildError::GenerationPath` if the path has an extension or is a file.
     pub fn resolve_local_dir(root_dir: &Path, path: &impl AsRef<Path>) -> Result<PathBuf, BuildError> {
         // `join` keeps `path` as is when it is already absolute
-        let path_outer = root_dir.join(path);
+        let dir = root_dir.join(path);
 
-        if path_outer.extension().is_some() {
+        if dir.extension().is_some() {
             return Err(BuildError::GenerationPath(format!(
                 "Directories can't have an extension, path: '{}'",
-                path_outer.display()
+                dir.display()
             )));
         }
 
-        if path_outer.is_file() {
+        if dir.is_file() {
             return Err(BuildError::GenerationPath(format!(
-                "Directory can't be a path, path: '{}'",
-                path_outer.display()
+                "'{}' is a file, not a directory",
+                dir.display()
             )));
         }
 
-        // TODO: canonicalize? but this path may not exist
-        Ok(path_outer)
+        Ok(dir)
     }
 
     /// Resolves `out_dir` like [`Self::resolve_local_dir`], refusing one that holds the project or its sources.

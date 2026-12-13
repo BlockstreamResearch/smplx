@@ -48,7 +48,7 @@ impl WalletHooks for Bitcoin {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "provider"))]
 mod tests {
     use std::collections::HashMap;
 

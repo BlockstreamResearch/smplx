@@ -113,15 +113,17 @@ impl RustType {
 
     pub fn get_default_value(&self) -> proc_macro2::TokenStream {
         match self {
-            RustType::Bool => quote! { Default::default() },
-            RustType::U1 => quote! { Default::default() },
-            RustType::U2 => quote! { Default::default() },
-            RustType::U4 => quote! { Default::default() },
-            RustType::U8 => quote! { Default::default() },
-            RustType::U16 => quote! { Default::default() },
-            RustType::U32 => quote! { Default::default() },
-            RustType::U64 => quote! { Default::default() },
-            RustType::U128 => quote! { Default::default() },
+            RustType::Bool
+            | RustType::U1
+            | RustType::U2
+            | RustType::U4
+            | RustType::U8
+            | RustType::U16
+            | RustType::U32
+            | RustType::U64
+            | RustType::U128
+            | RustType::Option(_)
+            | RustType::List(..) => quote! { Default::default() },
             RustType::U256Array => quote! { [Default::default(); 32] },
             RustType::Array(element, size) => {
                 let element_ty = element.get_default_value();
@@ -135,12 +137,6 @@ impl RustType {
                 let left_ty = left.get_default_value();
                 quote! { simplex::either::Either::Left(#left_ty) }
             }
-            RustType::Option(_inner) => {
-                quote! { Default::default() }
-            }
-            RustType::List(_element, _size) => {
-                quote! { Default::default() }
-            }
         }
     }
 
@@ -148,10 +144,7 @@ impl RustType {
     pub fn to_type_token_stream(&self) -> proc_macro2::TokenStream {
         match self {
             RustType::Bool => quote! { bool },
-            RustType::U1 => quote! { u8 },
-            RustType::U2 => quote! { u8 },
-            RustType::U4 => quote! { u8 },
-            RustType::U8 => quote! { u8 },
+            RustType::U1 | RustType::U2 | RustType::U4 | RustType::U8 => quote! { u8 },
             RustType::U16 => quote! { u16 },
             RustType::U32 => quote! { u32 },
             RustType::U64 => quote! { u64 },
@@ -194,29 +187,16 @@ impl RustType {
             RustType::Bool => {
                 quote! { ResolvedType::boolean() }
             }
-            RustType::U1 => {
-                quote! { ResolvedType::u1() }
-            }
-            RustType::U2 => {
-                quote! { ResolvedType::u2() }
-            }
-            RustType::U4 => {
-                quote! { ResolvedType::u4() }
-            }
-            RustType::U8 => {
-                quote! { ResolvedType::u8() }
-            }
-            RustType::U16 => {
-                quote! { ResolvedType::u16() }
-            }
-            RustType::U32 => {
-                quote! { ResolvedType::u32() }
-            }
-            RustType::U64 => {
-                quote! { ResolvedType::u64() }
-            }
-            RustType::U128 => {
-                quote! { ResolvedType::u128() }
+            RustType::U1
+            | RustType::U2
+            | RustType::U4
+            | RustType::U8
+            | RustType::U16
+            | RustType::U32
+            | RustType::U64
+            | RustType::U128 => {
+                let constructor = quote::format_ident!("{}", self.uint_variant().to_string().to_lowercase());
+                quote! { ResolvedType::#constructor() }
             }
             RustType::U256Array => {
                 quote! { ResolvedType::u256() }
@@ -243,12 +223,11 @@ impl RustType {
             }
             RustType::List(element, size) => {
                 let elem_ty = element.generate_simplicity_type_construction();
-                quote! { ResolvedType::list(#elem_ty, NonZeroPow2Usize::new(#size).ok_or_else(|| format!("Failed to create non zero pow2 length, got size: '{}'", #size)).unwrap()) }
+                quote! { ResolvedType::list(#elem_ty, NonZeroPow2Usize::new(#size).expect("a list bound is a power of two")) }
             }
         }
     }
 
-    #[allow(clippy::too_many_lines)]
     pub fn generate_from_value_extraction(
         &self,
         args_expr: &proc_macro2::Ident,
@@ -293,29 +272,22 @@ impl RustType {
             RustType::Bool => {
                 quote! { Value::from(#deref #value_expr) }
             }
-            RustType::U1 => {
-                quote! { Value::from(UIntValue::u1(#deref #value_expr).map_err(|_e| format!("Failed to create U1 type, got: '{}', [value size in bits: '{}']", #value_expr.checked_ilog2().unwrap_or_default(), #value_expr)).unwrap()) }
+            RustType::U1 | RustType::U2 | RustType::U4 => {
+                // These widths don't fill their Rust type, so a value can be out of range
+                let variant = self.uint_variant().to_string();
+                let constructor = quote::format_ident!("{}", variant.to_lowercase());
+                let bits = &variant[1..];
+                let name = variant.to_lowercase();
+
+                quote! {
+                    Value::from(UIntValue::#constructor(#deref #value_expr).unwrap_or_else(|_| {
+                        panic!("A {} holds {} bit(s), got {}", #name, #bits, #value_expr)
+                    }))
+                }
             }
-            RustType::U2 => {
-                quote! { Value::from(UIntValue::u2(#deref #value_expr).map_err(|_e| format!("Failed to create U2 type, got: '{}', [value size in bits: '{}']", #value_expr.checked_ilog2().unwrap_or_default(), #value_expr)).unwrap()) }
-            }
-            RustType::U4 => {
-                quote! { Value::from(UIntValue::u4(#deref #value_expr).map_err(|_e| format!("Failed to create U4 type, got: '{}', [value size in bits: '{}']", #value_expr.checked_ilog2().unwrap_or_default(), #value_expr)).unwrap()) }
-            }
-            RustType::U8 => {
-                quote! { Value::from(UIntValue::U8(#deref #value_expr)) }
-            }
-            RustType::U16 => {
-                quote! { Value::from(UIntValue::U16(#deref #value_expr)) }
-            }
-            RustType::U32 => {
-                quote! { Value::from(UIntValue::U32(#deref #value_expr)) }
-            }
-            RustType::U64 => {
-                quote! { Value::from(UIntValue::U64(#deref #value_expr)) }
-            }
-            RustType::U128 => {
-                quote! { Value::from(UIntValue::U128(#deref #value_expr)) }
+            RustType::U8 | RustType::U16 | RustType::U32 | RustType::U64 | RustType::U128 => {
+                let variant = self.uint_variant();
+                quote! { Value::from(UIntValue::#variant(#deref #value_expr)) }
             }
             RustType::U256Array => {
                 quote! { Value::from(UIntValue::U256(U256::from_byte_array(#deref #value_expr))) }
@@ -443,7 +415,7 @@ impl RustType {
                 quote! {
                     {
                         let elements = #iter_expression;
-                        let non_zero_pow2_size = NonZeroPow2Usize::new(#size).ok_or_else(|| format!("Failed to create non zero pow2 length, got size: '{}'", #size)).unwrap();
+                        let non_zero_pow2_size = NonZeroPow2Usize::new(#size).expect("a list bound is a power of two");
 
                         assert!(elements.len() < non_zero_pow2_size.get(), "There must be fewer list elements than the bound '{}'", non_zero_pow2_size.get());
 
@@ -454,7 +426,6 @@ impl RustType {
         }
     }
 
-    #[allow(clippy::too_many_lines)]
     fn generate_value_extraction_from_expr(
         &self,
         value_expr: &proc_macro2::TokenStream,
@@ -468,54 +439,24 @@ impl RustType {
                     _ => return Err(format!("Wrong type for {}: expected bool", #context)),
                 }
             },
-            RustType::U1 => quote! {
-                match #value_expr.inner() {
-                    simplex::simplicityhl::value::ValueInner::UInt(UIntValue::U1(v)) => *v,
-                    _ => return Err(format!("Wrong type for {}: expected U1", #context)),
+            RustType::U1
+            | RustType::U2
+            | RustType::U4
+            | RustType::U8
+            | RustType::U16
+            | RustType::U32
+            | RustType::U64
+            | RustType::U128 => {
+                let variant = self.uint_variant();
+                let expected = variant.to_string();
+
+                quote! {
+                    match #value_expr.inner() {
+                        simplex::simplicityhl::value::ValueInner::UInt(UIntValue::#variant(v)) => *v,
+                        _ => return Err(format!("Wrong type for {}: expected {}", #context, #expected)),
+                    }
                 }
-            },
-            RustType::U2 => quote! {
-                match #value_expr.inner() {
-                    simplex::simplicityhl::value::ValueInner::UInt(UIntValue::U2(v)) => *v,
-                    _ => return Err(format!("Wrong type for {}: expected U2", #context)),
-                }
-            },
-            RustType::U4 => quote! {
-                match #value_expr.inner() {
-                    simplex::simplicityhl::value::ValueInner::UInt(UIntValue::U4(v)) => *v,
-                    _ => return Err(format!("Wrong type for {}: expected U4", #context)),
-                }
-            },
-            RustType::U8 => quote! {
-                match #value_expr.inner() {
-                    simplex::simplicityhl::value::ValueInner::UInt(UIntValue::U8(v)) => *v,
-                    _ => return Err(format!("Wrong type for {}: expected U8", #context)),
-                }
-            },
-            RustType::U16 => quote! {
-                match #value_expr.inner() {
-                    simplex::simplicityhl::value::ValueInner::UInt(UIntValue::U16(v)) => *v,
-                    _ => return Err(format!("Wrong type for {}: expected U16", #context)),
-                }
-            },
-            RustType::U32 => quote! {
-                match #value_expr.inner() {
-                    simplex::simplicityhl::value::ValueInner::UInt(UIntValue::U32(v)) => *v,
-                    _ => return Err(format!("Wrong type for {}: expected U32", #context)),
-                }
-            },
-            RustType::U64 => quote! {
-                match #value_expr.inner() {
-                    simplex::simplicityhl::value::ValueInner::UInt(UIntValue::U64(v)) => *v,
-                    _ => return Err(format!("Wrong type for {}: expected U64", #context)),
-                }
-            },
-            RustType::U128 => quote! {
-                match #value_expr.inner() {
-                    simplex::simplicityhl::value::ValueInner::UInt(UIntValue::U128(v)) => *v,
-                    _ => return Err(format!("Wrong type for {}: expected U128", #context)),
-                }
-            },
+            }
             RustType::U256Array => quote! {
                 match #value_expr.inner() {
                     simplex::simplicityhl::value::ValueInner::UInt(UIntValue::U256(u256)) => u256.to_byte_array(),
@@ -618,18 +559,35 @@ impl RustType {
                                 return Err(format!("Wrong list length for {}: expected less than {}, got {}", #context, non_zero_pow2_size.get(), list_len));
                             }
 
-                            let mut res = Vec::with_capacity(list_len);
+                            let mut elements = Vec::with_capacity(list_len);
 
                             for #iter_index in 0..list_len {
-                                res.push(#elem_extraction);
+                                elements.push(#elem_extraction);
                             }
 
-                            res
+                            elements
                         }
                         _ => return Err(format!("Wrong type for {}: expected List", #context)),
                     }
                 }
             }
         }
+    }
+
+    /// The `UIntValue` variant of an unsigned integer type.
+    fn uint_variant(&self) -> proc_macro2::Ident {
+        let name = match self {
+            RustType::U1 => "U1",
+            RustType::U2 => "U2",
+            RustType::U4 => "U4",
+            RustType::U8 => "U8",
+            RustType::U16 => "U16",
+            RustType::U32 => "U32",
+            RustType::U64 => "U64",
+            RustType::U128 => "U128",
+            other => unreachable!("{other:?} is not an unsigned integer type"),
+        };
+
+        quote::format_ident!("{name}")
     }
 }

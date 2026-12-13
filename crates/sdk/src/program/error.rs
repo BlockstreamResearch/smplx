@@ -4,6 +4,7 @@ use simplicityhl::simplicity::bitcoin::Weight;
 
 use crate::target::Target;
 use crate::transaction::{FinalTransaction, LockTimeTrait, PartialInputTrait, SequenceTrait};
+use crate::utils::witness_budget_wu;
 
 /// Errors that can occur when compiling, preparing, and executing Simplicity programs.
 #[derive(Debug, thiserror::Error)]
@@ -127,8 +128,7 @@ impl ProgramError {
     #[allow(clippy::ptr_arg)] // `encode::serialize` needs `Vec<Vec<u8>>` for the consensus encoding of a stack
     pub(crate) fn insufficient_budget(cost: Cost, stack: &Vec<Vec<u8>>) -> Self {
         let stack_bytes = encode::serialize(stack).len();
-        // `VALIDATION_WEIGHT_OFFSET`. See `ProgramError::InsufficientBudget`.
-        let budget_wu = stack_bytes as u64 + 50;
+        let budget_wu = witness_budget_wu(stack);
         // Rounds up, so the cost exceeds the budget whenever `Cost::is_budget_valid` fails.
         let cost_wu = Weight::from(cost).to_wu();
         debug_assert!(cost_wu > budget_wu, "budget check and weight rounding disagree");

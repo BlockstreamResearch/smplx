@@ -41,10 +41,10 @@ impl NodeRpc<Bitcoin> {
 
         let btc = Amount::from_sat(satoshi).to_string_in(Denomination::Bitcoin);
 
-        let r = self
+        let response = self
             .inner
             .call::<Value>(METHOD, &[address.to_string().into(), btc.into()])?;
-        let txid = r.as_str().expect("`sendtoaddress` returns a string");
+        let txid = response.as_str().expect("`sendtoaddress` returns a string");
 
         Ok(Txid::from_str(txid).unwrap_or_else(|error| panic!("`sendtoaddress` returned `{txid}`: {error}")))
     }

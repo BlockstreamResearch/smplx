@@ -64,7 +64,7 @@ impl<T: Target> EsploraProvider<T> {
                 // indexed yet, and the node's reason with a rejected broadcast.
                 .http_status_as_error(false)
                 // ureq would otherwise route requests through `HTTP_PROXY` and the like, even to a
-                // local regtest Esplora unless `NO_PROXY` lists it.
+                // local regtest Esplora that `NO_PROXY` doesn't list.
                 .proxy(None)
                 .build()
                 .new_agent(),

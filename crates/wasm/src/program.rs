@@ -105,7 +105,7 @@ impl<T: Target> GenericProgram<T> {
 
             if bytes.len() != SdkProgram::<T>::STORAGE_SLOT_BYTES {
                 return Err(format!(
-                    "Extra leaf {index} is {} bytes, and a leaf is {}. A program reads its state in \
+                    "Extra leaf {index} is {} byte(s), and a leaf is {}. A program reads its state in \
                      {}-byte steps, so a leaf of any other width commits to something the program \
                      cannot read back.",
                     bytes.len(),
@@ -189,7 +189,7 @@ mod tests {
     fn short_state_leaf_is_rejected() {
         let refused = GenericProgram::<Elements>::state_leaves("[\"00\"]").expect_err("a one byte leaf");
 
-        assert!(refused.contains("is 1 bytes, and a leaf is 32"), "{refused}");
+        assert!(refused.contains("is 1 byte(s), and a leaf is 32"), "{refused}");
     }
 
     #[test]

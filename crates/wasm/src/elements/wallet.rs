@@ -21,11 +21,11 @@ impl Wallet {
     /// Creates a wallet from an account mnemonic.
     ///
     /// # Errors
-    /// Returns an error if the network name is unknown.
+    /// Returns an error if the network name is unknown or the mnemonic doesn't parse.
     #[wasm_bindgen(constructor)]
     pub fn new(mnemonic: &str, network: &str) -> Result<Wallet, JsError> {
         Ok(Self {
-            inner: GenericWallet::new(mnemonic, network_from_str(network)?),
+            inner: GenericWallet::new(mnemonic, network_from_str(network)?)?,
         })
     }
 

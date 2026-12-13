@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::str::FromStr;
 
+use simplicityhl::simplicity::bitcoin::absolute::LOCK_TIME_THRESHOLD;
 use simplicityhl::simplicity::bitcoin::bip32::DerivationPath;
 use simplicityhl::types::StructuralType;
 use simplicityhl::value::StructuralValue;
@@ -17,9 +18,6 @@ use wasm_bindgen::prelude::*;
 
 use crate::program::GenericProgram;
 
-/// Locktimes >= this value are times, and < are heights.
-const LOCKTIME_THRESHOLD: u32 = 500_000_000;
-
 /// A transaction on target `T` under construction, behind the `TransactionBuilder` class of each
 /// target.
 pub(crate) struct GenericTransactionBuilder<T: Target> {
@@ -33,26 +31,28 @@ impl<T: Target> GenericTransactionBuilder<T> {
         }
     }
 
-    /// # Panics
-    /// Panics if `height` is `500_000_000` or greater, which the chain reads as a time.
-    pub(crate) fn set_locktime_height(&mut self, height: u32) {
-        assert!(
-            height < LOCKTIME_THRESHOLD,
-            "a locktime height is below {LOCKTIME_THRESHOLD}"
-        );
+    pub(crate) fn set_locktime_height(&mut self, height: u32) -> Result<(), JsError> {
+        if height >= LOCK_TIME_THRESHOLD {
+            return Err(JsError::new(&format!(
+                "A locktime height is below {LOCK_TIME_THRESHOLD}, got {height}"
+            )));
+        }
 
         self.transaction.set_locktime(T::LockTime::from_consensus(height));
+
+        Ok(())
     }
 
-    /// # Panics
-    /// Panics if `time` is below `500_000_000`, which the chain reads as a height.
-    pub(crate) fn set_locktime_time(&mut self, time: u32) {
-        assert!(
-            time >= LOCKTIME_THRESHOLD,
-            "a locktime time is at least {LOCKTIME_THRESHOLD}"
-        );
+    pub(crate) fn set_locktime_time(&mut self, time: u32) -> Result<(), JsError> {
+        if time < LOCK_TIME_THRESHOLD {
+            return Err(JsError::new(&format!(
+                "A locktime time is at least {LOCK_TIME_THRESHOLD}, got {time}"
+            )));
+        }
 
         self.transaction.set_locktime(T::LockTime::from_consensus(time));
+
+        Ok(())
     }
 
     pub(crate) fn set_sequence(&mut self, sequence: u32) {

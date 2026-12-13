@@ -99,7 +99,7 @@ impl Wallet<Elements> {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "provider"))]
 mod tests {
     use std::collections::HashMap;
     use std::str::FromStr;

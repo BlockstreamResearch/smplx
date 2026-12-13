@@ -36,17 +36,15 @@ impl Regtest {
         };
 
         let running = Arc::new(AtomicBool::new(true));
-        let r = running.clone();
+        let handler_running = running.clone();
 
         let main_thread = std::thread::current();
 
         ctrlc::set_handler(move || {
-            r.store(false, Ordering::SeqCst);
+            handler_running.store(false, Ordering::SeqCst);
             main_thread.unpark();
         })
         .expect("Error setting Ctrl-C handler");
-
-        let auth = client.auth().get_user_pass().unwrap();
 
         println!("======================================");
         println!("Waiting for Ctrl-C...");
@@ -54,7 +52,11 @@ impl Regtest {
         println!("Target: {}", T::KIND);
         println!("RPC: {}", client.rpc_url());
         println!("Esplora: {}", client.esplora_url());
-        println!("User: {:?}, Password: {:?}", auth.0.unwrap(), auth.1.unwrap());
+
+        if let Ok((Some(user), Some(password))) = client.auth().get_user_pass() {
+            println!("User: {user}, Password: {password}");
+        }
+
         println!();
         println!("Wallet: {}", wallet.get_address());
 
@@ -63,7 +65,7 @@ impl Regtest {
         }
 
         if let Some(block_time) = config.block_time {
-            println!("Mining: every {block_time} seconds without a block");
+            println!("Mining: every {block_time} second(s) without a block");
         }
 
         println!("======================================");

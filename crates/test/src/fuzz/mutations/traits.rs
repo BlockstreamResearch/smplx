@@ -14,6 +14,6 @@ pub trait MutationTrait<T: FuzzTarget>: Sized {
     /// Applies the mutation. Returns `false` when it doesn't fit `transaction`.
     fn apply(&self, transaction: &mut FinalTransaction<T>) -> bool;
 
-    /// The kind, as the run summary counts it.
+    /// The kind, as counted in the run summary.
     fn kind(&self) -> &'static str;
 }

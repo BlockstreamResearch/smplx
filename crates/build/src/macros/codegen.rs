@@ -261,8 +261,8 @@ impl WitnessStruct {
                     where
                     D: simplex::serde::Deserializer<'de>,
                     {
-                        let x = Arguments::deserialize(deserializer)?;
-                        Self::from_arguments(&x).map_err(simplex::serde::de::Error::custom)
+                        let arguments = Arguments::deserialize(deserializer)?;
+                        Self::from_arguments(&arguments).map_err(simplex::serde::de::Error::custom)
                     }
                 }
 
@@ -359,8 +359,8 @@ impl WitnessStruct {
                     where
                         D: simplex::serde::Deserializer<'de>,
                     {
-                        let x = WitnessValues::deserialize(deserializer)?;
-                        Self::from_witness(&x).map_err(simplex::serde::de::Error::custom)
+                        let witness = WitnessValues::deserialize(deserializer)?;
+                        Self::from_witness(&witness).map_err(simplex::serde::de::Error::custom)
                     }
                 }
 

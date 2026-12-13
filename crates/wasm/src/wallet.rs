@@ -1,3 +1,5 @@
+use bip39::Mnemonic;
+
 use smplx_sdk::target::Target;
 use smplx_sdk::transaction::{AddressTrait, ScriptTrait};
 use smplx_sdk::wallet::Wallet as SdkWallet;
@@ -12,10 +14,14 @@ pub(crate) struct GenericWallet<T: Target> {
 }
 
 impl<T: Target> GenericWallet<T> {
-    pub(crate) fn new(mnemonic: &str, network: T::Network) -> Self {
-        Self {
+    pub(crate) fn new(mnemonic: &str, network: T::Network) -> Result<Self, JsError> {
+        mnemonic
+            .parse::<Mnemonic>()
+            .map_err(|e| JsError::new(&format!("Invalid mnemonic: {e}")))?;
+
+        Ok(Self {
             wallet: SdkWallet::from_mnemonic(mnemonic, network),
-        }
+        })
     }
 
     pub(crate) fn address(&self) -> String {

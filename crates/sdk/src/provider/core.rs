@@ -131,33 +131,104 @@ pub trait ProviderTrait<T: Target>: Send + Sync {
     /// Passes along `ProviderError` if `fetch_fee_estimates` fails.
     #[allow(clippy::cast_possible_truncation)]
     fn fetch_fee_rate(&self, target_blocks: u32) -> Result<f32, ProviderError> {
-        let estimates = self.fetch_fee_estimates()?;
-        let target_str = target_blocks.to_string();
-
-        if let Some(&rate) = estimates.get(&target_str) {
-            return Ok((rate * 1000.0) as f32); // Convert sat/vB to sats/kvb
-        }
-
-        let fallback_targets = [
+        const FALLBACK_TARGETS: [u32; 28] = [
             1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 144, 504, 1008,
         ];
 
-        for &target in fallback_targets.iter().filter(|&&t| t >= target_blocks) {
-            let key = target.to_string();
+        let estimates = self.fetch_fee_estimates()?;
 
-            if let Some(&rate) = estimates.get(&key) {
-                return Ok((rate * 1000.0) as f32);
-            }
+        let rate = std::iter::once(target_blocks)
+            .chain(FALLBACK_TARGETS.into_iter().filter(|&target| target >= target_blocks))
+            .chain(FALLBACK_TARGETS)
+            .find_map(|target| estimates.get(&target.to_string()));
+
+        // Converts sat/vB to sats/kvb
+        Ok(rate.map_or(T::DEFAULT_FEE_RATE, |rate| (rate * 1000.0) as f32))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use simplicityhl::simplicity::bitcoin::{Address, Block, ScriptBuf, Transaction, Txid};
+
+    use crate::bitcoin::{BitcoinNetwork, Utxo};
+    use crate::target::Bitcoin;
+
+    use super::*;
+
+    struct StubProvider {
+        fee_estimates: HashMap<String, f64>,
+    }
+
+    impl ProviderTrait<Bitcoin> for StubProvider {
+        fn get_network(&self) -> &BitcoinNetwork {
+            &BitcoinNetwork::Regtest
         }
 
-        for &target in &fallback_targets {
-            let key = target.to_string();
-
-            if let Some(&rate) = estimates.get(&key) {
-                return Ok((rate * 1000.0) as f32);
-            }
+        fn fetch_fee_estimates(&self) -> Result<HashMap<String, f64>, ProviderError> {
+            Ok(self.fee_estimates.clone())
         }
 
-        Ok(T::DEFAULT_FEE_RATE)
+        fn broadcast_transaction(&self, _: &Transaction) -> Result<TxReceipt<'_, Bitcoin>, ProviderError> {
+            unimplemented!()
+        }
+
+        fn wait(&self, _: &Txid) -> Result<(), ProviderError> {
+            unimplemented!()
+        }
+
+        fn fetch_tip_height(&self) -> Result<u32, ProviderError> {
+            unimplemented!()
+        }
+
+        fn fetch_tip_block_hash(&self) -> Result<String, ProviderError> {
+            unimplemented!()
+        }
+
+        fn fetch_tip_timestamp(&self) -> Result<u64, ProviderError> {
+            unimplemented!()
+        }
+
+        fn fetch_block_hash_at_height(&self, _: u32) -> Result<String, ProviderError> {
+            unimplemented!()
+        }
+
+        fn fetch_block_txids(&self, _: &str) -> Result<Vec<Txid>, ProviderError> {
+            unimplemented!()
+        }
+
+        fn fetch_block(&self, _: &str) -> Result<Block, ProviderError> {
+            unimplemented!()
+        }
+
+        fn fetch_transaction(&self, _: &Txid) -> Result<Transaction, ProviderError> {
+            unimplemented!()
+        }
+
+        fn fetch_address_utxos(&self, _: &Address) -> Result<Vec<Utxo>, ProviderError> {
+            unimplemented!()
+        }
+
+        fn fetch_scripthash_utxos(&self, _: &ScriptBuf) -> Result<Vec<Utxo>, ProviderError> {
+            unimplemented!()
+        }
+    }
+
+    #[test]
+    #[allow(clippy::float_cmp)]
+    fn fee_rate_falls_back_to_the_next_target_then_the_smallest() {
+        let provider = |estimates: &[(&str, f64)]| StubProvider {
+            fee_estimates: estimates
+                .iter()
+                .map(|(target, rate)| ((*target).to_string(), *rate))
+                .collect(),
+        };
+        let estimates = provider(&[("2", 3.0), ("144", 1.5)]);
+
+        assert_eq!(estimates.fetch_fee_rate(2).unwrap(), 3000.0);
+        assert_eq!(estimates.fetch_fee_rate(1).unwrap(), 3000.0);
+        assert_eq!(estimates.fetch_fee_rate(30).unwrap(), 1500.0);
+        assert_eq!(estimates.fetch_fee_rate(2000).unwrap(), 3000.0);
+        assert_eq!(provider(&[]).fetch_fee_rate(1).unwrap(), Bitcoin::DEFAULT_FEE_RATE);
     }
 }
