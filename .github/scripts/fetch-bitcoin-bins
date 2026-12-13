@@ -32,7 +32,6 @@ main() {
   local electrs_target="$2"
   local out_dir="$3"
 
-  local work_dir
   work_dir="$(mktemp -d)"
   trap 'rm -rf "${work_dir:?}"' EXIT
 
