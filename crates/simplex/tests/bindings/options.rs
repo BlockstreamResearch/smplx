@@ -5,11 +5,11 @@ use simplex::simplicityhl::{Arguments, WitnessValues};
 use simplex::fuzz::{random_arguments, random_witness};
 
 #[derive(Clone)]
-pub struct SimpleStorageProgram {
+pub struct OptionsProgram {
     program: Program,
 }
-impl SimpleStorageProgram {
-    pub const SOURCE: &'static str = derived_simple_storage::SIMPLE_STORAGE_CONTRACT_SOURCE;
+impl OptionsProgram {
+    pub const SOURCE: &'static str = derived_options::OPTIONS_CONTRACT_SOURCE;
     #[must_use]
     pub fn new(arguments: impl Into<Arguments>) -> Self {
         Self {
@@ -50,18 +50,18 @@ impl SimpleStorageProgram {
         self.program.get_script_hash(network)
     }
 }
-impl AsRef<Program> for SimpleStorageProgram {
+impl AsRef<Program> for OptionsProgram {
     fn as_ref(&self) -> &Program {
         &self.program
     }
 }
-impl AsMut<Program> for SimpleStorageProgram {
+impl AsMut<Program> for OptionsProgram {
     fn as_mut(&mut self) -> &mut Program {
         &mut self.program
     }
 }
 
-include_simf!("../../../../crates/simplex/tests/ui_simfs/simple_storage.simf", target = "elements");
+include_simf!("../../../../crates/simplex/tests/bindings/options.simf", target = "elements");
 
 fn main() -> Result<(), String> {
     let _ = test_e2e_behaviour()?;
@@ -72,16 +72,16 @@ fn main() -> Result<(), String> {
 }
 
 fn test_e2e_behaviour() -> Result<(), String> {
-    let original_witness = derived_simple_storage::SimpleStorageWitness::default();
+    let original_witness = derived_options::OptionsWitness::default();
 
     let witness_values = (&original_witness).into();
-    let recovered_witness = derived_simple_storage::SimpleStorageWitness::from_witness(&witness_values)?;
+    let recovered_witness = derived_options::OptionsWitness::from_witness(&witness_values)?;
     assert_eq!(original_witness, recovered_witness);
 
-    let original_arguments = derived_simple_storage::SimpleStorageArguments::default();
+    let original_arguments = derived_options::OptionsArguments::default();
 
     let arguments_values = (&original_arguments).into();
-    let recovered_arguments = derived_simple_storage::SimpleStorageArguments::from_arguments(&arguments_values)?;
+    let recovered_arguments = derived_options::OptionsArguments::from_arguments(&arguments_values)?;
     assert_eq!(original_arguments, recovered_arguments);
 
     Ok(())
@@ -89,12 +89,12 @@ fn test_e2e_behaviour() -> Result<(), String> {
 
 fn test_default() -> Result<(), String> {
     assert_eq!(
-        derived_simple_storage::SimpleStorageWitness::default(),
-        derived_simple_storage::SimpleStorageWitness::default()
+        derived_options::OptionsWitness::default(),
+        derived_options::OptionsWitness::default()
     );
     assert_eq!(
-        derived_simple_storage::SimpleStorageArguments::default(),
-        derived_simple_storage::SimpleStorageArguments::default()
+        derived_options::OptionsArguments::default(),
+        derived_options::OptionsArguments::default()
     );
     Ok(())
 }
@@ -105,12 +105,12 @@ fn test_e2e_random_behaviour() -> Result<(), String> {
 
         let mut rng = StdRng::seed_from_u64(seed);
 
-        let witness_values = random_witness::<SimpleStorageProgram, _>(&mut rng);
-        let witness = derived_simple_storage::SimpleStorageWitness::from_witness(&witness_values)?;
+        let witness_values = random_witness::<OptionsProgram, _>(&mut rng);
+        let witness = derived_options::OptionsWitness::from_witness(&witness_values)?;
         assert_eq!(witness_values, WitnessValues::from(&witness));
 
-        let arguments_values = random_arguments::<SimpleStorageProgram, _>(&mut rng);
-        let arguments = derived_simple_storage::SimpleStorageArguments::from_arguments(&arguments_values)?;
+        let arguments_values = random_arguments::<OptionsProgram, _>(&mut rng);
+        let arguments = derived_options::OptionsArguments::from_arguments(&arguments_values)?;
         assert_eq!(arguments_values, Arguments::from(&arguments));
     }
 

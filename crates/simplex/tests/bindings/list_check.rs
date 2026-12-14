@@ -5,11 +5,11 @@ use simplex::simplicityhl::{Arguments, WitnessValues};
 use simplex::fuzz::{random_arguments, random_witness};
 
 #[derive(Clone)]
-pub struct OptionOfferProgram {
+pub struct ListCheckProgram {
     program: Program,
 }
-impl OptionOfferProgram {
-    pub const SOURCE: &'static str = derived_option_offer::OPTION_OFFER_CONTRACT_SOURCE;
+impl ListCheckProgram {
+    pub const SOURCE: &'static str = derived_list_check::LIST_CHECK_CONTRACT_SOURCE;
     #[must_use]
     pub fn new(arguments: impl Into<Arguments>) -> Self {
         Self {
@@ -50,21 +50,22 @@ impl OptionOfferProgram {
         self.program.get_script_hash(network)
     }
 }
-impl AsRef<Program> for OptionOfferProgram {
+impl AsRef<Program> for ListCheckProgram {
     fn as_ref(&self) -> &Program {
         &self.program
     }
 }
-impl AsMut<Program> for OptionOfferProgram {
+impl AsMut<Program> for ListCheckProgram {
     fn as_mut(&mut self) -> &mut Program {
         &mut self.program
     }
 }
 
-include_simf!("../../../../crates/simplex/tests/ui_simfs/option_offer.simf", target = "elements");
+include_simf!("../../../../crates/simplex/tests/bindings/list_check.simf", target = "elements");
 
 fn main() -> Result<(), String> {
     let _ = test_e2e_behaviour()?;
+    let _ = test_build_panic()?;
     let _ = test_default()?;
     let _ = test_e2e_random_behaviour()?;
 
@@ -72,30 +73,67 @@ fn main() -> Result<(), String> {
 }
 
 fn test_e2e_behaviour() -> Result<(), String> {
-    let original_witness = derived_option_offer::OptionOfferWitness::default();
+    let original_witness = derived_list_check::ListCheckWitness {
+        draft: vec![],
+        path: simplex::either::Left(vec![
+            simplex::either::Either::Right((5, [0; 64], true)),
+            simplex::either::Either::Left((5, 5, 5, 5)),
+            simplex::either::Either::Left((5, 5, 5, 5)),
+        ]),
+    };
 
     let witness_values = (&original_witness).into();
-    let recovered_witness = derived_option_offer::OptionOfferWitness::from_witness(&witness_values)?;
+    let recovered_witness = derived_list_check::ListCheckWitness::from_witness(&witness_values)?;
     assert_eq!(original_witness, recovered_witness);
 
-    let original_arguments = derived_option_offer::OptionOfferArguments::default();
+    let original_arguments = derived_list_check::ListCheckArguments::default();
 
     let arguments_values = (&original_arguments).into();
-    let recovered_arguments = derived_option_offer::OptionOfferArguments::from_arguments(&arguments_values)?;
+    let recovered_arguments = derived_list_check::ListCheckArguments::from_arguments(&arguments_values)?;
     assert_eq!(original_arguments, recovered_arguments);
+
+    Ok(())
+}
+
+fn test_build_panic() -> Result<(), String> {
+    // Build Witness, which would panic on building
+    let original_witness = derived_list_check::ListCheckWitness {
+        draft: vec![],
+        path: simplex::either::Left(vec![
+            simplex::either::Either::Right((5, [0; 64], true)),
+            simplex::either::Either::Left((5, 5, 5, 5)),
+            simplex::either::Either::Left((5, 5, 5, 5)),
+            simplex::either::Either::Right((5, [0; 64], true)),
+        ]),
+    };
+
+    // Register panic hook to reduce warnings
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(|_| {}));
+    let result = std::panic::catch_unwind(|| {
+        let wit: WitnessValues = (&original_witness).into();
+        wit
+    });
+    std::panic::set_hook(default_hook);
+
+    assert!(
+        result.is_err(),
+        "Expected build_witness to panic, as we have Vec size equal to list size, but it succeeded."
+    );
 
     Ok(())
 }
 
 fn test_default() -> Result<(), String> {
     assert_eq!(
-        derived_option_offer::OptionOfferWitness::default(),
-        derived_option_offer::OptionOfferWitness::default()
+        derived_list_check::ListCheckWitness::default(),
+        derived_list_check::ListCheckWitness::default()
     );
     assert_eq!(
-        derived_option_offer::OptionOfferArguments::default(),
-        derived_option_offer::OptionOfferArguments::default()
+        derived_list_check::ListCheckArguments::default(),
+        derived_list_check::ListCheckArguments::default()
     );
+
     Ok(())
 }
 
@@ -105,12 +143,12 @@ fn test_e2e_random_behaviour() -> Result<(), String> {
 
         let mut rng = StdRng::seed_from_u64(seed);
 
-        let witness_values = random_witness::<OptionOfferProgram, _>(&mut rng);
-        let witness = derived_option_offer::OptionOfferWitness::from_witness(&witness_values)?;
+        let witness_values = random_witness::<ListCheckProgram, _>(&mut rng);
+        let witness = derived_list_check::ListCheckWitness::from_witness(&witness_values)?;
         assert_eq!(witness_values, WitnessValues::from(&witness));
 
-        let arguments_values = random_arguments::<OptionOfferProgram, _>(&mut rng);
-        let arguments = derived_option_offer::OptionOfferArguments::from_arguments(&arguments_values)?;
+        let arguments_values = random_arguments::<ListCheckProgram, _>(&mut rng);
+        let arguments = derived_list_check::ListCheckArguments::from_arguments(&arguments_values)?;
         assert_eq!(arguments_values, Arguments::from(&arguments));
     }
 

@@ -5,11 +5,11 @@ use simplex::simplicityhl::{Arguments, WitnessValues};
 use simplex::fuzz::{random_arguments, random_witness};
 
 #[derive(Clone)]
-pub struct DualCurrencyDepositProgram {
+pub struct OptionOfferProgram {
     program: Program,
 }
-impl DualCurrencyDepositProgram {
-    pub const SOURCE: &'static str = derived_dual_currency_deposit::DUAL_CURRENCY_DEPOSIT_CONTRACT_SOURCE;
+impl OptionOfferProgram {
+    pub const SOURCE: &'static str = derived_option_offer::OPTION_OFFER_CONTRACT_SOURCE;
     #[must_use]
     pub fn new(arguments: impl Into<Arguments>) -> Self {
         Self {
@@ -50,18 +50,18 @@ impl DualCurrencyDepositProgram {
         self.program.get_script_hash(network)
     }
 }
-impl AsRef<Program> for DualCurrencyDepositProgram {
+impl AsRef<Program> for OptionOfferProgram {
     fn as_ref(&self) -> &Program {
         &self.program
     }
 }
-impl AsMut<Program> for DualCurrencyDepositProgram {
+impl AsMut<Program> for OptionOfferProgram {
     fn as_mut(&mut self) -> &mut Program {
         &mut self.program
     }
 }
 
-include_simf!("../../../../crates/simplex/tests/ui_simfs/dual_currency_deposit.simf", target = "elements");
+include_simf!("../../../../crates/simplex/tests/bindings/option_offer.simf", target = "elements");
 
 fn main() -> Result<(), String> {
     let _ = test_e2e_behaviour()?;
@@ -72,17 +72,16 @@ fn main() -> Result<(), String> {
 }
 
 fn test_e2e_behaviour() -> Result<(), String> {
-    let original_witness = derived_dual_currency_deposit::DualCurrencyDepositWitness::default();
+    let original_witness = derived_option_offer::OptionOfferWitness::default();
 
     let witness_values = (&original_witness).into();
-    let recovered_witness = derived_dual_currency_deposit::DualCurrencyDepositWitness::from_witness(&witness_values)?;
+    let recovered_witness = derived_option_offer::OptionOfferWitness::from_witness(&witness_values)?;
     assert_eq!(original_witness, recovered_witness);
 
-    let original_arguments = derived_dual_currency_deposit::DualCurrencyDepositArguments::default();
+    let original_arguments = derived_option_offer::OptionOfferArguments::default();
 
     let arguments_values = (&original_arguments).into();
-    let recovered_arguments =
-        derived_dual_currency_deposit::DualCurrencyDepositArguments::from_arguments(&arguments_values)?;
+    let recovered_arguments = derived_option_offer::OptionOfferArguments::from_arguments(&arguments_values)?;
     assert_eq!(original_arguments, recovered_arguments);
 
     Ok(())
@@ -90,12 +89,12 @@ fn test_e2e_behaviour() -> Result<(), String> {
 
 fn test_default() -> Result<(), String> {
     assert_eq!(
-        derived_dual_currency_deposit::DualCurrencyDepositWitness::default(),
-        derived_dual_currency_deposit::DualCurrencyDepositWitness::default()
+        derived_option_offer::OptionOfferWitness::default(),
+        derived_option_offer::OptionOfferWitness::default()
     );
     assert_eq!(
-        derived_dual_currency_deposit::DualCurrencyDepositArguments::default(),
-        derived_dual_currency_deposit::DualCurrencyDepositArguments::default()
+        derived_option_offer::OptionOfferArguments::default(),
+        derived_option_offer::OptionOfferArguments::default()
     );
     Ok(())
 }
@@ -106,12 +105,12 @@ fn test_e2e_random_behaviour() -> Result<(), String> {
 
         let mut rng = StdRng::seed_from_u64(seed);
 
-        let witness_values = random_witness::<DualCurrencyDepositProgram, _>(&mut rng);
-        let witness = derived_dual_currency_deposit::DualCurrencyDepositWitness::from_witness(&witness_values)?;
+        let witness_values = random_witness::<OptionOfferProgram, _>(&mut rng);
+        let witness = derived_option_offer::OptionOfferWitness::from_witness(&witness_values)?;
         assert_eq!(witness_values, WitnessValues::from(&witness));
 
-        let arguments_values = random_arguments::<DualCurrencyDepositProgram, _>(&mut rng);
-        let arguments = derived_dual_currency_deposit::DualCurrencyDepositArguments::from_arguments(&arguments_values)?;
+        let arguments_values = random_arguments::<OptionOfferProgram, _>(&mut rng);
+        let arguments = derived_option_offer::OptionOfferArguments::from_arguments(&arguments_values)?;
         assert_eq!(arguments_values, Arguments::from(&arguments));
     }
 

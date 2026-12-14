@@ -5,11 +5,11 @@ use simplex::simplicityhl::{Arguments, WitnessValues};
 use simplex::fuzz::{random_arguments, random_witness};
 
 #[derive(Clone)]
-pub struct EitherWithSingleWitnessProgram {
+pub struct ExoticValuesProgram {
     program: Program,
 }
-impl EitherWithSingleWitnessProgram {
-    pub const SOURCE: &'static str = derived_either_with_single_witness::EITHER_WITH_SINGLE_WITNESS_CONTRACT_SOURCE;
+impl ExoticValuesProgram {
+    pub const SOURCE: &'static str = derived_exotic_values::EXOTIC_VALUES_CONTRACT_SOURCE;
     #[must_use]
     pub fn new(arguments: impl Into<Arguments>) -> Self {
         Self {
@@ -50,18 +50,18 @@ impl EitherWithSingleWitnessProgram {
         self.program.get_script_hash(network)
     }
 }
-impl AsRef<Program> for EitherWithSingleWitnessProgram {
+impl AsRef<Program> for ExoticValuesProgram {
     fn as_ref(&self) -> &Program {
         &self.program
     }
 }
-impl AsMut<Program> for EitherWithSingleWitnessProgram {
+impl AsMut<Program> for ExoticValuesProgram {
     fn as_mut(&mut self) -> &mut Program {
         &mut self.program
     }
 }
 
-include_simf!("../../../../crates/simplex/tests/ui_simfs/either_with_single_witness.simf", target = "elements");
+include_simf!("../../../../crates/simplex/tests/bindings/exotic_values.simf", target = "elements");
 
 fn main() -> Result<(), String> {
     let _ = test_e2e_behaviour()?;
@@ -72,18 +72,16 @@ fn main() -> Result<(), String> {
 }
 
 fn test_e2e_behaviour() -> Result<(), String> {
-    let original_witness = derived_either_with_single_witness::EitherWithSingleWitnessWitness::default();
+    let original_witness = derived_exotic_values::ExoticValuesWitness::default();
 
     let witness_values = (&original_witness).into();
-    let recovered_witness =
-        derived_either_with_single_witness::EitherWithSingleWitnessWitness::from_witness(&witness_values)?;
+    let recovered_witness = derived_exotic_values::ExoticValuesWitness::from_witness(&witness_values)?;
     assert_eq!(original_witness, recovered_witness);
 
-    let original_arguments = derived_either_with_single_witness::EitherWithSingleWitnessArguments::default();
+    let original_arguments = derived_exotic_values::ExoticValuesArguments::default();
 
     let arguments_values = (&original_arguments).into();
-    let recovered_arguments =
-        derived_either_with_single_witness::EitherWithSingleWitnessArguments::from_arguments(&arguments_values)?;
+    let recovered_arguments = derived_exotic_values::ExoticValuesArguments::from_arguments(&arguments_values)?;
     assert_eq!(original_arguments, recovered_arguments);
 
     Ok(())
@@ -91,12 +89,12 @@ fn test_e2e_behaviour() -> Result<(), String> {
 
 fn test_default() -> Result<(), String> {
     assert_eq!(
-        derived_either_with_single_witness::EitherWithSingleWitnessWitness::default(),
-        derived_either_with_single_witness::EitherWithSingleWitnessWitness::default()
+        derived_exotic_values::ExoticValuesWitness::default(),
+        derived_exotic_values::ExoticValuesWitness::default()
     );
     assert_eq!(
-        derived_either_with_single_witness::EitherWithSingleWitnessArguments::default(),
-        derived_either_with_single_witness::EitherWithSingleWitnessArguments::default()
+        derived_exotic_values::ExoticValuesArguments::default(),
+        derived_exotic_values::ExoticValuesArguments::default()
     );
     Ok(())
 }
@@ -107,12 +105,12 @@ fn test_e2e_random_behaviour() -> Result<(), String> {
 
         let mut rng = StdRng::seed_from_u64(seed);
 
-        let witness_values = random_witness::<EitherWithSingleWitnessProgram, _>(&mut rng);
-        let witness = derived_either_with_single_witness::EitherWithSingleWitnessWitness::from_witness(&witness_values)?;
+        let witness_values = random_witness::<ExoticValuesProgram, _>(&mut rng);
+        let witness = derived_exotic_values::ExoticValuesWitness::from_witness(&witness_values)?;
         assert_eq!(witness_values, WitnessValues::from(&witness));
 
-        let arguments_values = random_arguments::<EitherWithSingleWitnessProgram, _>(&mut rng);
-        let arguments = derived_either_with_single_witness::EitherWithSingleWitnessArguments::from_arguments(&arguments_values)?;
+        let arguments_values = random_arguments::<ExoticValuesProgram, _>(&mut rng);
+        let arguments = derived_exotic_values::ExoticValuesArguments::from_arguments(&arguments_values)?;
         assert_eq!(arguments_values, Arguments::from(&arguments));
     }
 

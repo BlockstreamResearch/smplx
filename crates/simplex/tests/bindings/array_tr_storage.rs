@@ -5,11 +5,11 @@ use simplex::simplicityhl::{Arguments, WitnessValues};
 use simplex::fuzz::{random_arguments, random_witness};
 
 #[derive(Clone)]
-pub struct SingleBitProgram {
+pub struct ArrayTrStorageProgram {
     program: Program,
 }
-impl SingleBitProgram {
-    pub const SOURCE: &'static str = derived_single_bit::SINGLE_BIT_CONTRACT_SOURCE;
+impl ArrayTrStorageProgram {
+    pub const SOURCE: &'static str = derived_array_tr_storage::ARRAY_TR_STORAGE_CONTRACT_SOURCE;
     #[must_use]
     pub fn new(arguments: impl Into<Arguments>) -> Self {
         Self {
@@ -50,18 +50,18 @@ impl SingleBitProgram {
         self.program.get_script_hash(network)
     }
 }
-impl AsRef<Program> for SingleBitProgram {
+impl AsRef<Program> for ArrayTrStorageProgram {
     fn as_ref(&self) -> &Program {
         &self.program
     }
 }
-impl AsMut<Program> for SingleBitProgram {
+impl AsMut<Program> for ArrayTrStorageProgram {
     fn as_mut(&mut self) -> &mut Program {
         &mut self.program
     }
 }
 
-include_simf!("../../../../crates/simplex/tests/ui_simfs/single_bit.simf", target = "elements");
+include_simf!("../../../../crates/simplex/tests/bindings/array_tr_storage.simf", target = "elements");
 
 fn main() -> Result<(), String> {
     let _ = test_e2e_behaviour()?;
@@ -72,31 +72,29 @@ fn main() -> Result<(), String> {
 }
 
 fn test_e2e_behaviour() -> Result<(), String> {
-    for (bit, flag) in [(1, 1), (1, 0), (0, 1), (0, 0)] {
-        let original_witness = derived_single_bit::SingleBitWitness { bit };
+    let original_witness = derived_array_tr_storage::ArrayTrStorageWitness::default();
 
-        let witness_values = (&original_witness).into();
-        let recovered_witness = derived_single_bit::SingleBitWitness::from_witness(&witness_values)?;
-        assert_eq!(original_witness, recovered_witness);
+    let witness_values = (&original_witness).into();
+    let recovered_witness = derived_array_tr_storage::ArrayTrStorageWitness::from_witness(&witness_values)?;
+    assert_eq!(original_witness, recovered_witness);
 
-        let original_arguments = derived_single_bit::SingleBitArguments { flag };
+    let original_arguments = derived_array_tr_storage::ArrayTrStorageArguments::default();
 
-        let arguments_values = (&original_arguments).into();
-        let recovered_arguments = derived_single_bit::SingleBitArguments::from_arguments(&arguments_values)?;
-        assert_eq!(original_arguments, recovered_arguments);
-    }
+    let arguments_values = (&original_arguments).into();
+    let recovered_arguments = derived_array_tr_storage::ArrayTrStorageArguments::from_arguments(&arguments_values)?;
+    assert_eq!(original_arguments, recovered_arguments);
 
     Ok(())
 }
 
 fn test_default() -> Result<(), String> {
     assert_eq!(
-        derived_single_bit::SingleBitWitness::default(),
-        derived_single_bit::SingleBitWitness::default()
+        derived_array_tr_storage::ArrayTrStorageWitness::default(),
+        derived_array_tr_storage::ArrayTrStorageWitness::default()
     );
     assert_eq!(
-        derived_single_bit::SingleBitArguments::default(),
-        derived_single_bit::SingleBitArguments::default()
+        derived_array_tr_storage::ArrayTrStorageArguments::default(),
+        derived_array_tr_storage::ArrayTrStorageArguments::default()
     );
     Ok(())
 }
@@ -107,12 +105,12 @@ fn test_e2e_random_behaviour() -> Result<(), String> {
 
         let mut rng = StdRng::seed_from_u64(seed);
 
-        let witness_values = random_witness::<SingleBitProgram, _>(&mut rng);
-        let witness = derived_single_bit::SingleBitWitness::from_witness(&witness_values)?;
+        let witness_values = random_witness::<ArrayTrStorageProgram, _>(&mut rng);
+        let witness = derived_array_tr_storage::ArrayTrStorageWitness::from_witness(&witness_values)?;
         assert_eq!(witness_values, WitnessValues::from(&witness));
 
-        let arguments_values = random_arguments::<SingleBitProgram, _>(&mut rng);
-        let arguments = derived_single_bit::SingleBitArguments::from_arguments(&arguments_values)?;
+        let arguments_values = random_arguments::<ArrayTrStorageProgram, _>(&mut rng);
+        let arguments = derived_array_tr_storage::ArrayTrStorageArguments::from_arguments(&arguments_values)?;
         assert_eq!(arguments_values, Arguments::from(&arguments));
     }
 

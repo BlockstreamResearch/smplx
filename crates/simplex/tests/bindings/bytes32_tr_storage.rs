@@ -1,18 +1,15 @@
 use simplex::include_simf;
 use simplex::elements::{ElementsNetwork, Program, Script};
 use simplex::simplicityhl::elements::secp256k1_zkp::XOnlyPublicKey;
-use simplex::simplicityhl::{Arguments, ResolvedType, TemplateProgramWitness, Value, WitnessNameToValueMap, WitnessValues};
-use simplex::simplicityhl::num::NonZeroPow2Usize;
-use simplex::simplicityhl::types::TypeConstructible;
-use simplex::simplicityhl::value::{UIntValue, ValueConstructible};
+use simplex::simplicityhl::{Arguments, WitnessValues};
 use simplex::fuzz::{random_arguments, random_witness};
 
 #[derive(Clone)]
-pub struct NestedValuesProgram {
+pub struct Bytes32TrStorageProgram {
     program: Program,
 }
-impl NestedValuesProgram {
-    pub const SOURCE: &'static str = derived_nested_values::NESTED_VALUES_CONTRACT_SOURCE;
+impl Bytes32TrStorageProgram {
+    pub const SOURCE: &'static str = derived_bytes32_tr_storage::BYTES32_TR_STORAGE_CONTRACT_SOURCE;
     #[must_use]
     pub fn new(arguments: impl Into<Arguments>) -> Self {
         Self {
@@ -53,39 +50,38 @@ impl NestedValuesProgram {
         self.program.get_script_hash(network)
     }
 }
-impl AsRef<Program> for NestedValuesProgram {
+impl AsRef<Program> for Bytes32TrStorageProgram {
     fn as_ref(&self) -> &Program {
         &self.program
     }
 }
-impl AsMut<Program> for NestedValuesProgram {
+impl AsMut<Program> for Bytes32TrStorageProgram {
     fn as_mut(&mut self) -> &mut Program {
         &mut self.program
     }
 }
 
-include_simf!("../../../../crates/simplex/tests/ui_simfs/nested_values.simf", target = "elements");
+include_simf!("../../../../crates/simplex/tests/bindings/bytes32_tr_storage.simf", target = "elements");
 
 fn main() -> Result<(), String> {
     let _ = test_e2e_behaviour()?;
     let _ = test_default()?;
     let _ = test_e2e_random_behaviour()?;
-    let _ = test_wrong_list_bound()?;
 
     Ok(())
 }
 
 fn test_e2e_behaviour() -> Result<(), String> {
-    let original_witness = derived_nested_values::NestedValuesWitness::default();
+    let original_witness = derived_bytes32_tr_storage::Bytes32TrStorageWitness::default();
 
     let witness_values = (&original_witness).into();
-    let recovered_witness = derived_nested_values::NestedValuesWitness::from_witness(&witness_values)?;
+    let recovered_witness = derived_bytes32_tr_storage::Bytes32TrStorageWitness::from_witness(&witness_values)?;
     assert_eq!(original_witness, recovered_witness);
 
-    let original_arguments = derived_nested_values::NestedValuesArguments::default();
+    let original_arguments = derived_bytes32_tr_storage::Bytes32TrStorageArguments::default();
 
     let arguments_values = (&original_arguments).into();
-    let recovered_arguments = derived_nested_values::NestedValuesArguments::from_arguments(&arguments_values)?;
+    let recovered_arguments = derived_bytes32_tr_storage::Bytes32TrStorageArguments::from_arguments(&arguments_values)?;
     assert_eq!(original_arguments, recovered_arguments);
 
     Ok(())
@@ -93,12 +89,12 @@ fn test_e2e_behaviour() -> Result<(), String> {
 
 fn test_default() -> Result<(), String> {
     assert_eq!(
-        derived_nested_values::NestedValuesWitness::default(),
-        derived_nested_values::NestedValuesWitness::default()
+        derived_bytes32_tr_storage::Bytes32TrStorageWitness::default(),
+        derived_bytes32_tr_storage::Bytes32TrStorageWitness::default()
     );
     assert_eq!(
-        derived_nested_values::NestedValuesArguments::default(),
-        derived_nested_values::NestedValuesArguments::default()
+        derived_bytes32_tr_storage::Bytes32TrStorageArguments::default(),
+        derived_bytes32_tr_storage::Bytes32TrStorageArguments::default()
     );
     Ok(())
 }
@@ -109,32 +105,14 @@ fn test_e2e_random_behaviour() -> Result<(), String> {
 
         let mut rng = StdRng::seed_from_u64(seed);
 
-        let witness_values = random_witness::<NestedValuesProgram, _>(&mut rng);
-        let witness = derived_nested_values::NestedValuesWitness::from_witness(&witness_values)?;
+        let witness_values = random_witness::<Bytes32TrStorageProgram, _>(&mut rng);
+        let witness = derived_bytes32_tr_storage::Bytes32TrStorageWitness::from_witness(&witness_values)?;
         assert_eq!(witness_values, WitnessValues::from(&witness));
 
-        let arguments_values = random_arguments::<NestedValuesProgram, _>(&mut rng);
-        let arguments = derived_nested_values::NestedValuesArguments::from_arguments(&arguments_values)?;
+        let arguments_values = random_arguments::<Bytes32TrStorageProgram, _>(&mut rng);
+        let arguments = derived_bytes32_tr_storage::Bytes32TrStorageArguments::from_arguments(&arguments_values)?;
         assert_eq!(arguments_values, Arguments::from(&arguments));
     }
-
-    Ok(())
-}
-
-fn test_wrong_list_bound() -> Result<(), String> {
-    let witness = WitnessValues::from(&derived_nested_values::NestedValuesWitness::default());
-    let mut values: std::collections::HashMap<_, _> =
-        witness.iter().map(|(name, value)| (name.clone(), value.clone())).collect();
-
-    // `BOUND` is declared `List<u4, 4>`, but this list is bounded by 8
-    let elements = (0..5).map(|i| Value::from(UIntValue::u4(i).unwrap()));
-    let bound = NonZeroPow2Usize::new(8).unwrap();
-    values.insert(
-        TemplateProgramWitness::witness_from_str("BOUND"),
-        Value::list(elements, ResolvedType::u4(), bound),
-    );
-
-    assert!(derived_nested_values::NestedValuesWitness::from_witness(&WitnessValues::from_map(values)).is_err());
 
     Ok(())
 }

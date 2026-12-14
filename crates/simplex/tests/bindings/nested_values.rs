@@ -1,15 +1,18 @@
 use simplex::include_simf;
 use simplex::elements::{ElementsNetwork, Program, Script};
 use simplex::simplicityhl::elements::secp256k1_zkp::XOnlyPublicKey;
-use simplex::simplicityhl::{Arguments, WitnessValues};
+use simplex::simplicityhl::{Arguments, ResolvedType, TemplateProgramWitness, Value, WitnessNameToValueMap, WitnessValues};
+use simplex::simplicityhl::num::NonZeroPow2Usize;
+use simplex::simplicityhl::types::TypeConstructible;
+use simplex::simplicityhl::value::{UIntValue, ValueConstructible};
 use simplex::fuzz::{random_arguments, random_witness};
 
 #[derive(Clone)]
-pub struct OptionsProgram {
+pub struct NestedValuesProgram {
     program: Program,
 }
-impl OptionsProgram {
-    pub const SOURCE: &'static str = derived_options::OPTIONS_CONTRACT_SOURCE;
+impl NestedValuesProgram {
+    pub const SOURCE: &'static str = derived_nested_values::NESTED_VALUES_CONTRACT_SOURCE;
     #[must_use]
     pub fn new(arguments: impl Into<Arguments>) -> Self {
         Self {
@@ -50,38 +53,39 @@ impl OptionsProgram {
         self.program.get_script_hash(network)
     }
 }
-impl AsRef<Program> for OptionsProgram {
+impl AsRef<Program> for NestedValuesProgram {
     fn as_ref(&self) -> &Program {
         &self.program
     }
 }
-impl AsMut<Program> for OptionsProgram {
+impl AsMut<Program> for NestedValuesProgram {
     fn as_mut(&mut self) -> &mut Program {
         &mut self.program
     }
 }
 
-include_simf!("../../../../crates/simplex/tests/ui_simfs/options.simf", target = "elements");
+include_simf!("../../../../crates/simplex/tests/bindings/nested_values.simf", target = "elements");
 
 fn main() -> Result<(), String> {
     let _ = test_e2e_behaviour()?;
     let _ = test_default()?;
     let _ = test_e2e_random_behaviour()?;
+    let _ = test_wrong_list_bound()?;
 
     Ok(())
 }
 
 fn test_e2e_behaviour() -> Result<(), String> {
-    let original_witness = derived_options::OptionsWitness::default();
+    let original_witness = derived_nested_values::NestedValuesWitness::default();
 
     let witness_values = (&original_witness).into();
-    let recovered_witness = derived_options::OptionsWitness::from_witness(&witness_values)?;
+    let recovered_witness = derived_nested_values::NestedValuesWitness::from_witness(&witness_values)?;
     assert_eq!(original_witness, recovered_witness);
 
-    let original_arguments = derived_options::OptionsArguments::default();
+    let original_arguments = derived_nested_values::NestedValuesArguments::default();
 
     let arguments_values = (&original_arguments).into();
-    let recovered_arguments = derived_options::OptionsArguments::from_arguments(&arguments_values)?;
+    let recovered_arguments = derived_nested_values::NestedValuesArguments::from_arguments(&arguments_values)?;
     assert_eq!(original_arguments, recovered_arguments);
 
     Ok(())
@@ -89,12 +93,12 @@ fn test_e2e_behaviour() -> Result<(), String> {
 
 fn test_default() -> Result<(), String> {
     assert_eq!(
-        derived_options::OptionsWitness::default(),
-        derived_options::OptionsWitness::default()
+        derived_nested_values::NestedValuesWitness::default(),
+        derived_nested_values::NestedValuesWitness::default()
     );
     assert_eq!(
-        derived_options::OptionsArguments::default(),
-        derived_options::OptionsArguments::default()
+        derived_nested_values::NestedValuesArguments::default(),
+        derived_nested_values::NestedValuesArguments::default()
     );
     Ok(())
 }
@@ -105,14 +109,32 @@ fn test_e2e_random_behaviour() -> Result<(), String> {
 
         let mut rng = StdRng::seed_from_u64(seed);
 
-        let witness_values = random_witness::<OptionsProgram, _>(&mut rng);
-        let witness = derived_options::OptionsWitness::from_witness(&witness_values)?;
+        let witness_values = random_witness::<NestedValuesProgram, _>(&mut rng);
+        let witness = derived_nested_values::NestedValuesWitness::from_witness(&witness_values)?;
         assert_eq!(witness_values, WitnessValues::from(&witness));
 
-        let arguments_values = random_arguments::<OptionsProgram, _>(&mut rng);
-        let arguments = derived_options::OptionsArguments::from_arguments(&arguments_values)?;
+        let arguments_values = random_arguments::<NestedValuesProgram, _>(&mut rng);
+        let arguments = derived_nested_values::NestedValuesArguments::from_arguments(&arguments_values)?;
         assert_eq!(arguments_values, Arguments::from(&arguments));
     }
+
+    Ok(())
+}
+
+fn test_wrong_list_bound() -> Result<(), String> {
+    let witness = WitnessValues::from(&derived_nested_values::NestedValuesWitness::default());
+    let mut values: std::collections::HashMap<_, _> =
+        witness.iter().map(|(name, value)| (name.clone(), value.clone())).collect();
+
+    // `BOUND` is declared `List<u4, 4>`, but this list is bounded by 8
+    let elements = (0..5).map(|i| Value::from(UIntValue::u4(i).unwrap()));
+    let bound = NonZeroPow2Usize::new(8).unwrap();
+    values.insert(
+        TemplateProgramWitness::witness_from_str("BOUND"),
+        Value::list(elements, ResolvedType::u4(), bound),
+    );
+
+    assert!(derived_nested_values::NestedValuesWitness::from_witness(&WitnessValues::from_map(values)).is_err());
 
     Ok(())
 }
