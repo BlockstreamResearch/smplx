@@ -8,6 +8,13 @@ use crate::config::INIT_CONFIG;
 
 pub const SIMPLEX_CRATE_NAME: &str = "smplx-std";
 
+const MANIFEST_PATH: &str = "Cargo.toml";
+const LIB_RS_PATH: &str = "src/lib.rs";
+const TEST_RS_PATH: &str = "tests/p2pk_test.rs";
+const P2PK_SIMF_PATH: &str = "simf/p2pk.simf";
+const GITIGNORE_PATH: &str = ".gitignore";
+const GITIGNORE_ENTRIES: [&str; 3] = ["src/artifacts", "fuzz-failures/", "deps/"];
+
 pub struct Init;
 
 impl Init {
@@ -19,13 +26,34 @@ impl Init {
     /// default, Elements.
     ///
     /// # Errors
-    /// Returns a `CommandError` if creating directories, writing project files, or fetching the latest crate version from `crates.io` fails.
+    /// Returns a `CommandError` if a file to generate already exists, or if creating directories,
+    /// writing project files, or fetching the latest crate version from `crates.io` fails.
     pub fn run(smplx_conf_path: impl AsRef<Path>, target: Option<TargetKind>) -> Result<(), CommandError> {
+        Self::check_files_absent(smplx_conf_path.as_ref())?;
         Self::generate_lib_inplace(&smplx_conf_path, target.unwrap_or_default())?;
 
         Self::fill_simplex_toml(smplx_conf_path, target)?;
 
         Ok(())
+    }
+
+    /// Checks that none of the files to generate exists, so nothing is overwritten. An existing
+    /// `.gitignore` gets the missing entries appended instead.
+    fn check_files_absent(config_path: &Path) -> Result<(), InitError> {
+        let pwd = config_path
+            .parent()
+            .ok_or_else(|| InitError::ResolveParent(config_path.to_path_buf()))?;
+
+        let existing = [MANIFEST_PATH, LIB_RS_PATH, TEST_RS_PATH, P2PK_SIMF_PATH]
+            .into_iter()
+            .map(|path| pwd.join(path))
+            .chain(std::iter::once(config_path.to_path_buf()))
+            .find(|path| path.exists());
+
+        match existing {
+            Some(path) => Err(InitError::FileExists(path)),
+            None => Ok(()),
+        }
     }
 
     fn fill_simplex_toml(config_path: impl AsRef<Path>, target: Option<TargetKind>) -> Result<(), InitError> {
@@ -100,19 +128,18 @@ fn main() {
     jet::bip_0340_verify((param::PUBLIC_KEY, jet::sig_all_hash()), witness::SIGNATURE)
 }"
         };
-        let default_gitignore_file_content: &[u8] = { b"src/artifacts\nfuzz-failures/\ndeps/\n" };
 
-        let manifest_path = pwd.join("Cargo.toml");
-        let lib_rs_path = pwd.join("src/lib.rs");
-        let p2pk_simf_content = pwd.join("simf/p2pk.simf");
-        let test_rs_path = pwd.join("tests/p2pk_test.rs");
-        let gitignore_path = pwd.join(".gitignore");
+        let manifest_path = pwd.join(MANIFEST_PATH);
+        let lib_rs_path = pwd.join(LIB_RS_PATH);
+        let p2pk_simf_content = pwd.join(P2PK_SIMF_PATH);
+        let test_rs_path = pwd.join(TEST_RS_PATH);
+        let gitignore_path = pwd.join(GITIGNORE_PATH);
 
         Self::write_to_file(manifest_path, manifest.to_string())?;
         Self::write_to_file(&lib_rs_path, default_lib_rs_file_content)?;
         Self::write_to_file(&test_rs_path, default_test_file_content)?;
         Self::write_to_file(&p2pk_simf_content, default_p2pk_simf_file_content)?;
-        Self::write_to_file(&gitignore_path, default_gitignore_file_content)?;
+        Self::update_gitignore(&gitignore_path)?;
 
         Self::execute_cargo_fmt(lib_rs_path)?;
 
@@ -162,9 +189,8 @@ fn main() {
         .map_err(|e| InitError::CreateDirs(e, path.to_path_buf()))?;
 
         let mut file = OpenOptions::new()
-            .create(true)
+            .create_new(true)
             .write(true)
-            .truncate(true)
             .open(path)
             .map_err(|e| InitError::OpenFile(e, path.to_path_buf()))?;
         file.write_all(content.as_ref())
@@ -173,6 +199,35 @@ fn main() {
             .map_err(|e| InitError::WriteToFile(e, path.to_path_buf()))?;
 
         Ok(())
+    }
+
+    /// Appends the entries `.gitignore` doesn't have yet, creating the file if needed.
+    fn update_gitignore(path: &Path) -> Result<(), InitError> {
+        let mut content = match fs::read_to_string(path) {
+            Ok(content) => content,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(err) => return Err(InitError::OpenFile(err, path.to_path_buf())),
+        };
+
+        let missing: Vec<&str> = GITIGNORE_ENTRIES
+            .into_iter()
+            .filter(|entry| !content.lines().any(|line| line.trim() == *entry))
+            .collect();
+
+        if missing.is_empty() {
+            return Ok(());
+        }
+
+        if !content.is_empty() && !content.ends_with('\n') {
+            content.push('\n');
+        }
+
+        for entry in missing {
+            content.push_str(entry);
+            content.push('\n');
+        }
+
+        fs::write(path, content).map_err(|e| InitError::WriteToFile(e, path.to_path_buf()))
     }
 
     #[allow(clippy::unnecessary_wraps)]
@@ -191,6 +246,8 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    use crate::config::CONFIG_FILENAME;
+
     use super::*;
 
     #[test]
@@ -204,6 +261,37 @@ mod tests {
                 .get("project")
                 .is_none()
         );
+    }
+
+    #[test]
+    fn existing_project_files_are_not_overwritten() {
+        let dir = std::env::temp_dir().join(format!("smplx-init-existing-{}", std::process::id()));
+        let manifest = dir.join(MANIFEST_PATH);
+
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(&manifest, "[package]").unwrap();
+
+        let result = Init::run(dir.join(CONFIG_FILENAME), None);
+        let content = fs::read_to_string(&manifest).unwrap();
+        fs::remove_dir_all(&dir).unwrap();
+
+        assert!(matches!(
+            result,
+            Err(CommandError::Init(InitError::FileExists(path))) if path == manifest
+        ));
+        assert_eq!(content, "[package]");
+    }
+
+    #[test]
+    fn missing_gitignore_entries_are_appended() {
+        let path = std::env::temp_dir().join(format!("smplx-init-gitignore-{}", std::process::id()));
+
+        fs::write(&path, "target/\ndeps/").unwrap();
+        Init::update_gitignore(&path).unwrap();
+        let content = fs::read_to_string(&path).unwrap();
+        fs::remove_file(&path).unwrap();
+
+        assert_eq!(content, "target/\ndeps/\nsrc/artifacts\nfuzz-failures/\n");
     }
 
     #[test]

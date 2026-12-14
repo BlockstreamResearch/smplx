@@ -19,28 +19,21 @@ impl Install {
     /// Installs all git-based dependencies into the project's [`DEFAULT_DEPENDENCY_DIR`] directory.
     /// The dependency directory is resolved relative to `root_dir`.
     ///
-    /// Clones each dependency declared in [`DEFAULT_DEPENDENCY_DIR`] that specifies a `git` source,
-    /// then reports which repositories were installed.
+    /// Clones each `git` dependency of the project, and of every package the project depends on
+    /// through `git` or `path`, then reports which repositories were installed.
     ///
     /// # Errors
     ///
     /// Returns a [`CommandError`] if:
     /// - The [`DEFAULT_DEPENDENCY_DIR`] directory cannot be created (e.g. permission denied).
+    /// - A `path` dependency doesn't exist.
     /// - Any repository fails to clone or install.
     pub fn run(root_dir: &Path, deps: &DependencyConfig) -> Result<(), CommandError> {
         let mut installed_repos = Vec::<PathBuf>::new();
 
         let deps_dir = root_dir.join(DEFAULT_DEPENDENCY_DIR);
 
-        if deps
-            .inner
-            .values()
-            .any(|dependency| matches!(dependency, Dependency::Git { .. }))
-        {
-            fs::create_dir_all(&deps_dir)?;
-        }
-
-        Self::install_repos(deps, &deps_dir, &mut installed_repos)?;
+        Self::install_repos(root_dir, deps, &deps_dir, &mut installed_repos)?;
         let installed_repos = InstalledRepos(installed_repos);
 
         if installed_repos.0.is_empty() {
@@ -52,8 +45,10 @@ impl Install {
         Ok(())
     }
 
-    /// Installs `deps` and, transitively, the dependencies declared by each installed repository.
+    /// Installs `deps` of the package at `root_dir` and, transitively, the dependencies declared by
+    /// each installed repository and each `path` dependency.
     fn install_repos(
+        root_dir: &Path,
         deps: &DependencyConfig,
         deps_dir: &Path,
         installed_repos: &mut Vec<PathBuf>,
@@ -61,14 +56,15 @@ impl Install {
         let mut visited = HashSet::<PathBuf>::new();
         let mut pending = VecDeque::<PathBuf>::new();
 
-        Self::install_direct_deps(deps, deps_dir, &mut visited, &mut pending, installed_repos)?;
+        Self::install_direct_deps(deps, root_dir, deps_dir, &mut visited, &mut pending, installed_repos)?;
 
-        while let Some(repo_dir) = pending.pop_front() {
-            let config_path = Config::get_path(&repo_dir)?;
+        while let Some(package_dir) = pending.pop_front() {
+            let config_path = Config::get_path(&package_dir)?;
             let loaded_config = Config::load(config_path)?;
 
             Self::install_direct_deps(
                 &loaded_config.dependencies,
+                &package_dir,
                 deps_dir,
                 &mut visited,
                 &mut pending,
@@ -79,9 +75,11 @@ impl Install {
         Ok(())
     }
 
-    /// Installs the git dependencies listed directly in `deps` that are not yet `visited`.
+    /// Installs the git dependencies listed directly in `deps` of the package at `package_dir`, and
+    /// queues every dependency not yet `visited`, so its own dependencies are installed too.
     fn install_direct_deps(
         deps: &DependencyConfig,
+        package_dir: &Path,
         deps_dir: &Path,
         visited: &mut HashSet<PathBuf>,
         pending: &mut VecDeque<PathBuf>,
@@ -94,7 +92,17 @@ impl Install {
                     reference,
                     package,
                 } => (url, reference, package),
-                Dependency::Path(_) => continue,
+                Dependency::Path(path) => {
+                    let path_dir = package_dir.join(path);
+                    let path_dir =
+                        fs::canonicalize(&path_dir).map_err(|err| InstallError::PathDependency(err, path_dir))?;
+
+                    if visited.insert(path_dir.clone()) {
+                        pending.push_back(path_dir);
+                    }
+
+                    continue;
+                }
             };
 
             let hashed_dir =
@@ -106,6 +114,8 @@ impl Install {
             if !visited.insert(target_dir.clone()) {
                 continue;
             }
+
+            fs::create_dir_all(deps_dir).map_err(|err| InstallError::DepsDir(err, deps_dir.to_path_buf()))?;
 
             Self::clone_repo(
                 git_repo_url,
@@ -488,7 +498,7 @@ mod tests {
         let deps =
             DependencyConfig::from_source(&format!("[dependencies]\nmissing = {{ git = \"{url}\" }}\n")).unwrap();
 
-        assert!(Install::install_repos(&deps, &deps_dir, &mut Vec::new()).is_err());
+        assert!(Install::install_repos(&root, &deps, &deps_dir, &mut Vec::new()).is_err());
         assert_eq!(
             fs::read_dir(&deps_dir).unwrap().count(),
             0,
@@ -514,7 +524,7 @@ mod tests {
         fs::create_dir_all(target_dir.join(".git")).unwrap();
 
         assert!(matches!(
-            Install::install_repos(&deps, &deps_dir, &mut Vec::new()),
+            Install::install_repos(&root, &deps, &deps_dir, &mut Vec::new()),
             Err(InstallError::Incomplete(path)) if path == target_dir
         ));
         assert!(target_dir.join(".git").is_dir(), "nothing is removed");
@@ -540,7 +550,7 @@ mod tests {
         fs::create_dir_all(&deps_dir).unwrap();
 
         assert!(matches!(
-            Install::install_repos(&deps, &deps_dir, &mut Vec::new()),
+            Install::install_repos(&root, &deps, &deps_dir, &mut Vec::new()),
             Err(InstallError::MissingConfig(_))
         ));
         assert_eq!(fs::read_dir(&deps_dir).unwrap().count(), 0);
@@ -569,7 +579,7 @@ mod tests {
             .unwrap();
             let mut installed_repos = Vec::new();
 
-            Install::install_repos(&deps, &root.join("deps"), &mut installed_repos).unwrap();
+            Install::install_repos(&root, &deps, &root.join("deps"), &mut installed_repos).unwrap();
 
             assert_eq!(
                 fs::read_to_string(installed_repos[0].join(smplx_build::CONFIG_FILENAME)).unwrap(),
@@ -603,9 +613,39 @@ mod tests {
         fs::create_dir_all(&deps_dir).unwrap();
 
         let mut installed_repos = Vec::new();
-        Install::install_repos(&deps, &deps_dir, &mut installed_repos).unwrap();
+        Install::install_repos(&root, &deps, &deps_dir, &mut installed_repos).unwrap();
 
         assert_eq!(installed_repos.len(), 2);
+
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn git_dependencies_of_path_dependencies_are_installed() {
+        let root = std::env::temp_dir().join(format!("smplx-install-path-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+
+        let url = format!("file://{}", root.join("a").display());
+        init_repo(&root.join("a"), "");
+
+        // The project depends on `lib` by path, and `lib` on `a` by git
+        let lib = root.join("project").join("lib");
+        fs::create_dir_all(&lib).unwrap();
+        fs::write(
+            lib.join(smplx_build::CONFIG_FILENAME),
+            format!("[dependencies]\na = {{ git = \"{url}\" }}\n"),
+        )
+        .unwrap();
+
+        let project = root.join("project");
+        let deps = DependencyConfig::from_source("[dependencies]\nlib = { path = \"lib\" }\n").unwrap();
+        let deps_dir = project.join("deps");
+
+        let mut installed_repos = Vec::new();
+        Install::install_repos(&project, &deps, &deps_dir, &mut installed_repos).unwrap();
+
+        assert_eq!(installed_repos.len(), 1);
+        assert!(installed_repos[0].starts_with(&deps_dir));
 
         fs::remove_dir_all(root).unwrap();
     }
