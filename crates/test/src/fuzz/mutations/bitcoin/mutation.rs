@@ -14,7 +14,10 @@ use crate::fuzz::target::FuzzTarget;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BitcoinMutation {
     /// Appends an attacker input of `amount` and an attacker output paying it out.
-    AddInput { amount: u64 },
+    AddInput {
+        /// The amount of the new input and output.
+        amount: u64,
+    },
 }
 
 impl BitcoinMutation {

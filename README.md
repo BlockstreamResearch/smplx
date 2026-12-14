@@ -164,14 +164,45 @@ Bitcoin has no assets, issuance, or confidential transactions, and Bitcoin contr
 
 Simplex CLI provides the following commands:
 
-- `simplex init` - Initializes a new Simplex project. Provide the `--target` flag to target `elements` or `bitcoin`. Without the flag, the project targets Elements.
-- `simplex config` - Prints the current config.
-- `simplex install <dep>` - Installs SimplicityHL dependencies. Without a `<dep>` provided, installs everything listed in the `[dependencies]` config section. With one or more `<dep>` arguments, appends new entries to the config and then installs everything. The bare name `std` pins the latest `SimplicityHL` [standard library](https://github.com/BlockstreamResearch/simplicityhl-std) release.
-- `simplex build` - Generates simplicity artifacts.
-- `simplex regtest` - Spins up a local node and Electrs indexer for the project's target: `elementsd` and `electrs` on Elements, `bitcoind-simplicity` and `electrs-bitcoin` on Bitcoin. Provide the `--target` flag to override the config. Without `auto_mine` or `block_time` (or the `--auto-mine` and `--block-time` flags), only transactions sent through Simplex get mined.
-- `simplex test` - Runs Simplex unit, integration, and fuzz tests. Provide a `--unit` flag to run only unit tests, or a `--fuzz` flag to run fuzz tests.
-- `simplex clean` - Cleans up generated artifacts. Add `--all` to also remove installed dependencies.
-- `simplex fmt` - Formats SimplicityHL files according to the specified `simfmt.toml` or default [configuration](https://github.com/BlockstreamResearch/simfmt/blob/master/simfmt.toml).  
+- **`simplex init`**
+
+Initializes a new Simplex project. Provide the `--target` flag to target `elements` or `bitcoin`. Without the flag, the project targets Elements by default.
+
+- **`simplex config`**
+
+Prints the current config.
+
+- **`simplex install <dep>`**
+
+Installs SimplicityHL dependencies. Without a `<dep>` provided, installs everything listed in the `[dependencies]` config section. With one or more `<dep>` arguments, appends new entries to the config and then installs everything.
+
+The bare name `std` references the latest `SimplicityHL` [standard library](https://github.com/BlockstreamResearch/simplicityhl-std) release.
+
+- **`simplex build`**
+
+Generates simplicity artifacts: compiles the contracts selected in `[build]` for the project's target and writes their Rust bindings to `out_dir`.
+
+Unstable SimplicityHL features, such as `imports`, must be enabled in `[build] unstable_features`. The project and its dependencies are flattened into one program, so a feature enabled by any package applies to the whole project.
+
+- **`simplex regtest`**
+
+Spins up a local node and Electrs indexer for the project's target: `elementsd` and `electrs` on Elements, `bitcoind-simplicity` and `electrs-bitcoin` on Bitcoin.
+
+Provide the `--target` flag to override the config. Without `auto_mine` or `block_time` (or the `--auto-mine` and `--block-time` flags), only transactions sent through Simplex get mined.
+
+- **`simplex test`**
+
+Runs Simplex unit, integration, and fuzz tests. By default, runs the `#[simplex::test]` integration tests and the `#[simplex::unit]` tests. Provide a `--unit` flag to run only unit tests, a `--fuzz` flag to run only `#[simplex::fuzz]` tests, or `--no-simplex` to run plain Rust tests.
+
+Each integration test gets its own regtest node, or uses the network set in `[test.esplora]`. Unit and fuzz tests execute programs locally on the Bit Machine, without a node. Add `-v` or `-vv` to log program execution.
+
+- **`simplex clean`**
+
+Cleans up generated artifacts. Add `--all` to also remove installed dependencies.
+
+- **`simplex fmt`**
+
+Formats SimplicityHL files according to the specified `simfmt.toml` or default [configuration](https://github.com/BlockstreamResearch/simfmt/blob/master/simfmt.toml).
 
 To view the available options, run the help command:
 

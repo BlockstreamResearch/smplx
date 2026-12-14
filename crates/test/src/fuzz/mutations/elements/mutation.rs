@@ -18,9 +18,19 @@ const FRESH_ASSET_PERCENT: u32 = 50;
 pub enum ElementsMutation {
     /// Pays output `output` in `asset`. An attacker input of `asset` and an attacker output
     /// taking the leftover amount are appended, so the transaction stays balanced.
-    SwapAsset { output: usize, asset: AssetId },
+    SwapAsset {
+        /// The output index.
+        output: usize,
+        /// The new asset.
+        asset: AssetId,
+    },
     /// Appends an attacker input of `amount` of `asset` and an attacker output paying it out.
-    AddInput { asset: AssetId, amount: u64 },
+    AddInput {
+        /// The asset of the new input and output.
+        asset: AssetId,
+        /// The amount of the new input and output.
+        amount: u64,
+    },
 }
 
 impl ElementsMutation {

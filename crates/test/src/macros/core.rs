@@ -3,6 +3,8 @@ use syn::parse::Parser;
 
 use crate::TEST_ENV_NAME;
 
+/// The name suffix of `#[simplex::test]` tests, or with `fuzz` or `unit`, of `#[simplex::fuzz]` or
+/// `#[simplex::unit]` tests. `simplex test` selects tests by the suffix.
 #[macro_export]
 macro_rules! smplx_test_marker {
     () => {
@@ -16,8 +18,11 @@ macro_rules! smplx_test_marker {
     };
 }
 
+/// The name suffix of `#[simplex::test]` tests.
 pub const SMPLX_TEST_MARKER: &str = smplx_test_marker!();
+/// The name suffix of `#[simplex::fuzz]` tests.
 pub const SMPLX_FUZZ_MARKER: &str = smplx_test_marker!(fuzz);
+/// The name suffix of `#[simplex::unit]` tests.
 pub const SMPLX_UNIT_MARKER: &str = smplx_test_marker!(unit);
 
 type AttributeArgs = syn::punctuated::Punctuated<syn::Meta, syn::Token![,]>;

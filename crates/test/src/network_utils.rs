@@ -3,16 +3,24 @@ use smplx_sdk::target::Target;
 
 use crate::error::NetworkUtilsError;
 
+/// Mines blocks on a regtest node with RPC access. Tests get one from
+/// [`TestContext::get_network_utils`](crate::TestContext::get_network_utils).
 pub struct NetworkUtils<T: Target> {
     rpc: NodeRpc<T>,
     esplora: EsploraProvider<T>,
 }
 
 impl<T: Target> NetworkUtils<T> {
+    /// Takes the node RPC and the Esplora that indexes the node.
     pub fn new(rpc: NodeRpc<T>, esplora: EsploraProvider<T>) -> Self {
         Self { rpc, esplora }
     }
 
+    /// Mines blocks until the tip reaches `target_height`, then waits up to 5 seconds for Esplora to
+    /// index them. Does nothing when the tip is already there.
+    ///
+    /// # Errors
+    /// Returns a [`NetworkUtilsError`] when a request fails or Esplora falls behind.
     pub fn mine_until_height(&self, target_height: u64) -> Result<(), NetworkUtilsError> {
         let current_height = self.rpc.height().map_err(ProviderError::from)?;
 

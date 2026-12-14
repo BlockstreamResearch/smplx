@@ -1,3 +1,9 @@
+//! The library Simplex projects depend on, as `smplx-std`, imported as `simplex`.
+//!
+//! The library re-exports the SDK, the `include_simf!` macro and, with the default `test` feature,
+//! the test framework. The per-target types live in [`elements`] and [`bitcoin`].
+#![warn(missing_docs)]
+
 pub use either;
 pub use rand;
 pub use rand_core;

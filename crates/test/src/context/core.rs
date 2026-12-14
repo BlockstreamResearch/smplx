@@ -31,7 +31,9 @@ pub use sealed::ContextMode;
 mod sealed {
     use smplx_sdk::target::Target;
 
+    /// The mode of a [`TestContext`](crate::TestContext). Only this crate implements the trait.
     pub trait ContextMode {
+        /// The target the mode runs on.
         type Target: Target;
     }
 }

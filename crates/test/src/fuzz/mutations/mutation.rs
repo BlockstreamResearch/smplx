@@ -11,13 +11,30 @@ use super::MutationTrait;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Mutation<T: FuzzTarget> {
     /// Transfers `amount` from output `from` to output `to`, e.g. of the same asset.
-    TransferValue { from: usize, to: usize, amount: u64 },
+    TransferValue {
+        /// The output losing `amount`.
+        from: usize,
+        /// The output gaining `amount`.
+        to: usize,
+        /// The amount moved.
+        amount: u64,
+    },
     /// Sets the transaction's locktime.
     SetLocktime(T::LockTime),
     /// Sets the sequence of input `input`.
-    SetSequence { input: usize, sequence: T::Sequence },
+    SetSequence {
+        /// The input index.
+        input: usize,
+        /// The new sequence.
+        sequence: T::Sequence,
+    },
     /// Appends an attacker output with `amount` taken from output `from`.
-    AddOutput { from: usize, amount: u64 },
+    AddOutput {
+        /// The output losing `amount`.
+        from: usize,
+        /// The amount of the new output.
+        amount: u64,
+    },
     /// Swaps two inputs.
     SwapInputs(usize, usize),
     /// Swaps two outputs.
