@@ -30,8 +30,8 @@ impl DependencyArg {
     /// Accepted forms:
     /// - `std`: Shorthand for [`STD_URL`], pinned to its latest release tag.
     /// - `<source>`: The alias is derived from the last path segment of the source,
-    ///   with a trailing `.git` stripped.
-    /// - `<alias>=<source>`: Both parts must be non-empty.
+    ///   with a trailing `.git` stripped, and turned into an identifier (`my-lib` becomes `my_lib`).
+    /// - `<alias>=<source>`: Both parts must be non-empty, and the alias must be an identifier.
     ///
     /// The source is then classified as [`Source::Git`] or [`Source::Path`] based on
     /// its scheme or `.git` suffix.
@@ -40,6 +40,7 @@ impl DependencyArg {
     /// - `TomlEditError::MalformedDep`: If `raw` contains `=` but either side is empty,
     ///   or if the alias cannot be derived from the source (e.g. the source contains
     ///   no non-empty path segment).
+    /// - `TomlEditError::InvalidAlias`: If the given alias isn't an identifier, or is a keyword.
     /// - `TomlEditError::RemoteTags` / `TomlEditError::NoTags`: If `raw` is `std` and
     ///   its latest tag cannot be resolved.
     pub(super) fn parse(raw: &str) -> Result<Self, TomlEditError> {
@@ -48,7 +49,7 @@ impl DependencyArg {
         }
 
         let (alias, source_str) = match raw.split_once('=') {
-            Some((a, s)) if !a.is_empty() && !s.is_empty() => (a.to_owned(), s),
+            Some((a, s)) if !a.is_empty() && !s.is_empty() => (Self::check_alias(a)?, s),
             Some(_) => return Err(TomlEditError::MalformedDep(raw.to_owned())),
             None => (Self::derive_alias(raw)?, raw),
         };
@@ -168,7 +169,8 @@ impl DependencyArg {
     }
 
     /// Derives a default alias from a source string by taking its last non-empty
-    /// path segment and stripping a trailing `.git`.
+    /// path segment and stripping a trailing `.git`. Characters other than ASCII letters, digits
+    /// and `_` become `_`, a `_` goes before a leading digit and after a keyword.
     ///
     /// # Errors
     /// - `TomlEditError::MalformedDep`: If `source` contains no non-empty path segment
@@ -179,7 +181,33 @@ impl DependencyArg {
             .find(|s| !s.is_empty())
             .ok_or_else(|| TomlEditError::MalformedDep(source.to_owned()))?;
 
-        Ok(last.trim_end_matches(".git").to_owned())
+        let mut alias: String = last
+            .trim_end_matches(".git")
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+            .collect();
+
+        if alias.is_empty() || alias.starts_with(|c: char| c.is_ascii_digit()) {
+            alias.insert(0, '_');
+        }
+
+        if simplicityhl::lexer::is_keyword(&alias) {
+            alias.push('_');
+        }
+
+        Ok(alias)
+    }
+
+    /// Returns `alias` if `simplex build` accepts the alias: an ASCII identifier that isn't a keyword.
+    fn check_alias(alias: &str) -> Result<String, TomlEditError> {
+        let is_identifier = alias.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+            && alias.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+
+        if !is_identifier || simplicityhl::lexer::is_keyword(alias) {
+            return Err(TomlEditError::InvalidAlias(alias.to_owned()));
+        }
+
+        Ok(alias.to_owned())
     }
 
     /// Classifies a source string as [`Source::Git`] if it carries a recognised
@@ -202,6 +230,33 @@ impl DependencyArg {
             }
         } else {
             Source::Path(s.to_owned())
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn derived_aliases_are_identifiers() {
+        for (source, alias) in [
+            ("https://github.com/org/simplicityhl-std.git", "simplicityhl_std"),
+            ("../libs/my.lib", "my_lib"),
+            ("../2fa", "_2fa"),
+            ("../match", "match_"),
+        ] {
+            assert_eq!(DependencyArg::parse(source).unwrap().alias, alias);
+        }
+    }
+
+    #[test]
+    fn invalid_explicit_aliases_are_rejected() {
+        for raw in ["my-lib=../lib", "2fa=../lib", "crate=../lib"] {
+            assert!(
+                matches!(DependencyArg::parse(raw), Err(TomlEditError::InvalidAlias(_))),
+                "{raw}"
+            );
         }
     }
 }

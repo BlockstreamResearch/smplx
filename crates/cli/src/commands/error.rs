@@ -100,6 +100,9 @@ pub enum CleanError {
 
     #[error("Failed to remove file '{1}': {0}")]
     RemoveFile(std::io::Error, PathBuf),
+
+    #[error("Failed to read the dependency directory '{1}': {0}")]
+    ReadDepsDir(std::io::Error, PathBuf),
 }
 
 #[derive(thiserror::Error, Debug)]

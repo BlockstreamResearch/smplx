@@ -17,7 +17,7 @@ use simplicityhl::source::CanonSourceFile;
 use smplx_sdk::target::TargetKind;
 
 use crate::contract_id::ContractId;
-use crate::macros::codegen::TargetTokens;
+use crate::macros::codegen::{TargetTokens, WitnessStruct};
 use crate::macros::contract_name::ContractName;
 use crate::macros::parse::SimfContent;
 use crate::resolver::ResolvedDependencies;
@@ -191,6 +191,13 @@ impl ArtifactsGenerator {
             self.target.jet_hinter(),
         )
         .map_err(|diags| BuildError::DryRun(diags.to_string()))?;
+
+        let abi_meta = template.generate_abi_meta().map_err(BuildError::DryRun)?;
+        WitnessStruct::check_bindings(&abi_meta).map_err(|err| BuildError::Bindings {
+            path: source.to_path_buf(),
+            message: err.to_string(),
+        })?;
+
         let flattened = TemplateAst::flatten(canon_source_file, &dependency_map, &dependencies.unstable_features)
             .map_err(|diags| BuildError::Flattening(diags.to_string()))?;
 

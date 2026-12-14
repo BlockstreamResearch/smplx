@@ -108,7 +108,7 @@ pub struct TestFlags {
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Args, Clone)]
 pub struct CleanFlags {
-    /// Also remove installed dependencies (`deps` directory).
+    /// Also remove the dependencies installed in the `deps` directory.
     #[arg(long = "all")]
     pub remove_all: bool,
 }

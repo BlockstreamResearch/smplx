@@ -237,6 +237,16 @@ impl ArtifactsResolver {
         Some(PathBuf::from(dir_name))
     }
 
+    /// Tells whether `dir_name` has the `<repo>-<hash>` form of [`Self::generate_hashed_repo_path`].
+    #[must_use]
+    pub fn is_hashed_repo_dir(dir_name: &str) -> bool {
+        dir_name.rsplit_once('-').is_some_and(|(repo_name, hash)| {
+            !repo_name.is_empty()
+                && hash.len() == BASE58_U64_LEN
+                && hash.bytes().all(|byte| BASE58_ALPHABET.contains(&byte))
+        })
+    }
+
     /// Resolves `.` and `..` without touching the filesystem, as `path` may not exist yet.
     pub(crate) fn normalize(path: &Path) -> PathBuf {
         let mut normalized = PathBuf::new();
@@ -283,6 +293,18 @@ mod tests {
     use simplicityhl::UnstableFeature;
 
     use super::*;
+
+    #[test]
+    fn hashed_repo_dirs_are_recognized() {
+        let dir =
+            ArtifactsResolver::generate_hashed_repo_path("https://github.com/org/my-lib.git", None, None).unwrap();
+
+        assert!(ArtifactsResolver::is_hashed_repo_dir(dir.to_str().unwrap()));
+
+        for name in ["merkle", "my-lib", "-11111111111", "my-lib-0OIl1111111"] {
+            assert!(!ArtifactsResolver::is_hashed_repo_dir(name), "{name}");
+        }
+    }
 
     #[test]
     fn out_dir_cannot_hold_the_project_or_overlap_its_sources() {

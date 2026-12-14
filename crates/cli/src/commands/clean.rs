@@ -15,7 +15,9 @@ pub struct DeletedItems(Vec<PathBuf>);
 impl Clean {
     /// Cleans up generated artifacts from the project.
     ///
-    /// Resolves which directories to remove based on `flags` and deletes them.
+    /// With `flags.remove_all`, also removes the repositories `simplex install` placed in
+    /// [`DEFAULT_DEPENDENCY_DIR`], keeping anything else there, such as `path` libraries. The
+    /// directory itself is removed once empty.
     ///
     /// # Errors
     /// Returns a `CommandError` if the artifacts directory cannot be resolved
@@ -25,17 +27,55 @@ impl Clean {
             .map_err(|err| CleanError::ResolveOutDir(err.to_string()))?;
 
         let mut to_remove = vec![artifacts_dir];
+        let mut deps_dir = None;
+
         if flags.remove_all {
-            let deps_dir = ArtifactsResolver::resolve_local_dir(root_dir, &DEFAULT_DEPENDENCY_DIR)
+            let dir = ArtifactsResolver::resolve_local_dir(root_dir, &DEFAULT_DEPENDENCY_DIR)
                 .map_err(|err| CleanError::ResolveOutDir(err.to_string()))?;
 
-            to_remove.push(deps_dir);
+            to_remove.extend(Self::installed_repos(&dir)?);
+            deps_dir = Some(dir);
         }
 
-        let deleted = Self::delete_files(&to_remove)?;
+        let mut deleted = Self::delete_files(&to_remove)?;
+
+        if let Some(dir) = deps_dir
+            && Self::is_empty_dir(&dir)
+        {
+            fs::remove_dir(&dir).map_err(|e| CleanError::RemoveOutDir(e, dir.clone()))?;
+            deleted.0.push(dir);
+        }
+
         println!("Deleted files: {deleted}");
 
         Ok(())
+    }
+
+    /// Lists the repositories `simplex install` placed in `deps_dir`, by their hashed names.
+    fn installed_repos(deps_dir: &Path) -> Result<Vec<PathBuf>, CleanError> {
+        if !deps_dir.is_dir() {
+            return Ok(Vec::new());
+        }
+
+        let entries = fs::read_dir(deps_dir).map_err(|e| CleanError::ReadDepsDir(e, deps_dir.to_path_buf()))?;
+        let mut repos = Vec::new();
+
+        for entry in entries {
+            let entry = entry.map_err(|e| CleanError::ReadDepsDir(e, deps_dir.to_path_buf()))?;
+            let path = entry.path();
+
+            if path.is_dir() && ArtifactsResolver::is_hashed_repo_dir(&entry.file_name().to_string_lossy()) {
+                repos.push(path);
+            }
+        }
+
+        repos.sort();
+
+        Ok(repos)
+    }
+
+    fn is_empty_dir(path: &Path) -> bool {
+        fs::read_dir(path).is_ok_and(|mut entries| entries.next().is_none())
     }
 
     fn delete_files(paths: &[PathBuf]) -> Result<DeletedItems, CleanError> {
@@ -74,5 +114,37 @@ impl Display for DeletedItems {
         result.push(']');
 
         write!(f, "{result}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clean_all_keeps_path_libraries_in_deps() {
+        let root = std::env::temp_dir().join(format!("smplx-clean-all-{}", std::process::id()));
+        let deps_dir = root.join(DEFAULT_DEPENDENCY_DIR);
+        let installed = deps_dir.join(
+            ArtifactsResolver::generate_hashed_repo_path("https://github.com/org/my-lib.git", None, None).unwrap(),
+        );
+        let library = deps_dir.join("merkle");
+
+        fs::create_dir_all(&installed).unwrap();
+        fs::create_dir_all(&library).unwrap();
+
+        let flags = CleanFlags { remove_all: true };
+        let result = Clean::run(&root, &BuildConfig::default(), &flags);
+        let (installed_left, library_left) = (installed.exists(), library.exists());
+
+        fs::remove_dir_all(&library).unwrap();
+        Clean::run(&root, &BuildConfig::default(), &flags).unwrap();
+        let deps_dir_left = deps_dir.exists();
+        fs::remove_dir_all(&root).unwrap();
+
+        result.unwrap();
+        assert!(!installed_left);
+        assert!(library_left);
+        assert!(!deps_dir_left);
     }
 }

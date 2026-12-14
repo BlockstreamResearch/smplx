@@ -1,6 +1,6 @@
 use std::fmt::Display;
 
-use quote::quote;
+use quote::{ToTokens, quote};
 
 use simplicityhl::ResolvedType;
 
@@ -60,8 +60,11 @@ impl Display for RustTypeContext {
 impl RustTypeContext {
     fn is_deref_needed(&self) -> bool {
         match self {
-            RustTypeContext::Array | RustTypeContext::Tuple | RustTypeContext::List | RustTypeContext::Root => false,
-            RustTypeContext::EitherLeft | RustTypeContext::EitherRight | RustTypeContext::Option => true,
+            RustTypeContext::Array | RustTypeContext::Tuple | RustTypeContext::Root => false,
+            RustTypeContext::EitherLeft
+            | RustTypeContext::EitherRight
+            | RustTypeContext::Option
+            | RustTypeContext::List => true,
         }
     }
 }
@@ -106,7 +109,7 @@ impl RustType {
             }
             _ => Err(syn::Error::new(
                 proc_macro2::Span::call_site(),
-                "Unsupported type in macro conversions",
+                format!("the type '{ty}' has no Rust bindings"),
             )),
         }
     }
@@ -125,13 +128,13 @@ impl RustType {
             | RustType::Option(_)
             | RustType::List(..) => quote! { Default::default() },
             RustType::U256Array => quote! { [Default::default(); 32] },
-            RustType::Array(element, size) => {
+            RustType::Array(element, _size) => {
                 let element_ty = element.get_default_value();
-                quote! { [#element_ty; #size] }
+                quote! { std::array::from_fn(|_| #element_ty) }
             }
             RustType::Tuple(elements) => {
                 let element_types: Vec<_> = elements.iter().map(RustType::get_default_value).collect();
-                quote! { (#(#element_types),*) }
+                quote! { (#(#element_types,)*) }
             }
             RustType::Either(left, _) => {
                 let left_ty = left.get_default_value();
@@ -156,7 +159,7 @@ impl RustType {
             }
             RustType::Tuple(elements) => {
                 let element_types: Vec<_> = elements.iter().map(RustType::to_type_token_stream).collect();
-                quote! { (#(#element_types),*) }
+                quote! { (#(#element_types,)*) }
             }
             RustType::Either(left, right) => {
                 let left_ty = left.to_type_token_stream();
@@ -235,11 +238,22 @@ impl RustType {
         key_constructor: &proc_macro2::Ident,
     ) -> proc_macro2::TokenStream {
         let initial_arg_name = quote! { value };
+        let expected_type = self.generate_simplicity_type_construction();
         let get_witness_expr_tokens = quote! {
             let witness_name = TemplateProgramWitness::#key_constructor(#witness_name);
             let #initial_arg_name = #args_expr
                 .get(&witness_name)
                 .ok_or_else(|| format!("Missing witness: {}", #witness_name))?;
+            let expected_type = #expected_type;
+
+            if !#initial_arg_name.is_of_type(&expected_type) {
+                return Err(format!(
+                    "Wrong type for {}: expected {}, got {}",
+                    #witness_name,
+                    expected_type,
+                    #initial_arg_name.ty()
+                ));
+            }
         };
         let expand_value_extraction =
             self.generate_value_extraction_from_expr(&initial_arg_name, RustTypeContext::Root);
@@ -293,13 +307,25 @@ impl RustType {
                 quote! { Value::from(UIntValue::U256(U256::from_byte_array(#deref #value_expr))) }
             }
             RustType::Array(element, size) => {
-                let indices: Vec<_> = (0..*size).map(syn::Index::from).collect();
-                let element_conversions: Vec<_> = indices
+                // An owned array can't be moved out of by index, so its elements are destructured
+                let elem_exprs: Vec<_> = match alloc_type {
+                    AllocationType::Copy => (0..*size)
+                        .map(syn::Index::from)
+                        .map(|idx| quote! { #value_expr[#idx] })
+                        .collect(),
+                    AllocationType::Move => (0..*size)
+                        .map(|i| quote::format_ident!("element_{i}").into_token_stream())
+                        .collect(),
+                };
+                let destructuring = match alloc_type {
+                    AllocationType::Copy => quote! {},
+                    AllocationType::Move => quote! { let [#(#elem_exprs),*] = #value_expr; },
+                };
+                let element_conversions: Vec<_> = elem_exprs
                     .iter()
-                    .map(|idx| {
-                        let elem_expr = quote! { #value_expr[#idx] };
+                    .map(|elem_expr| {
                         element.generate_to_simplicity_conversion_inner(
-                            &elem_expr,
+                            elem_expr,
                             alloc_type,
                             Some(RustTypeContext::Array),
                         )
@@ -310,6 +336,7 @@ impl RustType {
 
                 quote! {
                     {
+                        #destructuring
                         let elements = [#(#element_conversions),*];
                         Value::array(elements, #elem_ty_generation)
                     }
@@ -405,7 +432,7 @@ impl RustType {
                 let elem_ty_generation = element.generate_simplicity_type_construction();
                 let iter_expression = match alloc_type {
                     AllocationType::Copy => quote! {
-                        #value_expr.iter().map(|& #iter_tmp_var_name| #element_conversion).collect::<Vec<_>>()
+                        #value_expr.iter().map(|#iter_tmp_var_name| #element_conversion).collect::<Vec<_>>()
                     },
                     AllocationType::Move => quote! {
                         #value_expr.into_iter().map(|#iter_tmp_var_name| #element_conversion).collect::<Vec<_>>()
@@ -500,7 +527,7 @@ impl RustType {
                                 return Err(format!("Wrong tuple length for {}", #context));
                             }
 
-                            (#(#elem_extractions),*)
+                            (#(#elem_extractions,)*)
                         }
                         _ => return Err(format!("Wrong type for {}: expected Tuple", #context)),
                     }

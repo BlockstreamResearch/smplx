@@ -198,7 +198,7 @@ Each integration test gets its own regtest node, or uses the network set in `[te
 
 - **`simplex clean`**
 
-Cleans up generated artifacts. Add `--all` to also remove installed dependencies.
+Cleans up generated artifacts. Add `--all` to also remove installed dependencies. Other directories in `deps`, such as `path` libraries, are kept.
 
 - **`simplex fmt`**
 

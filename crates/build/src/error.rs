@@ -59,6 +59,9 @@ pub enum TomlEditError {
     #[error("malformed dependency `{0}` (expected `<source>` or `<alias>=<source>`)")]
     MalformedDep(String),
 
+    #[error("dependency alias `{0}` must be letters, digits and `_`, not start with a digit, and not be a keyword")]
+    InvalidAlias(String),
+
     #[error("dependency `{0}` already exists")]
     DuplicateAlias(String),
 
@@ -96,6 +99,9 @@ pub enum BuildError {
 
     #[error("Directory '{name}' in '{path}' must be a Rust identifier to become a module of the bindings")]
     InvalidModuleName { name: String, path: PathBuf },
+
+    #[error("'{path}' has no Rust bindings: {message}")]
+    Bindings { path: PathBuf, message: String },
 
     #[error("Failed to extract content from path, err: '{0}'")]
     FailedToExtractContent(io::Error),
