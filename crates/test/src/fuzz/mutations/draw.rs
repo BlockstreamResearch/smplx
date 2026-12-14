@@ -54,6 +54,6 @@ impl<'a, T: FuzzTarget> DrawContext<'a, T> {
             .max()
             .unwrap_or(0);
 
-        self.mutator.draw_amount(largest.max(1), rng)
+        self.draw_amount(largest.max(1), rng)
     }
 }

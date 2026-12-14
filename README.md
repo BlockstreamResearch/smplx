@@ -7,11 +7,11 @@
 
 # Smplx
 
-**A blazingly-fast, ux-first Simplicity development framework for Elements and Bitcoin.**
+**A blazingly-fast, UX-first Simplicity development framework for Elements and Bitcoin.**
 
 ## What
 
-Simplex is a Rust-based, comprehensive development framework for [SimplicityHL](https://github.com/BlockstreamResearch/SimplicityHL) smart contracts, aiming to provide a rich tooling suite for implementing, testing, fuzz testing, and deploying smart contract on [Liquid](https://liquid.net/) and [Bitcoin Signet](https://signet.simplicity-lang.org/).
+Simplex is a Rust-based, comprehensive development framework for [SimplicityHL](https://github.com/BlockstreamResearch/SimplicityHL) smart contracts, aiming to provide a rich tooling suite for implementing, testing, fuzz testing, and deploying smart contracts on [Liquid](https://liquid.net/) and [Bitcoin Signet](https://signet.simplicity-lang.org/).
 
 - CLI for managing Simplicity-based projects.
 - SDK with essential SimplicityHL utilities.
@@ -20,7 +20,7 @@ Simplex is a Rust-based, comprehensive development framework for [SimplicityHL](
 - Extensive framework configuration.
 
 > [!WARNING]
-> The framework is at the early stage of development, unforeseen breaking changes and critical bugs are expected.
+> The framework is at an early stage of development: unforeseen breaking changes and critical bugs are expected.
 
 ## Installation
 
@@ -33,7 +33,7 @@ See the [simplexup manual](simplexup/README.md) for more details.
 
 ## Getting started
 
-Add `smplx-std` dependency to cargo:
+Add the `smplx-std` dependency to Cargo:
 
 ```bash
 cargo add --dev smplx-std
@@ -108,9 +108,9 @@ Where:
 - `lib` (read when the project is a dependency)
   - `targets` - If the project is a library, targets it supports. All by default.
 - `build` (`simplex build` config)
-  - `src_dir` - The simplicity contracts source directory.
+  - `src_dir` - The Simplicity contracts source directory.
   - `simf_files` - A list of glob patterns indicating which contracts are in scope.
-  - `out_dir` - The output directory where contracts artifacts are generated.
+  - `out_dir` - The output directory where contract artifacts are generated.
   - `unstable_features` - The unstable SimplicityHL features the sources require. None by default.
 - `dependencies` (`simplex install` config)
   - The list of SimplicityHL dependencies to install. Each entry uses either `path` or `git` as its source.
@@ -132,10 +132,10 @@ Where:
     - `seed` - The fuzzer random seed.
     - `network` - Network type for local fuzz transactions (`Liquid`, `LiquidTestnet`, `ElementsRegtest`; or `BitcoinRegtest`, `BitcoinSignet` on Bitcoin).
   - `esplora`
-    - `url` - Esplora API endpoint url.
+    - `url` - Esplora API endpoint URL.
     - `network` - Esplora network type (`Liquid`, `LiquidTestnet`, `ElementsRegtest`; or `BitcoinRegtest`, `BitcoinSignet` on Bitcoin).
   - `rpc`
-    - `url` - Node RPC endpoint url.
+    - `url` - Node RPC endpoint URL.
     - `username` - Node RPC username.
     - `password` - Node RPC password.
 
@@ -176,11 +176,11 @@ Prints the current config.
 
 Installs SimplicityHL dependencies. Without a `<dep>` provided, installs everything listed in the `[dependencies]` config section. With one or more `<dep>` arguments, appends new entries to the config and then installs everything.
 
-The bare name `std` references the latest `SimplicityHL` [standard library](https://github.com/BlockstreamResearch/simplicityhl-std) release.
+The bare name `std` references the latest SimplicityHL [standard library](https://github.com/BlockstreamResearch/simplicityhl-std) release.
 
 - **`simplex build`**
 
-Generates simplicity artifacts: compiles the contracts selected in `[build]` for the project's target and writes their Rust bindings to `out_dir`.
+Generates Simplicity artifacts: compiles the contracts selected in `[build]` for the project's target and writes their Rust bindings to `out_dir`.
 
 Unstable SimplicityHL features, such as `imports`, must be enabled in `[build] unstable_features`. The project and its dependencies are flattened into one program, so a feature enabled by any package applies to the whole project.
 
@@ -225,7 +225,7 @@ We are open to any mind-blowing ideas! Please take a look at our [contributing g
 - [x] Fuzz testing for SimplicityHL contracts.
 - [x] Browser compatibility.
 - [x] Bitcoin support.
-- [ ] SDK support for taproot signer and custom descriptors.
+- [ ] SDK support for Taproot signer and custom descriptors.
 - [ ] SimplicityHL contracts static analyzer.
 - [ ] Test coverage reporting.
 - [ ] Local regtest 10x speedup.

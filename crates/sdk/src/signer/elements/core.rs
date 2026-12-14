@@ -51,21 +51,21 @@ impl Signer<Elements> {
         let key_script = Script::new_v0_wpkh(&public_key.wpubkey_hash().expect("the key is compressed"));
 
         // Before the sighash, which panics on an input with a malformed `non_witness_utxo`
-        if pst.inputs().get(input_index).is_some_and(|input| {
-            input
+        if let Some(input) = pst.inputs().get(input_index) {
+            if input
                 .witness_utxo
                 .as_ref()
                 .is_none_or(|utxo| utxo.script_pubkey != key_script)
-        }) {
-            return Err(SignerError::KeyMismatch(input_index));
-        }
+            {
+                return Err(SignerError::KeyMismatch(input_index));
+            }
 
-        if pst.inputs().get(input_index).is_some_and(|input| {
-            input
+            if input
                 .sighash_type
                 .is_some_and(|sighash_type| sighash_type != PsbtSighashType::from(EcdsaSighashType::All))
-        }) {
-            return Err(SignerError::UnsupportedSighashType(input_index));
+            {
+                return Err(SignerError::UnsupportedSighashType(input_index));
+            }
         }
 
         Self::check_spent_outputs(pst)?;
@@ -146,7 +146,6 @@ mod tests {
     #[test]
     fn input_without_witness_utxo_is_a_key_mismatch() {
         let signer = Signer::from_mnemonic(TEST_MNEMONIC, ElementsNetwork::default_regtest());
-
         let mut pst = spend(&signer, 1);
 
         malform(&mut pst, 0);
@@ -177,7 +176,6 @@ mod tests {
     #[test]
     fn malformed_other_input_is_an_error() {
         let signer = Signer::from_mnemonic(TEST_MNEMONIC, ElementsNetwork::default_regtest());
-
         let mut pst = spend(&signer, 2);
 
         malform(&mut pst, 1);

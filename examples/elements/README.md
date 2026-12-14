@@ -27,13 +27,13 @@ In order to see Simplex in action, first run the build command to generate Simpl
 simplex build
 ```
 
-You will see that Simplex has generated a new `artifacts` directory in the `src` directory. Think of these artifacts as "rust typization" helpers for individual simplicity smart contracts in the project.
+You will see that Simplex has generated a new `artifacts` directory in the `src` directory. Think of these artifacts as typed Rust bindings for the individual Simplicity smart contracts in the project.
 
 Please note that this new module gets declared in the `lib.rs` file.
 
 ### Test
 
-Once the artifacts are generated, let's run Simplex test "basic_test" inside `basic_test.rs`:
+Once the artifacts are generated, let's run the Simplex test `basic_test` in `basic_test.rs`:
 
 ```bash
 simplex test basic_test -v
@@ -41,7 +41,7 @@ simplex test basic_test -v
 
 You will see the test passing.
 
-Under the hood, Simplex spins up a local Electrs + Elements regtest, establishes the connection, prefunds the wallet specified in the `simplex.toml`, and runs the test marked via macros `#[simplex::test]`.
+Under the hood, Simplex spins up a local Electrs + Elements regtest, establishes the connection, prefunds the wallet specified in `Simplex.toml`, and runs the tests marked with `#[simplex::test]`.
 
 Check out `confidential_test.rs` to learn how to issue and spend confidential UTXOs!
 
@@ -59,7 +59,7 @@ Unit tests are marked with `#[simplex::unit]` and also run with a regular `simpl
 
 ### Fuzzing
 
-Fuzz tests are essential tools for asserting smart contract invariants and finding logical edge-cases via randomly generated arguments, witness, storage, and transaction topology. They are marked with `#[simplex::fuzz]` and run fully locally without interacting with the node.
+Fuzz tests are essential tools for asserting smart contract invariants and finding logical edge cases via randomly generated arguments, witness, storage, and transaction topology. They are marked with `#[simplex::fuzz]` and run fully locally without interacting with the node.
 
 Run the example fuzz test with the following command:
 
@@ -71,15 +71,15 @@ When a fuzz test finds a failing case, Simplex creates `fuzz-failures/` and save
 
 ### Regtest
 
-If you wish to keep the blockchain's state between the tests, you will need to spin un a local regtest separately:
+If you wish to keep the blockchain's state between the tests, you will need to spin up a local regtest separately:
 
 ```bash
 simplex regtest
 ```
 
-This command sets up the standalone nodes that can be connected to via simplex configuration.
+This command sets up the standalone nodes that tests can connect to through the Simplex configuration.
 
-Update the `simplex.toml` file with the necessary URLs and credentials, then run the test again. You will see that the state gets preserved.
+Update the `Simplex.toml` file with the necessary URLs and credentials, then run the test again. You will see that the state gets preserved.
 
 ## Disclaimer
 

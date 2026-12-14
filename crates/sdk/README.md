@@ -22,7 +22,7 @@ The `provider` feature makes the SDK wasm-incompatible, so disable the feature f
 
 ## Quick Start
 
-Read [simplex/README.md](https://github.com/BlockstreamResearch/smplx/blob/master/README.md).
+Read the [Smplx README](https://github.com/BlockstreamResearch/smplx/blob/master/README.md).
 
 ## Disclaimer
 

@@ -24,21 +24,21 @@ impl Signer<Bitcoin> {
         let key_script = ScriptBuf::new_p2wpkh(&public_key.wpubkey_hash().expect("the key is compressed"));
 
         // Before the sighash, which panics on an input with a malformed `non_witness_utxo`
-        if pst.inputs.get(input_index).is_some_and(|input| {
-            input
+        if let Some(input) = pst.inputs.get(input_index) {
+            if input
                 .witness_utxo
                 .as_ref()
                 .is_none_or(|utxo| utxo.script_pubkey != key_script)
-        }) {
-            return Err(SignerError::KeyMismatch(input_index));
-        }
+            {
+                return Err(SignerError::KeyMismatch(input_index));
+            }
 
-        if pst.inputs.get(input_index).is_some_and(|input| {
-            input
+            if input
                 .sighash_type
                 .is_some_and(|sighash_type| sighash_type != PsbtSighashType::from(EcdsaSighashType::All))
-        }) {
-            return Err(SignerError::UnsupportedSighashType(input_index));
+            {
+                return Err(SignerError::UnsupportedSighashType(input_index));
+            }
         }
 
         let (message, _) = pst

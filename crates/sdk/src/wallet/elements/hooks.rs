@@ -9,6 +9,10 @@ use crate::wallet::hooks::WalletHooks;
 /// Discounted weight of a native input with its signature.
 const NATIVE_INPUT_WEIGHT: usize = 274;
 
+/// The smallest explicit output Elements relays by default: the limit for P2PKH and P2SH (14 for
+/// P2WPKH, 15 for P2TR).
+const DUST_THRESHOLD: u64 = 22;
+
 impl WalletHooks for Elements {
     #[cfg(feature = "provider")]
     fn fetch_utxos(wallet: &Wallet<Elements>) -> Result<Vec<Utxo>, WalletError> {
@@ -62,7 +66,7 @@ impl WalletHooks for Elements {
         if change.blinding_key.is_some() {
             Elements::MIN_FEE
         } else {
-            Elements::DUST_THRESHOLD
+            DUST_THRESHOLD
         }
     }
 

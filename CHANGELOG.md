@@ -16,6 +16,7 @@
 - Removed per-input locktimes, so a transaction has one locktime, set with `set_locktime`.
 - Replaced `check_budget` with `utils::fit_budget`, which pads the witness on Bitcoin when a program costs more than its witness allows.
 - Moved the default fee rate to `Target::DEFAULT_FEE_RATE`, 100 sats/kvb on Elements and 1000 on Bitcoin.
+- Moved `constants::MIN_FEE` to `Target::MIN_FEE`, and removed `constants::DUST_THRESHOLD` and the `LIQUID_*_ASSET_STR` constants.
 - Replaced `EsploraProvider::confirmation_attempts` with `confirmation_timeout`: 15 minutes on Bitcoin signet and 90 seconds on Liquid.
 - Made `Signer::sign_input` reject inputs whose sighash type isn't `SIGHASH_ALL`.
 
@@ -27,9 +28,8 @@
 
 ### fuzz
 
-- Made `Scenario`, `FuzzCase` and `Mutation` generic over the target, with Elements-only mutations in `ElementsMutation` and Bitcoin ones in `BitcoinMutation`.
+- Made `Scenario`, `FuzzCase` and `Mutation` generic over the target, with Elements-only mutations in `ElementsMutation` and Bitcoin ones, which move value to and from the fee in `BitcoinMutation`.
 - Fixed mutations that zeroed blinded outputs, which can't carry a range proof.
-- Added the Bitcoin `TransferToFee` and `TransferFromFee` amount mutations, so a Bitcoin covenant with one output gets amount mutations too.
 
 ### build
 

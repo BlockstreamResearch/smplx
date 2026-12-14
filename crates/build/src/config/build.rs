@@ -1,4 +1,5 @@
 use serde::{Deserialize, Deserializer};
+
 use simplicityhl::UnstableFeature;
 
 use crate::error::BuildError;

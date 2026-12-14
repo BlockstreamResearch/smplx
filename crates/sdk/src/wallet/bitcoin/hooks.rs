@@ -164,6 +164,19 @@ mod tests {
         )
     }
 
+    /// A transaction spending one wallet coin of `amount` to the outputs `outputs`.
+    fn spend(wallet: &Wallet<Bitcoin>, amount: u64, outputs: &[PartialOutput]) -> FinalTransaction {
+        let mut ft = FinalTransaction::new();
+
+        ft.add_input(PartialInput::new(coin(wallet, 0, amount)), Some(NativeSignature::Ecdsa));
+
+        for output in outputs {
+            ft.add_output(output.clone());
+        }
+
+        ft
+    }
+
     fn output_total(tx: &Transaction) -> u64 {
         tx.output.iter().map(|output| output.value.to_sat()).sum()
     }
@@ -216,19 +229,6 @@ mod tests {
             Bitcoin::change_minimum(&PartialOutput::new(wallet.get_address().script_pubkey(), 0)),
             294
         );
-    }
-
-    /// A transaction spending one wallet coin of `amount` to the outputs `outputs`.
-    fn spend(wallet: &Wallet<Bitcoin>, amount: u64, outputs: &[PartialOutput]) -> FinalTransaction {
-        let mut ft = FinalTransaction::new();
-
-        ft.add_input(PartialInput::new(coin(wallet, 0, amount)), Some(NativeSignature::Ecdsa));
-
-        for output in outputs {
-            ft.add_output(output.clone());
-        }
-
-        ft
     }
 
     #[test]

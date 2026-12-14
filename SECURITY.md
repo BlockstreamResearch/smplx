@@ -11,25 +11,21 @@ In your report, please include as much information as you can, including:
 * steps or code for reproducing the vulnerability
 * a proposed patch, if you have one
 
-Also, provide us with a secure means to contact you with any follow up questions we might have.
+Also, provide us with a secure means to contact you with any follow-up questions we might have.
 
 ## Considerations
 
 Please take care not to violate the privacy of users in your report. For example, stack traces or exploit scripts sent to us should never contain private keys or personally identifiable information.
 
-Give us at least one week to investigate the vulnerability you found and up to 90 days to fix the issue. Also, please give us reasonable advanced notice if at any point you intend to disclose the vulnerability to anyone else.
+Give us at least one week to investigate the vulnerability you found and up to 90 days to fix the issue. Also, please give us reasonable advance notice if at any point you intend to disclose the vulnerability to anyone else.
 
-In general, please investigate and report bugs in a way that makes a reasonable, good faith effort not to be disruptive or harmful to us, this software's users, or the users of dependent projects.
+In general, please investigate and report bugs in a way that makes a reasonable, good-faith effort not to be disruptive or harmful to us, this software's users, or the users of dependent projects.
 
 We will take care to inform the maintainers of dependent projects.
 
 ## How to Contact Us
 
-Email security@blockstream.com
-
-## Reporting a Vulnerability
-
-To report security issues send an email to security@blockstream.com (not for support).
+To report security issues, email security@blockstream.com (not for support).
 
 The following keys may be used to communicate sensitive information to developers:
 
@@ -37,9 +33,9 @@ The following keys may be used to communicate sensitive information to developer
 |------|-------------|
 | security@blockstream.com | 1176 542D A98E 71E1 3372 2EF7 4AC8 CC88 6844 A2D6 |
 
-You can import a key by running the following command with that individual’s fingerprint: `gpg --keyserver hkps://keys.openpgp.org --recv-keys "<fingerprint>"` Ensure that you put quotes around fingerprints containing spaces.
+You can import a key by running the following command with its fingerprint: `gpg --keyserver hkps://keys.openpgp.org --recv-keys "<fingerprint>"`. Put quotes around fingerprints containing spaces.
 
-Confirm this PGP key matches https://blockstream.com/pgp.txt
+Confirm that this PGP key matches <https://blockstream.com/pgp.txt>:
 
 ```
 -----BEGIN PGP PUBLIC KEY BLOCK-----

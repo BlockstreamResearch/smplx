@@ -83,8 +83,8 @@ const SIGHASH_ALL: u8 = 0x01;
 /// signature does. `finalize_strict_fee` appends only a fee output, which pays the whole surplus.
 ///
 /// Change below [`Target::MIN_FEE`] (blinded) or the dust limit (explicit) is dropped, and the whole
-/// surplus becomes the fee. The dust limit is [`Target::DUST_THRESHOLD`] on Elements and the limit
-/// of the change script on Bitcoin. Blinded change is kept when it is the only blinded output of a
+/// surplus becomes the fee. The dust limit is 22 sats on Elements and the limit of the change script
+/// on Bitcoin. Blinded change is kept when it is the only blinded output of a
 /// transaction that spends a confidential input, or when the transaction doesn't spend any
 /// confidential input and exactly one other output is blinded.
 /// `finalize_strict_fee` has no change to keep, so it refuses that second transaction instead.
@@ -334,8 +334,8 @@ impl<T: Target> Wallet<T> {
     /// Returns `WalletError::SingleBlindedOutput` as [`Wallet::finalize_strict_fee`] does,
     /// `WalletError::InvalidFeeRate`, `PartialInput`, `FinalTransaction`,
     /// `ConfidentialInputWithoutBlindedOutput`, `NoOutputs` or `TransactionTooSmall` as
-    /// [`Wallet::finalize_strict`] does, and
-    /// `ProgramError::ProgramExecution` if a program rejects the spend.
+    /// [`Wallet::finalize_strict`] does, and `ProgramError::ProgramExecution` if a program rejects
+    /// the spend.
     pub fn estimate_strict_fee(
         tx: &FinalTransaction<T>,
         network: &T::Network,

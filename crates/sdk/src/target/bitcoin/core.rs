@@ -23,7 +23,6 @@ impl Target for Bitcoin {
     const FINAL_SEQUENCE: Sequence = Sequence::MAX;
     const LOCKTIME_SEQUENCE: Sequence = Sequence::ENABLE_LOCKTIME_NO_RBF;
     const MIN_FEE: u64 = 110;
-    const DUST_THRESHOLD: u64 = 330;
     const DEFAULT_FEE_RATE: f32 = 1000.0;
 
     type Network = BitcoinNetwork;
