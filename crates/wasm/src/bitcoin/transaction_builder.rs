@@ -1,7 +1,7 @@
 use std::str::FromStr;
 
 use simplicityhl::simplicity::bitcoin::consensus::encode;
-use simplicityhl::simplicity::bitcoin::{OutPoint, TxOut, Txid};
+use simplicityhl::simplicity::bitcoin::{Amount, OutPoint, TxOut, Txid};
 
 use smplx_sdk::bitcoin::{ChangeOutput, PartialInput, PartialOutput, Utxo};
 use smplx_sdk::target::Bitcoin;
@@ -179,9 +179,13 @@ impl TransactionBuilder {
     /// Adds an output paying `amount_sats` to `script_pubkey_hex`.
     ///
     /// # Errors
-    /// Returns an error if the script cannot be parsed.
+    /// Returns an error if the script cannot be parsed, or if the amount exceeds 21 million bitcoins.
     #[wasm_bindgen(js_name = addOutput)]
     pub fn add_output(&mut self, script_pubkey_hex: &str, amount_sats: u64) -> Result<(), JsError> {
+        if amount_sats > Amount::MAX_MONEY.to_sat() {
+            return Err(JsError::new("output amount must not exceed 21 million bitcoins"));
+        }
+
         let script = GenericTransactionBuilder::<Bitcoin>::script(script_pubkey_hex, "script")?;
 
         self.inner

@@ -17,22 +17,24 @@ impl Signer<Bitcoin> {
         input_index: usize,
         derivation_path: Option<&DerivationPath>,
     ) -> Result<(PublicKey, ecdsa::Signature), SignerError> {
-        let (message, _) = pst
-            .sighash_ecdsa(input_index, sighash_cache)
-            .map_err(|e| SignerError::SighashConstruction(e.to_string()))?;
-
         let private_key = self.get_private_key_at(derivation_path)?;
         let public_key = private_key.public_key(&self.secp);
 
         let key_script = ScriptBuf::new_p2wpkh(&public_key.wpubkey_hash().expect("the key is compressed"));
 
-        if pst.inputs[input_index]
-            .witness_utxo
-            .as_ref()
-            .is_none_or(|utxo| utxo.script_pubkey != key_script)
-        {
+        // Before the sighash, which panics on an input with a malformed `non_witness_utxo`
+        if pst.inputs.get(input_index).is_some_and(|input| {
+            input
+                .witness_utxo
+                .as_ref()
+                .is_none_or(|utxo| utxo.script_pubkey != key_script)
+        }) {
             return Err(SignerError::KeyMismatch(input_index));
         }
+
+        let (message, _) = pst
+            .sighash_ecdsa(input_index, sighash_cache)
+            .map_err(|e| SignerError::SighashConstruction(e.to_string()))?;
 
         let signature = self.secp.sign_ecdsa_low_r(&message, &private_key.inner);
 
@@ -44,8 +46,10 @@ impl Signer<Bitcoin> {
 mod tests {
     use std::str::FromStr;
 
+    use simplicityhl::simplicity::bitcoin::absolute::LockTime;
     use simplicityhl::simplicity::bitcoin::hashes::Hash;
     use simplicityhl::simplicity::bitcoin::secp256k1::{Message, SECP256K1};
+    use simplicityhl::simplicity::bitcoin::transaction::Version;
     use simplicityhl::simplicity::bitcoin::{Amount, EcdsaSighashType, OutPoint, Txid};
 
     use crate::bitcoin::{BitcoinNetwork, FinalTransaction, PartialInput, PartialOutput, Signer, Utxo};
@@ -90,6 +94,25 @@ mod tests {
                 .verify_ecdsa(&Message::from(sighash), &signature, &public_key.inner)
                 .is_ok()
         );
+    }
+
+    #[test]
+    fn input_without_witness_utxo_is_a_key_mismatch() {
+        let signer = Signer::from_mnemonic(TEST_MNEMONIC, BitcoinNetwork::Regtest);
+        let mut psbt = spend(&signer);
+
+        psbt.inputs[0].witness_utxo = None;
+        psbt.inputs[0].non_witness_utxo = Some(Transaction {
+            version: Version::TWO,
+            lock_time: LockTime::ZERO,
+            input: Vec::new(),
+            output: Vec::new(),
+        });
+
+        assert!(matches!(
+            signer.sign_input(&psbt, 0, None),
+            Err(SignerError::KeyMismatch(0))
+        ));
     }
 
     #[test]

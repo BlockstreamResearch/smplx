@@ -101,6 +101,7 @@ impl ProgramHooks for Bitcoin {
         matches!(jet, BitcoinJet::Bip0340Verify | BitcoinJet::CheckSigVerify)
     }
 
+    // Bitcoin's policy rejects annexes, so the padding is an item at the bottom of the stack.
     fn pad_witness_stack(cost: Cost, stack: &mut Vec<Vec<u8>>) -> Result<(), ProgramError> {
         let deficit_wu = Weight::from(cost).to_wu().saturating_sub(witness_budget_wu(stack));
 

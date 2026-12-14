@@ -1,7 +1,7 @@
 #[cfg(feature = "provider")]
 use crate::bitcoin::Utxo;
 use crate::bitcoin::{FinalTransaction, PartialOutput};
-use crate::target::{Bitcoin, Target};
+use crate::target::Bitcoin;
 use crate::wallet::core::{PLACEHOLDER_FEE, Wallet};
 use crate::wallet::error::WalletError;
 use crate::wallet::hooks::WalletHooks;
@@ -35,8 +35,9 @@ impl WalletHooks for Bitcoin {
         Ok(PartialOutput::new(script_pubkey, PLACEHOLDER_FEE))
     }
 
-    fn change_minimum(_change: &PartialOutput) -> u64 {
-        Bitcoin::DUST_THRESHOLD
+    /// The dust limit of the change script, which is higher for legacy scripts than for native ones.
+    fn change_minimum(change: &PartialOutput) -> u64 {
+        change.script_pubkey.minimal_non_dust().to_sat()
     }
 
     fn change_needed(_tx: &FinalTransaction, _change_index: usize) -> bool {
@@ -53,7 +54,7 @@ mod tests {
     use std::collections::HashMap;
 
     use simplicityhl::simplicity::bitcoin::hashes::Hash;
-    use simplicityhl::simplicity::bitcoin::{Address, Block, OutPoint, ScriptBuf, Transaction, Txid};
+    use simplicityhl::simplicity::bitcoin::{Address, Block, OutPoint, PubkeyHash, ScriptBuf, Transaction, Txid};
 
     use crate::bitcoin::{BitcoinNetwork, PartialInput, TxReceipt};
     use crate::provider::{ProviderError, ProviderTrait};
@@ -182,6 +183,18 @@ mod tests {
         let (tx, fee) = wallet.finalize(&ft).unwrap();
 
         assert!(fee >= tx.vsize() as u64, "{fee} sats for {} vB", tx.vsize());
+    }
+
+    #[test]
+    fn change_minimum_is_the_dust_limit_of_the_change_script() {
+        let wallet = Wallet::<Bitcoin>::from_mnemonic(TEST_MNEMONIC, BitcoinNetwork::Regtest);
+        let p2pkh = ScriptBuf::new_p2pkh(&PubkeyHash::from_byte_array([0; 20]));
+
+        assert_eq!(Bitcoin::change_minimum(&PartialOutput::new(p2pkh, 0)), 546);
+        assert_eq!(
+            Bitcoin::change_minimum(&PartialOutput::new(wallet.get_address().script_pubkey(), 0)),
+            294
+        );
     }
 
     #[test]

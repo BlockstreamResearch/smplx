@@ -45,26 +45,112 @@ impl Signer<Elements> {
         input_index: usize,
         derivation_path: Option<&DerivationPath>,
     ) -> Result<(PublicKey, ecdsa::Signature), SignerError> {
-        let message = pst
-            .sighash_msg(input_index, sighash_cache, None, self.network.genesis_block_hash())
-            .map_err(|e| SignerError::SighashConstruction(e.to_string()))?
-            .to_secp_msg();
-
         let private_key = self.get_private_key_at(derivation_path)?;
         let public_key = private_key.public_key(&self.secp);
 
         let key_script = Script::new_v0_wpkh(&public_key.wpubkey_hash().expect("the key is compressed"));
 
-        if pst.inputs()[input_index]
-            .witness_utxo
-            .as_ref()
-            .is_none_or(|utxo| utxo.script_pubkey != key_script)
-        {
+        // Before the sighash, which panics on an input with a malformed `non_witness_utxo`
+        if pst.inputs().get(input_index).is_some_and(|input| {
+            input
+                .witness_utxo
+                .as_ref()
+                .is_none_or(|utxo| utxo.script_pubkey != key_script)
+        }) {
             return Err(SignerError::KeyMismatch(input_index));
         }
+
+        Self::check_spent_outputs(pst)?;
+
+        let message = pst
+            .sighash_msg(input_index, sighash_cache, None, self.network.genesis_block_hash())
+            .map_err(|e| SignerError::SighashConstruction(e.to_string()))?
+            .to_secp_msg();
 
         let signature = self.secp.sign_ecdsa_low_r(&message, &private_key.inner);
 
         Ok((public_key, signature))
+    }
+
+    /// Checks that the `non_witness_utxo` of every input has the spent output. The sighash commits
+    /// to every spent output, and elements-miniscript panics on a missing one.
+    fn check_spent_outputs(pst: &PartiallySignedTransaction) -> Result<(), SignerError> {
+        let malformed = pst.inputs().iter().position(|input| {
+            input.witness_utxo.is_none()
+                && input
+                    .non_witness_utxo
+                    .as_ref()
+                    .is_some_and(|tx| tx.output.get(input.previous_output_index as usize).is_none())
+        });
+
+        match malformed {
+            Some(index) => Err(SignerError::SighashConstruction(format!(
+                "input {index} spends an output its `non_witness_utxo` doesn't have"
+            ))),
+            None => Ok(()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use simplicityhl::elements::{LockTime, OutPoint, Txid};
+
+    use crate::elements::{ElementsNetwork, FinalTransaction, PartialInput, PartialOutput, Signer, Utxo};
+    use crate::utils::TEST_MNEMONIC;
+
+    use super::*;
+
+    /// A PSET spending one output of the signer per `vout`, with input `malformed` replaced by an
+    /// input whose `non_witness_utxo` has no outputs.
+    fn spend(signer: &Signer, vouts: u32, malformed: usize) -> PartiallySignedTransaction {
+        let network = signer.get_network();
+        let mut ft = FinalTransaction::new();
+
+        for vout in 0..vouts {
+            let utxo = Utxo::explicit(
+                OutPoint::new(Txid::from_byte_array([0x01; 32]), vout),
+                signer.get_address().script_pubkey(),
+                100_000,
+                network.policy_asset(),
+            );
+
+            ft.add_input(PartialInput::new(utxo), None);
+        }
+
+        ft.add_output(PartialOutput::new(Script::new(), 99_000, network.policy_asset()));
+
+        let (mut pst, _) = ft.extract_pset().unwrap();
+        let input = &mut pst.inputs_mut()[malformed];
+
+        input.witness_utxo = None;
+        input.non_witness_utxo = Some(Transaction {
+            version: 2,
+            lock_time: LockTime::ZERO,
+            input: Vec::new(),
+            output: Vec::new(),
+        });
+
+        pst
+    }
+
+    #[test]
+    fn input_without_witness_utxo_is_a_key_mismatch() {
+        let signer = Signer::from_mnemonic(TEST_MNEMONIC, ElementsNetwork::default_regtest());
+
+        assert!(matches!(
+            signer.sign_input(&spend(&signer, 1, 0), 0, None),
+            Err(SignerError::KeyMismatch(0))
+        ));
+    }
+
+    #[test]
+    fn malformed_other_input_is_an_error() {
+        let signer = Signer::from_mnemonic(TEST_MNEMONIC, ElementsNetwork::default_regtest());
+
+        assert!(matches!(
+            signer.sign_input(&spend(&signer, 2, 1), 0, None),
+            Err(SignerError::SighashConstruction(_))
+        ));
     }
 }
