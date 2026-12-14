@@ -103,6 +103,12 @@ impl ProgramHooks for Bitcoin {
 
     // Bitcoin's policy rejects annexes, so the padding is an item at the bottom of the stack.
     fn pad_witness_stack(cost: Cost, stack: &mut Vec<Vec<u8>>) -> Result<(), ProgramError> {
+        if !cost.is_consensus_valid() {
+            return Err(ProgramError::CostAboveConsensusMax {
+                cost_wu: Weight::from(cost).to_wu(),
+            });
+        }
+
         let deficit_wu = Weight::from(cost).to_wu().saturating_sub(witness_budget_wu(stack));
 
         stack.insert(0, Self::padding(deficit_wu));
@@ -207,6 +213,21 @@ mod tests {
             }
             assert!(!cost.is_budget_valid(&shorter), "deficit {deficit_wu}");
         }
+    }
+
+    #[test]
+    fn cost_above_consensus_max_is_rejected() {
+        let mut stack = vec![vec![0x01; 100]];
+
+        assert!(fit_budget::<Bitcoin>(Cost::CONSENSUS_MAX, &mut stack).is_ok());
+
+        let mut stack = vec![vec![0x01; 100]];
+        let over = Cost::from_milliweight(4_000_050_001);
+
+        assert!(matches!(
+            fit_budget::<Bitcoin>(over, &mut stack),
+            Err(ProgramError::CostAboveConsensusMax { cost_wu: 4_000_051 })
+        ));
     }
 
     #[test]

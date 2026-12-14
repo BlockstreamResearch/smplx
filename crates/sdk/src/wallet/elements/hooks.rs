@@ -102,4 +102,9 @@ impl WalletHooks for Elements {
 
         Ok(())
     }
+
+    /// The fee output makes every completed transaction valid in shape.
+    fn check_completed(_tx: &FinalTransaction) -> Result<(), WalletError> {
+        Ok(())
+    }
 }

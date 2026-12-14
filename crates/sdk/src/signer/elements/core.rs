@@ -1,9 +1,9 @@
 use std::ops::Deref;
 
 use simplicityhl::elements::Address;
-use simplicityhl::elements::pset::PartiallySignedTransaction;
+use simplicityhl::elements::pset::{PartiallySignedTransaction, PsbtSighashType};
 use simplicityhl::elements::secp256k1_zkp::ecdsa;
-use simplicityhl::elements::{Script, Transaction};
+use simplicityhl::elements::{EcdsaSighashType, Script, Transaction};
 
 use elements_miniscript::bitcoin::bip32::DerivationPath;
 use elements_miniscript::bitcoin::{PrivateKey, PublicKey};
@@ -60,6 +60,14 @@ impl Signer<Elements> {
             return Err(SignerError::KeyMismatch(input_index));
         }
 
+        if pst.inputs().get(input_index).is_some_and(|input| {
+            input
+                .sighash_type
+                .is_some_and(|sighash_type| sighash_type != PsbtSighashType::from(EcdsaSighashType::All))
+        }) {
+            return Err(SignerError::UnsupportedSighashType(input_index));
+        }
+
         Self::check_spent_outputs(pst)?;
 
         let message = pst
@@ -101,9 +109,8 @@ mod tests {
 
     use super::*;
 
-    /// A PSET spending one output of the signer per `vout`, with input `malformed` replaced by an
-    /// input whose `non_witness_utxo` has no outputs.
-    fn spend(signer: &Signer, vouts: u32, malformed: usize) -> PartiallySignedTransaction {
+    /// A PSET spending `vouts` outputs of the signer.
+    fn spend(signer: &Signer, vouts: u32) -> PartiallySignedTransaction {
         let network = signer.get_network();
         let mut ft = FinalTransaction::new();
 
@@ -120,8 +127,12 @@ mod tests {
 
         ft.add_output(PartialOutput::new(Script::new(), 99_000, network.policy_asset()));
 
-        let (mut pst, _) = ft.extract_pset().unwrap();
-        let input = &mut pst.inputs_mut()[malformed];
+        ft.extract_pset().unwrap().0
+    }
+
+    /// Replaces the spent output of input `index` with a `non_witness_utxo` that has no outputs.
+    fn malform(pst: &mut PartiallySignedTransaction, index: usize) {
+        let input = &mut pst.inputs_mut()[index];
 
         input.witness_utxo = None;
         input.non_witness_utxo = Some(Transaction {
@@ -130,26 +141,49 @@ mod tests {
             input: Vec::new(),
             output: Vec::new(),
         });
-
-        pst
     }
 
     #[test]
     fn input_without_witness_utxo_is_a_key_mismatch() {
         let signer = Signer::from_mnemonic(TEST_MNEMONIC, ElementsNetwork::default_regtest());
 
+        let mut pst = spend(&signer, 1);
+
+        malform(&mut pst, 0);
+
         assert!(matches!(
-            signer.sign_input(&spend(&signer, 1, 0), 0, None),
+            signer.sign_input(&pst, 0, None),
             Err(SignerError::KeyMismatch(0))
         ));
+    }
+
+    #[test]
+    fn sighash_type_other_than_all_is_rejected() {
+        let signer = Signer::from_mnemonic(TEST_MNEMONIC, ElementsNetwork::default_regtest());
+        let mut pst = spend(&signer, 1);
+
+        pst.inputs_mut()[0].sighash_type = Some(PsbtSighashType::from(EcdsaSighashType::NonePlusAnyoneCanPay));
+
+        assert!(matches!(
+            signer.sign_input(&pst, 0, None),
+            Err(SignerError::UnsupportedSighashType(0))
+        ));
+
+        pst.inputs_mut()[0].sighash_type = Some(PsbtSighashType::from(EcdsaSighashType::All));
+
+        assert!(signer.sign_input(&pst, 0, None).is_ok());
     }
 
     #[test]
     fn malformed_other_input_is_an_error() {
         let signer = Signer::from_mnemonic(TEST_MNEMONIC, ElementsNetwork::default_regtest());
 
+        let mut pst = spend(&signer, 2);
+
+        malform(&mut pst, 1);
+
         assert!(matches!(
-            signer.sign_input(&spend(&signer, 2, 1), 0, None),
+            signer.sign_input(&pst, 0, None),
             Err(SignerError::SighashConstruction(_))
         ));
     }

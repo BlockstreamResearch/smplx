@@ -108,7 +108,8 @@ impl<T: Target> Signer<T> {
     ///
     /// # Errors
     /// Returns `SignerError::KeyMismatch` if the spent output isn't the P2WPKH output of the key,
-    /// `SignerError::InvalidDerivationPath` for a malformed `derivation_path`, and
+    /// `SignerError::UnsupportedSighashType` if the input sets a sighash type other than
+    /// `SIGHASH_ALL`, `SignerError::InvalidDerivationPath` for a malformed `derivation_path`, and
     /// `SignerError::SighashConstruction` or `SignerError::TxExtraction` if the PST is incomplete.
     pub fn sign_input(
         &self,

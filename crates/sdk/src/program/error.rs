@@ -39,7 +39,8 @@ pub enum ProgramError {
     /// The 1000 converts the weight-unit budget to libSimplicity's milli-weight-unit cost
     /// ([eval.c L790](https://github.com/BlockstreamResearch/simplicity/blob/91d89bac54e9411281ee3b6e766a0ea20eb0a3d3/C/eval.c#L790)).
     ///
-    /// Only Elements raises this error. Bitcoin pads the witness stack to cover the cost.
+    /// Only Elements raises this error. Bitcoin pads the witness stack to cover the cost, up to
+    /// the consensus maximum.
     #[error(
         "Program cost {cost_wu} WU exceeds the witness budget of {budget_wu} WU ({stack_bytes}-byte witness stack + 50). \
          The serialized witness stack needs {deficit_wu} more bytes if the program cost stays the same"
@@ -53,6 +54,16 @@ pub enum ProgramError {
         stack_bytes: usize,
         /// `cost_wu - budget_wu`, the shortfall in serialized witness size for an unchanged program cost.
         deficit_wu: u64,
+    },
+
+    /// The program costs more than the largest witness budget a transaction can have, so no
+    /// padding covers the cost.
+    ///
+    /// Only Bitcoin raises this error. Elements raises `InsufficientBudget` instead.
+    #[error("Program cost {cost_wu} WU exceeds the consensus maximum of 4000050 WU")]
+    CostAboveConsensusMax {
+        /// Static execution cost of the pruned program, rounded up to whole weight units.
+        cost_wu: u64,
     },
 
     /// Error thrown when compiling the raw Simplicity program source fails.

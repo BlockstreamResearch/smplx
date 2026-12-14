@@ -10,6 +10,9 @@ use crate::wallet::hooks::WalletHooks;
 /// 71-byte signature and a 33-byte public key.
 const NATIVE_INPUT_WEIGHT: usize = 271;
 
+/// The smallest transaction, without witnesses, that Bitcoin Core relays.
+const MIN_NON_WITNESS_BYTES: usize = 65;
+
 impl WalletHooks for Bitcoin {
     #[cfg(feature = "provider")]
     fn fetch_utxos(wallet: &Wallet<Bitcoin>) -> Result<Vec<Utxo>, WalletError> {
@@ -40,11 +43,29 @@ impl WalletHooks for Bitcoin {
         change.script_pubkey.minimal_non_dust().to_sat()
     }
 
-    fn change_needed(_tx: &FinalTransaction, _change_index: usize) -> bool {
-        false
+    /// Change that would be the only output stays.
+    fn change_needed(_tx: &FinalTransaction, change_index: usize) -> bool {
+        change_index == 0
     }
 
     fn check_strict_fee(_tx: &FinalTransaction) -> Result<(), WalletError> {
+        Ok(())
+    }
+
+    fn check_completed(tx: &FinalTransaction) -> Result<(), WalletError> {
+        let unsigned_tx = tx.extract_psbt().unsigned_tx;
+
+        if unsigned_tx.output.is_empty() {
+            return Err(WalletError::NoOutputs);
+        }
+
+        // Signing adds only witnesses, so the unsigned size is the final one
+        let size = unsigned_tx.base_size();
+
+        if size < MIN_NON_WITNESS_BYTES {
+            return Err(WalletError::TransactionTooSmall(size));
+        }
+
         Ok(())
     }
 }
@@ -197,20 +218,71 @@ mod tests {
         );
     }
 
+    /// A transaction spending one wallet coin of `amount` to the outputs `outputs`.
+    fn spend(wallet: &Wallet<Bitcoin>, amount: u64, outputs: &[PartialOutput]) -> FinalTransaction {
+        let mut ft = FinalTransaction::new();
+
+        ft.add_input(PartialInput::new(coin(wallet, 0, amount)), Some(NativeSignature::Ecdsa));
+
+        for output in outputs {
+            ft.add_output(output.clone());
+        }
+
+        ft
+    }
+
     #[test]
     fn small_change_goes_to_the_fee() {
         let wallet = Wallet::<Bitcoin>::from_mnemonic(TEST_MNEMONIC, BitcoinNetwork::Regtest);
-
-        let mut ft = FinalTransaction::new();
-        ft.add_input(
-            PartialInput::new(coin(&wallet, 0, 100_000)),
-            Some(NativeSignature::Ecdsa),
+        let ft = spend(
+            &wallet,
+            100_000,
+            &[PartialOutput::new(ScriptBuf::new_op_return([0; 3]), 99_700)],
         );
-        ft.add_output(PartialOutput::new(ScriptBuf::new_op_return([]), 99_700));
 
         let (tx, fee) = wallet.finalize_strict(&ft, 1000.0).unwrap();
 
         assert_eq!(tx.output.len(), 1);
         assert_eq!(fee, 300);
+    }
+
+    #[test]
+    fn change_that_would_be_the_only_output_is_kept() {
+        let wallet = Wallet::<Bitcoin>::from_mnemonic(TEST_MNEMONIC, BitcoinNetwork::Regtest);
+
+        let (tx, _) = wallet.finalize_strict(&spend(&wallet, 100_000, &[]), 1000.0).unwrap();
+
+        assert_eq!(tx.output.len(), 1);
+        assert_eq!(tx.output[0].script_pubkey, wallet.get_address().script_pubkey());
+
+        assert!(matches!(
+            wallet.finalize_strict(&spend(&wallet, 400, &[]), 1000.0),
+            Err(WalletError::NotEnoughFeeAmount(400, _))
+        ));
+    }
+
+    #[test]
+    fn transaction_without_outputs_is_rejected() {
+        let wallet = Wallet::<Bitcoin>::from_mnemonic(TEST_MNEMONIC, BitcoinNetwork::Regtest);
+
+        assert!(matches!(
+            wallet.finalize_strict_fee(&spend(&wallet, 100_000, &[]), 1000.0),
+            Err(WalletError::NoOutputs)
+        ));
+    }
+
+    #[test]
+    fn transaction_under_65_bytes_is_rejected() {
+        let wallet = Wallet::<Bitcoin>::from_mnemonic(TEST_MNEMONIC, BitcoinNetwork::Regtest);
+        let ft = spend(
+            &wallet,
+            100_000,
+            &[PartialOutput::new(ScriptBuf::new_op_return([]), 99_700)],
+        );
+
+        assert!(matches!(
+            wallet.finalize_strict(&ft, 1000.0),
+            Err(WalletError::TransactionTooSmall(62))
+        ));
     }
 }

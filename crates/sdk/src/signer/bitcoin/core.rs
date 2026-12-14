@@ -1,9 +1,10 @@
 use std::borrow::Borrow;
 
 use simplicityhl::simplicity::bitcoin::bip32::DerivationPath;
+use simplicityhl::simplicity::bitcoin::psbt::PsbtSighashType;
 use simplicityhl::simplicity::bitcoin::secp256k1::ecdsa;
 use simplicityhl::simplicity::bitcoin::sighash::SighashCache;
-use simplicityhl::simplicity::bitcoin::{Psbt, PublicKey, ScriptBuf, Transaction};
+use simplicityhl::simplicity::bitcoin::{EcdsaSighashType, Psbt, PublicKey, ScriptBuf, Transaction};
 
 use crate::signer::core::Signer;
 use crate::signer::error::SignerError;
@@ -32,6 +33,14 @@ impl Signer<Bitcoin> {
             return Err(SignerError::KeyMismatch(input_index));
         }
 
+        if pst.inputs.get(input_index).is_some_and(|input| {
+            input
+                .sighash_type
+                .is_some_and(|sighash_type| sighash_type != PsbtSighashType::from(EcdsaSighashType::All))
+        }) {
+            return Err(SignerError::UnsupportedSighashType(input_index));
+        }
+
         let (message, _) = pst
             .sighash_ecdsa(input_index, sighash_cache)
             .map_err(|e| SignerError::SighashConstruction(e.to_string()))?;
@@ -50,7 +59,7 @@ mod tests {
     use simplicityhl::simplicity::bitcoin::hashes::Hash;
     use simplicityhl::simplicity::bitcoin::secp256k1::{Message, SECP256K1};
     use simplicityhl::simplicity::bitcoin::transaction::Version;
-    use simplicityhl::simplicity::bitcoin::{Amount, EcdsaSighashType, OutPoint, Txid};
+    use simplicityhl::simplicity::bitcoin::{Amount, OutPoint, Txid};
 
     use crate::bitcoin::{BitcoinNetwork, FinalTransaction, PartialInput, PartialOutput, Signer, Utxo};
 
@@ -113,6 +122,23 @@ mod tests {
             signer.sign_input(&psbt, 0, None),
             Err(SignerError::KeyMismatch(0))
         ));
+    }
+
+    #[test]
+    fn sighash_type_other_than_all_is_rejected() {
+        let signer = Signer::from_mnemonic(TEST_MNEMONIC, BitcoinNetwork::Regtest);
+        let mut psbt = spend(&signer);
+
+        psbt.inputs[0].sighash_type = Some(PsbtSighashType::from(EcdsaSighashType::NonePlusAnyoneCanPay));
+
+        assert!(matches!(
+            signer.sign_input(&psbt, 0, None),
+            Err(SignerError::UnsupportedSighashType(0))
+        ));
+
+        psbt.inputs[0].sighash_type = Some(PsbtSighashType::from(EcdsaSighashType::All));
+
+        assert!(signer.sign_input(&psbt, 0, None).is_ok());
     }
 
     #[test]

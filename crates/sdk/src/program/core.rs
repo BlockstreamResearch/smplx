@@ -65,7 +65,7 @@ pub trait ProgramTrait<T: Target>: DynClone + Send + Sync {
     ///   `ExecutionError::ReachedPrunedBranch`. Exceeding the Bit Machine's limits is
     ///   `ExecutionError::LimitExceeded`.
     /// - `ProgramError::InsufficientBudget` if the witness stack doesn't pay for the program's
-    ///   execution cost.
+    ///   execution cost, or `ProgramError::CostAboveConsensusMax` if no padding can.
     /// - The errors of [`ProgramTrait::get_env`] and of compiling the program.
     fn finalize(
         &self,

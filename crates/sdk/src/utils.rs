@@ -99,7 +99,8 @@ pub fn btc2sat(btc: u64) -> u64 {
 /// `[witness, program, cmr, control_block]`.
 ///
 /// # Errors
-/// Returns `ProgramError::InsufficientBudget` on Elements if the cost exceeds the witness budget.
+/// Returns `ProgramError::InsufficientBudget` on Elements if the cost exceeds the witness budget,
+/// and `ProgramError::CostAboveConsensusMax` on Bitcoin if the cost exceeds the consensus maximum.
 pub fn fit_budget<T: Target>(cost: Cost, stack: &mut Vec<Vec<u8>>) -> Result<(), ProgramError> {
     if cost.is_budget_valid(stack) {
         return Ok(());

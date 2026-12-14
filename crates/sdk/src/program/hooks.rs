@@ -75,6 +75,7 @@ pub trait ProgramHooks {
     /// Pads `stack`, whose witness budget doesn't cover `cost`.
     ///
     /// # Errors
-    /// Returns `ProgramError::InsufficientBudget` on a target that can't pad.
+    /// Returns `ProgramError::InsufficientBudget` on a target that can't pad, and
+    /// `ProgramError::CostAboveConsensusMax` if no padding covers `cost`.
     fn pad_witness_stack(cost: Cost, stack: &mut Vec<Vec<u8>>) -> Result<(), ProgramError>;
 }

@@ -61,7 +61,7 @@ impl Outcome {
         };
 
         let rejection = match &error {
-            ProgramError::InsufficientBudget { .. } => Rejection::Budget,
+            ProgramError::InsufficientBudget { .. } | ProgramError::CostAboveConsensusMax { .. } => Rejection::Budget,
             ProgramError::Pruning(execution) => match execution {
                 ExecutionError::JetFailed(_) => Rejection::Assertion,
                 ExecutionError::ReachedFailNode(_) => Rejection::Panic,

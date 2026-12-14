@@ -90,6 +90,10 @@ const SIGHASH_ALL: u8 = 0x01;
 /// `finalize_strict_fee` has no change to keep, so it refuses that second transaction instead.
 ///
 /// On Elements change is paid only in the policy asset, and every other asset must already balance.
+///
+/// Bitcoin has no fee output, so change that would be the only output is kept. A completed Bitcoin
+/// transaction with no outputs, or under 65 bytes without witnesses, fails with
+/// `WalletError::NoOutputs` or `WalletError::TransactionTooSmall`.
 pub struct Wallet<T: Target> {
     pub(super) signer: Signer<T>,
     #[cfg(feature = "provider")]
@@ -192,6 +196,8 @@ impl<T: Target> Wallet<T> {
     /// - `WalletError::ConfidentialInputWithoutBlindedOutput` if `tx` spends a confidential input,
     ///   has an explicit change target, and doesn't have any blinded output.
     /// - `WalletError::Unbalanced` if, on Elements, an asset other than the policy asset doesn't balance.
+    /// - `WalletError::NoOutputs` or `WalletError::TransactionTooSmall` if, on Bitcoin, the completed
+    ///   transaction has no outputs or is under 65 bytes without witnesses.
     /// - `WalletError::InvalidFeeRate` if the provider's fee rate isn't a finite, non-negative number.
     /// - `WalletError::Provider` or `WalletError::ProviderUnavailable` for provider failures.
     /// - The errors of [`FinalTransaction::calculate_fee_delta`] and [`Wallet::sign_tx`], including
@@ -237,6 +243,8 @@ impl<T: Target> Wallet<T> {
     /// - `WalletError::ConfidentialInputWithoutBlindedOutput` if the transaction spends a
     ///   confidential input, has an explicit change target, and doesn't have any blinded output.
     /// - `WalletError::Unbalanced` if, on Elements, an asset other than the policy asset doesn't balance.
+    /// - `WalletError::NoOutputs` or `WalletError::TransactionTooSmall` if, on Bitcoin, the completed
+    ///   transaction has no outputs or is under 65 bytes without witnesses.
     /// - The errors of [`FinalTransaction::calculate_fee_delta`] and [`Wallet::sign_tx`].
     pub fn finalize_strict(
         &self,
@@ -268,8 +276,9 @@ impl<T: Target> Wallet<T> {
     ///
     /// # Errors
     /// Returns `WalletError::InvalidFeeRate`, `PartialInput`, `FinalTransaction`,
-    /// `ConfidentialInputWithoutBlindedOutput` or `Unbalanced` as [`Wallet::finalize_strict`] does,
-    /// and `ProgramError::ProgramExecution` if a program rejects the spend.
+    /// `ConfidentialInputWithoutBlindedOutput`, `Unbalanced`, `NoOutputs` or `TransactionTooSmall`
+    /// as [`Wallet::finalize_strict`] does, and `ProgramError::ProgramExecution` if a program
+    /// rejects the spend.
     pub fn estimate_strict(&self, tx: &FinalTransaction<T>, fee_rate: f32) -> Result<u64, WalletError> {
         let _logs = ProgramLogger::flush_on_drop();
 
@@ -289,8 +298,8 @@ impl<T: Target> Wallet<T> {
     /// - `WalletError::SingleBlindedOutput` if `tx` spends no confidential input and blinds
     ///   exactly one output, whose amount and asset anyone could then compute.
     /// - `WalletError::InvalidFeeRate`, `PartialInput`, `FinalTransaction`,
-    ///   `ConfidentialInputWithoutBlindedOutput` or `Unbalanced` as [`Wallet::finalize_strict`]
-    ///   does, and the errors of [`Wallet::sign_tx`].
+    ///   `ConfidentialInputWithoutBlindedOutput`, `Unbalanced`, `NoOutputs` or `TransactionTooSmall`
+    ///   as [`Wallet::finalize_strict`] does, and the errors of [`Wallet::sign_tx`].
     pub fn finalize_strict_fee(
         &self,
         tx: &FinalTransaction<T>,
@@ -323,8 +332,9 @@ impl<T: Target> Wallet<T> {
     ///
     /// # Errors
     /// Returns `WalletError::SingleBlindedOutput` as [`Wallet::finalize_strict_fee`] does,
-    /// `WalletError::InvalidFeeRate`, `PartialInput`, `FinalTransaction` or
-    /// `ConfidentialInputWithoutBlindedOutput` as [`Wallet::finalize_strict`] does, and
+    /// `WalletError::InvalidFeeRate`, `PartialInput`, `FinalTransaction`,
+    /// `ConfidentialInputWithoutBlindedOutput`, `NoOutputs` or `TransactionTooSmall` as
+    /// [`Wallet::finalize_strict`] does, and
     /// `ProgramError::ProgramExecution` if a program rejects the spend.
     pub fn estimate_strict_fee(
         tx: &FinalTransaction<T>,
@@ -603,6 +613,7 @@ impl<T: Target> Wallet<T> {
         let mut fee_tx = tx.clone();
 
         fee_tx.add_fee_output(surplus, network);
+        T::check_completed(&fee_tx)?;
 
         let fee = Self::measure_fee(&fee_tx, network, fee_rate)?;
 
@@ -637,6 +648,8 @@ impl<T: Target> Wallet<T> {
                 return Err(WalletError::Unbalanced);
             }
 
+            T::check_completed(&fee_tx)?;
+
             return Ok(Completion::Success(fee_tx, fee));
         }
 
@@ -658,6 +671,8 @@ impl<T: Target> Wallet<T> {
         if !fee_tx.is_balanced()? {
             return Err(WalletError::Unbalanced);
         }
+
+        T::check_completed(&fee_tx)?;
 
         // The whole delta is the fee, without the change
         Ok(Completion::Success(fee_tx, available_delta))

@@ -82,6 +82,16 @@ pub enum WalletError {
     /// Error indicating that a transaction without confidential inputs blinds exactly one output.
     #[error("The only blinded output of a transaction without confidential inputs can't hide its amount or asset")]
     SingleBlindedOutput,
+
+    /// A completed Bitcoin transaction has no outputs, which consensus rejects as
+    /// `bad-txns-vout-empty`.
+    #[error("The transaction has no outputs")]
+    NoOutputs,
+
+    /// A completed Bitcoin transaction is smaller, without witnesses, than the 65 bytes nodes relay.
+    /// Nodes reject the transaction as `tx-size-small`.
+    #[error("The transaction is {0} bytes without witnesses, below the 65 bytes nodes relay")]
+    TransactionTooSmall(usize),
 }
 
 impl From<SignerError> for WalletError {

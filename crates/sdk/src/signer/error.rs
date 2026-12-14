@@ -17,6 +17,10 @@ pub enum SignerError {
     #[error("Failed to extract tx from pst: {0}")]
     TxExtraction(#[from] simplicityhl::elements::pset::Error),
 
+    /// A native input asks for a sighash type other than `SIGHASH_ALL`, the only one the signer signs.
+    #[error("Input {0} asks for a sighash type other than SIGHASH_ALL")]
+    UnsupportedSighashType(usize),
+
     /// Error indicating failure to construct the sighash of a native input, with the reason.
     #[error("Failed to compute the sighash of a native input: {0}")]
     SighashConstruction(String),

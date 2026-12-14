@@ -53,4 +53,12 @@ pub trait WalletHooks {
     fn check_strict_fee(tx: &FinalTransaction<Self>) -> Result<(), WalletError>
     where
         Self: Target;
+
+    /// Checks that nodes accept the shape of the completed `tx`.
+    ///
+    /// # Errors
+    /// Returns a `WalletError` if `tx` has no outputs or is too small to relay.
+    fn check_completed(tx: &FinalTransaction<Self>) -> Result<(), WalletError>
+    where
+        Self: Target;
 }
