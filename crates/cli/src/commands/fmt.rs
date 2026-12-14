@@ -144,7 +144,7 @@ impl Format {
     /// The path to the `simfmt` binary next to the `simplex` binary, where `simplexup` installs both.
     ///
     /// # Warning
-    /// Doesn't find a `simfmt` in another directory, even one on `PATH`, unless the env variable is set.
+    /// Doesn't find a `simfmt` in another directory, even one on `PATH`.
     #[inline]
     fn simfmt_binary() -> Result<PathBuf, FmtError> {
         Ok(env::current_exe()

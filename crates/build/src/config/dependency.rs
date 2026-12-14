@@ -85,6 +85,9 @@ impl DependencyConfig {
     /// Appends new entries to the `[dependencies]` table of the config file at `path`,
     /// preserving existing formatting and comments.
     ///
+    /// Relative `path` sources in `deps` are given from `base_dir`, such as the current directory,
+    /// and are saved relative to the directory of `path`.
+    ///
     /// # Errors
     /// - `TomlEditError::MalformedDep`: If an entry in `deps` cannot be parsed as
     ///   `<source>` or `<alias>=<source>`.
@@ -95,15 +98,21 @@ impl DependencyConfig {
     /// - `TomlEditError::DuplicateAlias`: If an alias appears twice in `deps`, or
     ///   already exists in `[dependencies]`.
     /// - Any other I/O errors that may occur when reading or writing the file.
-    pub fn add_dependency_to(path: &Path, deps: &[String]) -> Result<(), TomlEditError> {
+    pub fn add_dependency_to(path: &Path, deps: &[String], base_dir: &Path) -> Result<(), TomlEditError> {
         if deps.is_empty() {
             return Ok(());
         }
 
-        let args: Vec<DependencyArg> = deps
+        let mut args: Vec<DependencyArg> = deps
             .iter()
             .map(|raw| DependencyArg::parse(raw))
             .collect::<Result<_, _>>()?;
+
+        if let Some(root_dir) = path.parent() {
+            for arg in &mut args {
+                arg.rebase(base_dir, root_dir);
+            }
+        }
 
         let raw = std::fs::read_to_string(path)?;
         let mut doc: DocumentMut = raw.parse().map_err(|source| TomlEditError::UnableToEdit {
@@ -310,7 +319,7 @@ mod tests {
         std::fs::write(&path, "# keep this comment\n[package]\nname = \"fixture\"\n")
             .expect("fixture should be writable");
 
-        DependencyConfig::add_dependency_to(&path, &["local=../local".to_string()])
+        DependencyConfig::add_dependency_to(&path, &["local=../local".to_string()], path.parent().unwrap())
             .expect("dependency should be added");
         let content = std::fs::read_to_string(&path).expect("fixture should be readable");
 
@@ -318,5 +327,27 @@ mod tests {
         assert!(content.contains("local = { path = \"../local\" }"));
 
         let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    #[cfg(feature = "full")]
+    fn path_given_from_a_subdirectory_is_saved_relative_to_the_config() {
+        let dir = std::env::temp_dir().join(format!("smplx-dependency-rebase-{}", std::process::id()));
+        let path = dir.join("Simplex.toml");
+
+        std::fs::create_dir_all(&dir).expect("fixture dir should be creatable");
+        std::fs::write(&path, "").expect("fixture should be writable");
+
+        DependencyConfig::add_dependency_to(
+            &path,
+            &["lib=../lib".to_string(), "abs=/libs/abs".to_string()],
+            &dir.join("tests"),
+        )
+        .expect("dependencies should be added");
+        let content = std::fs::read_to_string(&path).expect("fixture should be readable");
+        let _ = std::fs::remove_dir_all(&dir);
+
+        assert!(content.contains("lib = { path = \"lib\" }"));
+        assert!(content.contains("abs = { path = \"/libs/abs\" }"));
     }
 }

@@ -1,8 +1,10 @@
 use std::fmt::Write;
+use std::path::Path;
 use std::process::Command;
 
 use toml_edit::{InlineTable, Value};
 
+use crate::ArtifactsResolver;
 use crate::error::TomlEditError;
 
 /// The bare token that resolves to the `SimplicityHL` standard library.
@@ -75,6 +77,25 @@ impl DependencyArg {
         }
 
         inline
+    }
+
+    /// Rewrites a relative `path` source given from `base_dir` to be relative to `root_dir`, the
+    /// directory of the config file, which is where `simplex build` resolves the path.
+    pub(super) fn rebase(&mut self, base_dir: &Path, root_dir: &Path) {
+        let Source::Path(path) = &mut self.source else {
+            return;
+        };
+
+        if Path::new(path.as_str()).is_absolute() {
+            return;
+        }
+
+        let absolute = ArtifactsResolver::normalize(&base_dir.join(path.as_str()));
+        let root = ArtifactsResolver::normalize(root_dir);
+
+        if let Some(relative) = pathdiff::diff_paths(absolute, root) {
+            *path = relative.to_string_lossy().into_owned();
+        }
     }
 
     /// Formats a batch of dependencies as a bracketed, one-per-line list.

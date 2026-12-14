@@ -59,9 +59,10 @@ impl Cli {
             }
             Command::Test { args, flags } => {
                 let config_path = Config::get_ancestors_config_path()?;
+                let root_dir = Config::get_project_root(&config_path)?;
                 let loaded_config = Config::load(config_path)?;
 
-                Ok(Test::run(loaded_config.test, args, flags)?)
+                Ok(Test::run(&root_dir, loaded_config.test, args, flags)?)
             }
             Command::Regtest { flags } => {
                 let config_path = Config::get_ancestors_config_path()?;
@@ -78,7 +79,8 @@ impl Cli {
                 let config_path = Config::get_ancestors_config_path()?;
                 let root_dir = Config::get_project_root(&config_path)?;
 
-                DependencyConfig::add_dependency_to(&config_path, deps).map_err(ConfigError::from)?;
+                DependencyConfig::add_dependency_to(&config_path, deps, &env::current_dir()?)
+                    .map_err(ConfigError::from)?;
                 let loaded_config = Config::load(config_path)?;
 
                 Ok(Install::run(&root_dir, &loaded_config.dependencies)?)

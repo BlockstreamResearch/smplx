@@ -1,5 +1,5 @@
 use std::num::NonZeroUsize;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 use smplx_sdk::global::Verbosity;
@@ -17,12 +17,17 @@ const DEFAULT_THREADS_NUMBER: NonZeroUsize = NonZeroUsize::MIN;
 pub struct Test {}
 
 impl Test {
-    /// Runs tests based on the given configuration, filter, and flags.
+    /// Runs the tests of the project at `root_dir` based on the given configuration, filter, and flags.
     ///
     /// # Errors
-    /// Returns a `CommandError` if building the cache filename fails, writing the config to file fails, or running the system process fails.
-    pub fn run(mut config: TestConfig, args: &TestArguments, flags: &TestFlags) -> Result<(), CommandError> {
-        let cache_path = Self::get_test_config_cache_name()?;
+    /// Returns a `CommandError` if writing the config to file fails, or running the system process fails.
+    pub fn run(
+        root_dir: &Path,
+        mut config: TestConfig,
+        args: &TestArguments,
+        flags: &TestFlags,
+    ) -> Result<(), CommandError> {
+        let cache_path = Self::get_test_config_cache_name(root_dir);
 
         if flags.verbose > Verbosity::MAX_VERBOSITY_LEVEL {
             return Err(CommandError::BadVerbosityMode(flags.verbose));
@@ -149,17 +154,15 @@ impl Test {
         test_bin_args
     }
 
-    fn get_test_config_cache_name() -> Result<PathBuf, CommandError> {
+    fn get_test_config_cache_name(root_dir: &Path) -> PathBuf {
         const TARGET_DIR_NAME: &str = "target";
         const SIMPLEX_CACHE_DIR_NAME: &str = "simplex";
         const SIMPLEX_TEST_CONFIG_NAME: &str = "simplex_test_config.toml";
 
-        let cwd = std::env::current_dir()?;
-
-        Ok(cwd
+        root_dir
             .join(TARGET_DIR_NAME)
             .join(SIMPLEX_CACHE_DIR_NAME)
-            .join(SIMPLEX_TEST_CONFIG_NAME))
+            .join(SIMPLEX_TEST_CONFIG_NAME)
     }
 }
 

@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::io::{BufWriter, Write};
 use std::path::{Component, Path, PathBuf};
@@ -105,10 +105,13 @@ impl ArtifactsGenerator {
             .map(|s| self.process_simf(s.as_ref(), base_dir, dependencies, &simf_out_dir, &mut metadata))
             .collect::<Result<Vec<_>, _>>()?;
 
+        let tree = Self::build_tree(artifacts)?;
+        Self::check_unique_modules(&tree, base_dir)?;
+
+        fs::create_dir_all(out_dir)?;
+
         let file = std::fs::File::create(&json_metadata_file)?;
         serde_json::to_writer_pretty(BufWriter::new(file), &metadata)?;
-
-        let tree = Self::build_tree(artifacts)?;
 
         self.generate_bindings(root_dir, out_dir, tree)?;
 
@@ -215,6 +218,28 @@ impl ArtifactsGenerator {
                     path: source.to_path_buf(),
                 });
             }
+        }
+
+        Ok(())
+    }
+
+    /// Checks that no two sources in one directory of `tree`, the source directory `dir`, become the
+    /// same module of the bindings, such as `my-vault.simf` and `my_vault.simf`.
+    fn check_unique_modules(tree: &TreeNode, dir: &Path) -> Result<(), BuildError> {
+        let mut names = HashSet::new();
+        let file_modules = tree.files.iter().map(|artifact| artifact.contract_name.to_string());
+
+        for name in file_modules.chain(tree.dirs.keys().cloned()) {
+            if !names.insert(name.clone()) {
+                return Err(BuildError::DuplicateModule {
+                    name,
+                    dir: dir.to_path_buf(),
+                });
+            }
+        }
+
+        for (name, subtree) in &tree.dirs {
+            Self::check_unique_modules(subtree, &dir.join(name))?;
         }
 
         Ok(())
@@ -451,7 +476,70 @@ impl ArtifactsGenerator {
 
 #[cfg(test)]
 mod tests {
+    use crate::{ArtifactsResolver, CONFIG_FILENAME, DependencyConfig};
+
     use super::*;
+
+    /// An artifact of the source at `relative_path`, named as `simplex build` names contracts.
+    fn artifact(relative_path: &str) -> SimfArtifact {
+        let path = PathBuf::from(relative_path);
+        let name = path.file_prefix().unwrap().to_string_lossy().into_owned();
+
+        SimfArtifact {
+            relative_path: path.clone(),
+            mirrored_path: path,
+            contract_name: ContractName::new(&name).unwrap(),
+        }
+    }
+
+    #[test]
+    fn sources_of_one_module_name_are_rejected() {
+        let base = Path::new("/project/simf");
+
+        for sources in [
+            ["My-Vault.simf", "my_vault.simf"],
+            ["imports.simf", "imports/inner.simf"],
+            ["vaults/vault.simf", "vaults/vault.v2.simf"],
+        ] {
+            let tree = ArtifactsGenerator::build_tree(sources.map(artifact).into()).unwrap();
+
+            assert!(
+                matches!(
+                    ArtifactsGenerator::check_unique_modules(&tree, base),
+                    Err(BuildError::DuplicateModule { .. })
+                ),
+                "{sources:?}"
+            );
+        }
+
+        let tree = ArtifactsGenerator::build_tree(vec![artifact("vault.simf"), artifact("vaults/vault.simf")]).unwrap();
+
+        assert!(ArtifactsGenerator::check_unique_modules(&tree, base).is_ok());
+    }
+
+    #[test]
+    fn package_without_contracts_gets_an_empty_artifacts_module() {
+        let root = std::env::temp_dir().join(format!("smplx-no-contracts-{}", std::process::id()));
+        let out_dir = root.join("src").join("artifacts");
+
+        fs::create_dir_all(root.join("simf")).unwrap();
+        fs::write(root.join(CONFIG_FILENAME), "").unwrap();
+
+        let dependencies =
+            ArtifactsResolver::resolve_dependencies(&root, &DependencyConfig::default(), TargetKind::Elements).unwrap();
+        let result = ArtifactsGenerator::new(TargetKind::Elements).generate_artifacts(
+            &root,
+            &out_dir,
+            root.join("simf"),
+            &[] as &[PathBuf],
+            &dependencies,
+        );
+        let has_mod_rs = out_dir.join("mod.rs").is_file();
+        fs::remove_dir_all(&root).unwrap();
+
+        result.unwrap();
+        assert!(has_mod_rs);
+    }
 
     #[test]
     fn directories_must_be_rust_identifiers() {

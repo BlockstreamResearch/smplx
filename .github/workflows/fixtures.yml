@@ -90,7 +90,7 @@ jobs:
         if: matrix.build-dir == 'fixtures/elements'
         run: |
           cd ${{ matrix.build-dir }}
-          simplex test --no-simplex -v metadata_cmr
+          simplex test --no-simplex -v --target metadata_cmr
 
   lint-checks:
     runs-on: ubuntu-latest

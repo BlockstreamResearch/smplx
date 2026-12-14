@@ -459,7 +459,8 @@ check_bins_in_use() {
   fi
 
   for bin in "$@"; do
-    if pgrep -x "$bin" >/dev/null; then
+    # Process names are cut to 15 characters, so a workaround
+    if pgrep -f "^([^ ]*/)?${bin}( |\$)" >/dev/null; then
       err "'$bin' is running, stop the process and try again"
     fi
   done

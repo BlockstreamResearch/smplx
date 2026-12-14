@@ -13,7 +13,7 @@ const LIB_RS_PATH: &str = "src/lib.rs";
 const TEST_RS_PATH: &str = "tests/p2pk_test.rs";
 const P2PK_SIMF_PATH: &str = "simf/p2pk.simf";
 const GITIGNORE_PATH: &str = ".gitignore";
-const GITIGNORE_ENTRIES: [&str; 3] = ["src/artifacts", "fuzz-failures/", "deps/"];
+const GITIGNORE_ENTRIES: [&str; 4] = ["target/", "src/artifacts", "fuzz-failures/", "deps/"];
 
 pub struct Init;
 

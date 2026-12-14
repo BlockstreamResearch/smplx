@@ -16,11 +16,11 @@
 //! );
 //! tx.add_output(PartialOutput::new(script, 40_000, network.policy_asset()));
 //!
-//! let receipt = signer.broadcast(&tx)?;
+//! let receipt = wallet.broadcast(&tx)?;
 //! ```
 //!
-//! The wallet adds the fee output, and a change output unless the change is too small to keep.
-//! Don't add them yourself unless you sign with `Wallet::sign_tx`, which signs exactly the
+//! The wallet adds a change output unless the change is too small to keep, and on Elements the
+//! fee output. Don't add them yourself unless you sign with `Wallet::sign_tx`, which signs exactly the
 //! transaction it is given.
 
 pub(crate) mod bitcoin;

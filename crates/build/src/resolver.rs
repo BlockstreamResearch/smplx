@@ -125,7 +125,8 @@ impl ArtifactsResolver {
         Ok(dir)
     }
 
-    /// Resolves `out_dir` like [`Self::resolve_local_dir`], refusing one that holds the project or its sources.
+    /// Resolves `out_dir` like [`Self::resolve_local_dir`], refusing one that holds the project, or
+    /// holds or sits inside its sources, which the next build would then read as sources.
     pub fn resolve_out_dir(
         root_dir: &Path,
         out_dir: &impl AsRef<Path>,
@@ -137,8 +138,8 @@ impl ArtifactsResolver {
         let root = Self::normalize(root_dir);
         let src = Self::normalize(&root_dir.join(src_dir));
 
-        if root.starts_with(&out) || src.starts_with(&out) {
-            return Err(BuildError::OutDirHoldsSources(resolved));
+        if root.starts_with(&out) || src.starts_with(&out) || out.starts_with(&src) {
+            return Err(BuildError::OutDirOverlapsSources(resolved));
         }
 
         Ok(resolved)
@@ -147,8 +148,8 @@ impl ArtifactsResolver {
     /// Recursively walks the dependency tree of the project at `root_dir` and resolves every package.
     ///
     /// Each dependency may have its own config file declaring further dependencies.
-    /// Those are registered with their own directory as the context, so that
-    /// `crate::` and sibling imports resolve correctly relative to each package root.
+    /// Those are registered under the declaring package's `src_dir`, so each package's imports,
+    /// `crate::` included, resolve against its own `src_dir`.
     /// Every dependency must support `target`.
     pub fn resolve_dependencies(
         root_dir: &Path,
@@ -237,7 +238,7 @@ impl ArtifactsResolver {
     }
 
     /// Resolves `.` and `..` without touching the filesystem, as `path` may not exist yet.
-    fn normalize(path: &Path) -> PathBuf {
+    pub(crate) fn normalize(path: &Path) -> PathBuf {
         let mut normalized = PathBuf::new();
 
         for component in path.components() {
@@ -284,7 +285,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn out_dir_cannot_hold_the_project_or_its_sources() {
+    fn out_dir_cannot_hold_the_project_or_overlap_its_sources() {
         let root = Path::new("/project");
 
         assert!(ArtifactsResolver::resolve_out_dir(root, &"src/artifacts", &"simf").is_ok());
@@ -296,6 +297,8 @@ mod tests {
             );
         }
         assert!(ArtifactsResolver::resolve_out_dir(root, &"contracts", &"contracts/simf").is_err());
+        assert!(ArtifactsResolver::resolve_out_dir(root, &"src/artifacts", &"src").is_err());
+        assert!(ArtifactsResolver::resolve_out_dir(root, &"src/artifacts", &".").is_err());
     }
 
     #[test]

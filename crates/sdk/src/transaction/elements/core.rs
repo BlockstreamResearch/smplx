@@ -47,8 +47,9 @@ impl FinalInput<Elements> {
 
     /// Converts this input, with its issuance, into a PSET input.
     ///
-    /// The input's own sequence and locktime are used as they are. [`FinalTransaction::extract_pset`]
-    /// fills in the transaction-wide ones first and checks the issuance, so prefer `extract_pset`.
+    /// An unset sequence becomes `Sequence::MAX`. The transaction-wide sequence and the locktime
+    /// aren't applied here: [`FinalTransaction::extract_pset`] applies them and checks the issuance,
+    /// so prefer `extract_pset`.
     ///
     /// # Panics
     /// Panics if the input reissues an asset and `partial_input.secrets` is `None`, because the

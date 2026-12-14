@@ -36,7 +36,7 @@ See the [simplexup manual](simplexup/README.md) for more details.
 Add the `smplx-std` dependency to Cargo:
 
 ```bash
-cargo add --dev smplx-std
+cargo add smplx-std
 ```
 
 Optionally, initialize a new project:

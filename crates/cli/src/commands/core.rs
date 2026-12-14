@@ -37,7 +37,7 @@ pub enum Command {
     },
     /// Generates Simplex artifacts for tests and fuzz tests.
     Build,
-    /// Cleans Simplex artifacts in the current directory.
+    /// Removes the project's generated artifacts (`out_dir` directory).
     Clean {
         #[command(flatten)]
         flags: CleanFlags,
@@ -108,7 +108,7 @@ pub struct TestFlags {
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Args, Clone)]
 pub struct CleanFlags {
-    /// Remove all files created by Simplex, including installed dependencies.
+    /// Also remove installed dependencies (`deps` directory).
     #[arg(long = "all")]
     pub remove_all: bool,
 }
