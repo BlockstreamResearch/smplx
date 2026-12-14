@@ -416,16 +416,8 @@ impl WitnessStruct {
     /// # Errors
     /// Returns a `syn::Error` naming the first parameter or witness without bindings.
     pub(crate) fn check_bindings(abi_meta: &AbiMeta) -> syn::Result<()> {
-        Self::generate_witness_fields(
-            abi_meta.param_types.iter(),
-            &format_ident!("parameter_from_str"),
-            "Parameter",
-        )?;
-        Self::generate_witness_fields(
-            abi_meta.witness_types.iter(),
-            &format_ident!("witness_from_str"),
-            "Witness",
-        )?;
+        Self::generate_parameter_fields(&abi_meta.param_types)?;
+        Self::generate_witness_type_fields(&abi_meta.witness_types)?;
 
         Ok(())
     }
@@ -433,23 +425,23 @@ impl WitnessStruct {
     fn generate_args_struct(contract_name: &ContractName, meta: &Parameters) -> syn::Result<WitnessStruct> {
         Ok(WitnessStruct {
             struct_name: format_ident!("{}Arguments", contract_name.struct_name()),
-            witness_values: WitnessStruct::generate_witness_fields(
-                meta.iter(),
-                &format_ident!("parameter_from_str"),
-                "Parameter",
-            )?,
+            witness_values: Self::generate_parameter_fields(meta)?,
         })
     }
 
     fn generate_witness_struct(contract_name: &ContractName, meta: &WitnessTypes) -> syn::Result<WitnessStruct> {
         Ok(WitnessStruct {
             struct_name: format_ident!("{}Witness", contract_name.struct_name()),
-            witness_values: WitnessStruct::generate_witness_fields(
-                meta.iter(),
-                &format_ident!("witness_from_str"),
-                "Witness",
-            )?,
+            witness_values: Self::generate_witness_type_fields(meta)?,
         })
+    }
+
+    fn generate_parameter_fields(meta: &Parameters) -> syn::Result<Vec<WitnessField>> {
+        Self::generate_witness_fields(meta.iter(), &format_ident!("parameter_from_str"), "Parameter")
+    }
+
+    fn generate_witness_type_fields(meta: &WitnessTypes) -> syn::Result<Vec<WitnessField>> {
+        Self::generate_witness_fields(meta.iter(), &format_ident!("witness_from_str"), "Witness")
     }
 
     /// Creates a field per witness, and checks that no two witnesses become the same field.

@@ -26,15 +26,16 @@ impl Clean {
         let artifacts_dir = ArtifactsResolver::resolve_out_dir(root_dir, &config.out_dir, &config.src_dir)
             .map_err(|err| CleanError::ResolveOutDir(err.to_string()))?;
 
+        let deps_dir = flags
+            .remove_all
+            .then(|| ArtifactsResolver::resolve_local_dir(root_dir, &DEFAULT_DEPENDENCY_DIR))
+            .transpose()
+            .map_err(|err| CleanError::ResolveOutDir(err.to_string()))?;
+
         let mut to_remove = vec![artifacts_dir];
-        let mut deps_dir = None;
 
-        if flags.remove_all {
-            let dir = ArtifactsResolver::resolve_local_dir(root_dir, &DEFAULT_DEPENDENCY_DIR)
-                .map_err(|err| CleanError::ResolveOutDir(err.to_string()))?;
-
-            to_remove.extend(Self::installed_repos(&dir)?);
-            deps_dir = Some(dir);
+        if let Some(dir) = &deps_dir {
+            to_remove.extend(Self::installed_repos(dir)?);
         }
 
         let mut deleted = Self::delete_files(&to_remove)?;

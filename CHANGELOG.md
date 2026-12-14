@@ -34,7 +34,22 @@
 ### build
 
 - Generated artifacts for the project's target, and refused dependencies that don't support the target.
+- Required a `target` in `include_simf!`, such as `include_simf!("simf/p2pk.simf", target = "elements")`.
 - Fixed the panic messages of out-of-range `u1`, `u2` and `u4` values.
+- Fixed `simplex build` failing with "No such file or directory" when no source has a `main`, such as in a library.
+- Reported contracts the bindings can't represent at build time instead of in `cargo build`, such as Rust keyword names, enum types, or two names that become the same Rust identifier.
+- Fixed the bindings of nested lists and of one-element tuples.
+- Made `from_witness` and `from_arguments` reject values of the wrong type instead of panicking.
+
+### install
+
+- Installed the Git dependencies of `path` dependencies, which `simplex build` needs.
+- Turned aliases derived from a source into identifiers, so `simplicityhl-std.git` becomes `simplicityhl_std`, and rejected invalid explicit aliases.
+- Made `simplex install <path>` from a subdirectory save the path relative to `Simplex.toml`.
+
+### clean
+
+- Made `simplex clean --all` remove only installed dependencies, keeping other directories in `deps`, such as `path` libraries.
 
 ### regtest
 
@@ -43,7 +58,8 @@
 
 ### init
 
-- Added `fuzz-failures/` and `deps/` to the generated `.gitignore`.
+- Added `target/`, `fuzz-failures/` and `deps/` to the generated `.gitignore`, and appended them to an existing one.
+- Made `simplex init` throw an error instead of overwriting existing files, such as `Cargo.toml`.
 
 ### wasm
 

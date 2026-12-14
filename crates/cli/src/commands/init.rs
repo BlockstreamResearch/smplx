@@ -131,14 +131,14 @@ fn main() {
 
         let manifest_path = pwd.join(MANIFEST_PATH);
         let lib_rs_path = pwd.join(LIB_RS_PATH);
-        let p2pk_simf_content = pwd.join(P2PK_SIMF_PATH);
+        let p2pk_simf_path = pwd.join(P2PK_SIMF_PATH);
         let test_rs_path = pwd.join(TEST_RS_PATH);
         let gitignore_path = pwd.join(GITIGNORE_PATH);
 
         Self::write_to_file(manifest_path, manifest.to_string())?;
         Self::write_to_file(&lib_rs_path, default_lib_rs_file_content)?;
         Self::write_to_file(&test_rs_path, default_test_file_content)?;
-        Self::write_to_file(&p2pk_simf_content, default_p2pk_simf_file_content)?;
+        Self::write_to_file(&p2pk_simf_path, default_p2pk_simf_file_content)?;
         Self::update_gitignore(&gitignore_path)?;
 
         Self::execute_cargo_fmt(lib_rs_path)?;
