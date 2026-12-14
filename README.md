@@ -64,6 +64,7 @@ target = "elements" # "elements" or "bitcoin".
 src_dir = "simf"
 simf_files = ["**/*.simf"]
 out_dir = "src/artifacts"
+unstable_features = [] # "imports", "enums" or "raw_hash".
 
 [dependencies]
 # my_lib = { path = "../my_lib" }
@@ -110,6 +111,7 @@ Where:
   - `src_dir` - The simplicity contracts source directory.
   - `simf_files` - A list of glob patterns indicating which contracts are in scope.
   - `out_dir` - The output directory where contracts artifacts are generated.
+  - `unstable_features` - The unstable SimplicityHL features the sources require. None by default.
 - `dependencies` (`simplex install` config)
   - The list of SimplicityHL dependencies to install. Each entry uses either `path` or `git` as its source.
     - A Git dependency can select one `tag`, `rev`, or `branch`. An optional `package` field selects the repository subdirectory containing `Simplex.toml`.

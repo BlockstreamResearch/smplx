@@ -2,13 +2,16 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 
-use simplicityhl::resolution::{DependencyMapBuilder, ValidatedDeps};
+use simplicityhl::UnstableFeature;
+use simplicityhl::UnstableFeatures;
+use simplicityhl::resolution::DependencyMapBuilder;
 use simplicityhl::source::CanonPath;
 
 use smplx_sdk::target::TargetKind;
 
 use crate::CONFIG_FILENAME;
 use crate::config::LibConfig;
+use crate::resolver::ResolvedDependencies;
 use crate::{ArtifactsResolver, BuildConfig, DependencyConfig};
 
 use super::error::BuildError;
@@ -21,31 +24,40 @@ pub(crate) struct DepCollector {
     visited: HashSet<CanonPath>,
     /// The project's target, which every dependency must support.
     target: TargetKind,
+    /// The unstable features of the project and of every dependency visited so far.
+    unstable_features: Vec<UnstableFeature>,
 }
 
 impl DepCollector {
-    pub(crate) fn new(target: TargetKind) -> Self {
+    /// A collector for a project on `target` that uses `unstable_features` itself.
+    pub(crate) fn new(target: TargetKind, unstable_features: Vec<UnstableFeature>) -> Self {
         Self {
             builder: DependencyMapBuilder::new(),
             visited: HashSet::new(),
             target,
+            unstable_features,
         }
     }
 
     pub(crate) fn collect(
-        &mut self,
+        mut self,
         deps_config: &DependencyConfig,
         root: &CanonPath,
         root_simf_dir: &CanonPath,
         deps_dir: &Path,
-    ) -> Result<ValidatedDeps, BuildError> {
+    ) -> Result<ResolvedDependencies, BuildError> {
         self.visited.insert(root.clone());
         self.rec_collect(deps_config, root_simf_dir, root, deps_dir)?;
 
-        self.builder
-            .clone()
+        let remappings = self
+            .builder
             .validate_deps()
-            .map_err(|e| BuildError::DependencyMap(e.to_string()))
+            .map_err(|e| BuildError::DependencyMap(e.to_string()))?;
+
+        Ok(ResolvedDependencies {
+            remappings,
+            unstable_features: UnstableFeatures::new(self.unstable_features),
+        })
     }
 
     /// Recursively registers each dependency's `simf` directory under its parent context,
@@ -93,8 +105,8 @@ impl DepCollector {
                 });
             }
 
-            let loaded_src_dir = BuildConfig::from_source(&config_source)?.src_dir;
-            let loaded_simf_dir = CanonPath::canonicalize(&loaded_context.as_path().join(loaded_src_dir))
+            let loaded_config = BuildConfig::from_source(&config_source)?;
+            let loaded_simf_dir = CanonPath::canonicalize(&loaded_context.as_path().join(&loaded_config.src_dir))
                 .map_err(BuildError::PathCanonicalization)?;
 
             // A dependency may only define import contexts inside its own package.
@@ -112,6 +124,8 @@ impl DepCollector {
             if !self.visited.insert(loaded_context.clone()) {
                 continue;
             }
+
+            self.unstable_features.extend(loaded_config.unstable_features);
 
             let nested_deps = DependencyConfig::from_source(&config_source)?;
 

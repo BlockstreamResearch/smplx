@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
-use smplx_build::{BuildConfig, CONFIG_FILENAME, DependencyConfig};
+use smplx_build::{BuildConfig, CONFIG_FILENAME, DependencyConfig, ProjectConfig};
 use smplx_regtest::RegtestConfig;
 use smplx_regtest::config::MAX_BITCOINS_ON_BITCOIN;
 use smplx_sdk::bitcoin::BitcoinNetwork;
@@ -12,7 +12,6 @@ use smplx_sdk::target::TargetKind;
 use smplx_test::TestConfig;
 
 use super::error::ConfigError;
-use super::project::ProjectConfig;
 
 pub const INIT_CONFIG: &str = include_str!("../../assets/Simplex.default.toml");
 

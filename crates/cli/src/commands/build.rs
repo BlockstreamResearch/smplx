@@ -23,7 +23,7 @@ impl Build {
         let src_dir = ArtifactsResolver::resolve_local_dir(root_dir, &config.src_dir)?;
 
         // NOTE: Assumes that remappings are already installed
-        let dependency_builder = ArtifactsResolver::resolve_remappings(root_dir, deps, target)?;
+        let dependencies = ArtifactsResolver::resolve_dependencies(root_dir, deps, target)?;
 
         let files_to_build = ArtifactsResolver::resolve_files_to_build(root_dir, &config.src_dir, &config.simf_files)?;
 
@@ -32,7 +32,7 @@ impl Build {
             &output_dir,
             &src_dir,
             &files_to_build,
-            &dependency_builder,
+            &dependencies,
         )?)
     }
 }

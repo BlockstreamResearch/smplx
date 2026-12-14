@@ -7,6 +7,7 @@ use std::path::{Component, Path, PathBuf};
 #[cfg(feature = "full")]
 use globwalk::FileType;
 
+use simplicityhl::UnstableFeatures;
 #[cfg(feature = "full")]
 use simplicityhl::parse::{self, ParseFromStr};
 use simplicityhl::resolution::ValidatedDeps;
@@ -28,6 +29,14 @@ const BASE58_ALPHABET: &[u8; 58] = b"123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghij
 const BASE58_U64_LEN: usize = 11;
 
 pub struct ArtifactsResolver {}
+
+/// A project's dependency tree, resolved for one target.
+pub struct ResolvedDependencies {
+    /// The import remappings of the project and every dependency.
+    pub remappings: ValidatedDeps,
+    /// The unstable features of the project and every dependency.
+    pub unstable_features: UnstableFeatures,
+}
 
 impl ArtifactsResolver {
     #[cfg(feature = "full")]
@@ -135,23 +144,22 @@ impl ArtifactsResolver {
         Ok(resolved)
     }
 
-    /// Builds a [`ValidatedDeps`] by recursively walking the dependency tree
-    /// starting from the current working directory.
+    /// Recursively walks the dependency tree of the project at `root_dir` and resolves every package.
     ///
     /// Each dependency may have its own config file declaring further dependencies.
     /// Those are registered with their own directory as the context, so that
     /// `crate::` and sibling imports resolve correctly relative to each package root.
     /// Every dependency must support `target`.
-    pub fn resolve_remappings(
+    pub fn resolve_dependencies(
         root_dir: &Path,
         deps_config: &DependencyConfig,
         target: TargetKind,
-    ) -> Result<ValidatedDeps, BuildError> {
+    ) -> Result<ResolvedDependencies, BuildError> {
         let canon_root = CanonPath::canonicalize(root_dir).map_err(BuildError::PathCanonicalization)?;
 
         let config_source = fs::read_to_string(canon_root.as_path().join(CONFIG_FILENAME))?;
-        let root_src_dir = BuildConfig::from_source(&config_source)?.src_dir;
-        let root_simf_dir = CanonPath::canonicalize(&canon_root.as_path().join(&root_src_dir))
+        let root_config = BuildConfig::from_source(&config_source)?;
+        let root_simf_dir = CanonPath::canonicalize(&canon_root.as_path().join(&root_config.src_dir))
             .map_err(BuildError::PathCanonicalization)?;
 
         // Flat install dir shared by every git dependency at any nesting depth,
@@ -159,7 +167,12 @@ impl ArtifactsResolver {
         // (which never create `deps/`) don't fail here.
         let deps_dir = canon_root.as_path().join(DEFAULT_DEPENDENCY_DIR);
 
-        DepCollector::new(target).collect(deps_config, &canon_root, &root_simf_dir, &deps_dir)
+        DepCollector::new(target, root_config.unstable_features).collect(
+            deps_config,
+            &canon_root,
+            &root_simf_dir,
+            &deps_dir,
+        )
     }
 
     /// Resolves the on-disk package root for a single dependency.
@@ -266,6 +279,8 @@ impl ArtifactsResolver {
 
 #[cfg(test)]
 mod tests {
+    use simplicityhl::UnstableFeature;
+
     use super::*;
 
     #[test]
@@ -281,5 +296,32 @@ mod tests {
             );
         }
         assert!(ArtifactsResolver::resolve_out_dir(root, &"contracts", &"contracts/simf").is_err());
+    }
+
+    #[test]
+    fn unstable_features_include_nested_dependencies() {
+        let root = std::env::temp_dir().join(format!("smplx-unstable-features-{}", std::process::id()));
+        let packages = [
+            (
+                "",
+                "[build]\nunstable_features = [\"imports\"]\n[dependencies]\nlib = { path = \"lib\" }",
+            ),
+            ("lib", "[dependencies]\nnested = { path = \"../nested\" }"),
+            ("nested", "[build]\nunstable_features = [\"enums\", \"imports\"]"),
+        ];
+
+        for (dir, config) in packages {
+            fs::create_dir_all(root.join(dir).join("simf")).unwrap();
+            fs::write(root.join(dir).join(CONFIG_FILENAME), config).unwrap();
+        }
+
+        let deps = DependencyConfig::from_source(packages[0].1).unwrap();
+        let resolved = ArtifactsResolver::resolve_dependencies(&root, &deps, TargetKind::Elements);
+        fs::remove_dir_all(&root).unwrap();
+
+        assert_eq!(
+            resolved.unwrap().unstable_features,
+            UnstableFeatures::new([UnstableFeature::Imports, UnstableFeature::Enums])
+        );
     }
 }

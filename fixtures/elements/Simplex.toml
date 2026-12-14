@@ -1,3 +1,6 @@
+[build]
+unstable_features = ["imports"]
+
 [dependencies]
 merkle = { path = "deps/merkle" }
 base_math = { path = "deps/math" }

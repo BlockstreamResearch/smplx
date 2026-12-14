@@ -12,6 +12,7 @@
 # src_dir = "simf"
 # simf_files = ["**/*.simf"]
 # out_dir = "src/artifacts"
+# unstable_features = [] # "imports", "enums" or "raw_hash".
 
 # [dependencies]
 # my_lib = { path = "../my_lib" }
