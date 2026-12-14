@@ -78,7 +78,7 @@ impl BitcoinMutation {
         true
     }
 
-    /// Part of a funded targeted output to the fee.
+    /// Draws a transfer of part of a funded targeted output to the fee.
     pub(super) fn draw_transfer_to_fee(context: &DrawContext<'_, Bitcoin>, rng: &mut TestRng) -> Option<Self> {
         let outputs = context.funded_outputs();
 
@@ -92,7 +92,7 @@ impl BitcoinMutation {
         Some(Self::TransferToFee { from, amount })
     }
 
-    /// Part of the fee to a funded targeted output.
+    /// Draws a transfer of part of the fee to a funded targeted output.
     pub(super) fn draw_transfer_from_fee(context: &DrawContext<'_, Bitcoin>, rng: &mut TestRng) -> Option<Self> {
         let fee = context.transaction().fee().unwrap_or(0);
         let outputs = context.funded_outputs();

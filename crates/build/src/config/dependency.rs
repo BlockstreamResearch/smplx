@@ -85,8 +85,7 @@ impl DependencyConfig {
     /// Appends new entries to the `[dependencies]` table of the config file at `path`,
     /// preserving existing formatting and comments.
     ///
-    /// Relative `path` sources in `deps` are given from `base_dir`, such as the current directory,
-    /// and are saved relative to the directory of `path`.
+    /// Relative `path` sources in `deps` are read from `base_dir` and saved relative to the config.
     ///
     /// # Errors
     /// - `TomlEditError::MalformedDep`: If an entry in `deps` cannot be parsed as

@@ -4,7 +4,7 @@ use smplx_sdk::target::TargetKind;
 
 use crate::error::BuildError;
 
-// TOML section name.
+/// The name of the `[project]` section.
 pub const PROJECT_SECTION: &str = "project";
 
 /// The `[project]` section of `Simplex.toml`.

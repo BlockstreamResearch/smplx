@@ -43,7 +43,7 @@ impl WalletHooks for Bitcoin {
         change.script_pubkey.minimal_non_dust().to_sat()
     }
 
-    /// Change that would be the only output stays.
+    /// Keeps change that would be the only output.
     fn change_needed(_tx: &FinalTransaction, change_index: usize) -> bool {
         change_index == 0
     }

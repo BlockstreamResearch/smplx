@@ -91,10 +91,10 @@ pub enum BuildError {
     #[error("Invalid generation path: '{0}'")]
     GenerationPath(String),
 
-    #[error("out_dir '{0}' holds the project, or holds or sits inside its src_dir")]
+    #[error("out_dir '{0}' overlaps the project or its src_dir")]
     OutDirOverlapsSources(PathBuf),
 
-    #[error("Two sources in '{dir}' become the module '{name}' of the bindings, so one of them must be renamed")]
+    #[error("Two sources in '{dir}' become the bindings module '{name}', so rename one of them")]
     DuplicateModule { name: String, dir: PathBuf },
 
     #[error("Directory '{name}' in '{path}' must be a Rust identifier to become a module of the bindings")]

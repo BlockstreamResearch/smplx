@@ -29,9 +29,9 @@ pub struct EsploraProvider<T: Target> {
     pub network: T::Network,
     /// The timeout of each request. Default: [`DEFAULT_ESPLORA_TIMEOUT_SECS`].
     pub timeout: Duration,
-    /// How long `wait` waits for a confirmation before giving up. Default: about 1.5 block
-    /// intervals of the network, so 15 minutes on Bitcoin signet, 90 seconds on Liquid and Liquid
-    /// testnet, 9 seconds on Bitcoin regtest and 1 second on Elements regtest.
+    /// How long `wait` waits for a confirmation. Default: about 1.5 block intervals, so 15 minutes on
+    /// Bitcoin signet, 90 seconds on Liquid, 9 seconds on Bitcoin regtest and 1 second on Elements
+    /// regtest.
     ///
     /// `wait` polls every 10 seconds on public networks, every second on Bitcoin regtest and every
     /// 100 ms on Elements regtest.

@@ -6,7 +6,7 @@
 - Added `simplex init --target`, `simplex regtest --target`, and `[lib] targets` to list the targets a library supports.
 - Made the SDK, test and fuzz types generic over the target, with the specific types in `simplex::elements` and `simplex::bitcoin`.
 - Split the signer into `Wallet`, which finalizes transactions, selects UTXOs and estimates fees, and `Signer`, which holds the keys and signs.
-- Added `[build] unstable_features` to enable configuration of unstable SimplicityHL features, such as `imports`.
+- Added `[build] unstable_features` to enable unstable SimplicityHL features, such as `imports`.
 
 ### sdk
 
@@ -23,12 +23,12 @@
 ### test
 
 - Renamed `get_default_signer`, `create_signer`, and `random_signer` to `get_default_wallet`, `create_wallet`, and `random_wallet`.
-- Indicated a test failure whose `TestContext` target differs from the project's target.
+- Made a test fail with a clear error when its `TestContext` target differs from the project's.
 - Documented `smplx-test`, `smplx-macros` and `smplx-std`.
 
 ### fuzz
 
-- Made `Scenario`, `FuzzCase` and `Mutation` generic over the target, with Elements-only mutations in `ElementsMutation` and Bitcoin ones, which move value to and from the fee in `BitcoinMutation`.
+- Made `Scenario`, `FuzzCase` and `Mutation` generic over the target, with target-specific mutations in `ElementsMutation` and `BitcoinMutation`. Bitcoin mutations move value to and from the fee.
 - Fixed mutations that zeroed blinded outputs, which can't carry a range proof.
 
 ### build

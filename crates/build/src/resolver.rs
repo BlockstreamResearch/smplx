@@ -125,8 +125,8 @@ impl ArtifactsResolver {
         Ok(dir)
     }
 
-    /// Resolves `out_dir` like [`Self::resolve_local_dir`], refusing one that holds the project, or
-    /// holds or sits inside its sources, which the next build would then read as sources.
+    /// Resolves `out_dir` like [`Self::resolve_local_dir`], refusing one that overlaps the project or
+    /// its sources.
     pub fn resolve_out_dir(
         root_dir: &Path,
         out_dir: &impl AsRef<Path>,

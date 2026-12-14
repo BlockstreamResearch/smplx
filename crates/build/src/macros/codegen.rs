@@ -162,7 +162,7 @@ impl SimfContractMeta {
 }
 
 impl WitnessField {
-    /// Creates the field of the `kind` ("Witness" or "Parameter") `witness_name`.
+    /// Creates the struct field of `witness_name`, which errors call a `kind`: "Witness" or "Parameter".
     ///
     /// # Errors
     /// Returns a `syn::Error` naming the witness if its lowercased name is a Rust keyword, or if its
@@ -410,8 +410,8 @@ impl WitnessStruct {
         })
     }
 
-    /// Checks that the parameters and witnesses of `abi_meta` get Rust bindings, as `include_simf!`
-    /// fails on the same errors.
+    /// Checks that every parameter and witness of `abi_meta` has Rust bindings, so `simplex build`
+    /// reports what `include_simf!` would fail on.
     ///
     /// # Errors
     /// Returns a `syn::Error` naming the first parameter or witness without bindings.

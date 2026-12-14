@@ -80,8 +80,8 @@ impl DependencyArg {
         inline
     }
 
-    /// Rewrites a relative `path` source given from `base_dir` to be relative to `root_dir`, the
-    /// directory of the config file, which is where `simplex build` resolves the path.
+    /// Makes a relative `path` source given from `base_dir` relative to `root_dir`, where
+    /// `simplex build` resolves the path.
     pub(super) fn rebase(&mut self, base_dir: &Path, root_dir: &Path) {
         let Source::Path(path) = &mut self.source else {
             return;
@@ -169,8 +169,8 @@ impl DependencyArg {
     }
 
     /// Derives a default alias from a source string by taking its last non-empty
-    /// path segment and stripping a trailing `.git`. Characters other than ASCII letters, digits
-    /// and `_` become `_`, a `_` goes before a leading digit and after a keyword.
+    /// path segment and stripping a trailing `.git`. Invalid characters become `_`, and a `_` is added
+    /// before a leading digit or after a keyword.
     ///
     /// # Errors
     /// - `TomlEditError::MalformedDep`: If `source` contains no non-empty path segment

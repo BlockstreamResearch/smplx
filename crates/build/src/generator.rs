@@ -230,8 +230,8 @@ impl ArtifactsGenerator {
         Ok(())
     }
 
-    /// Checks that no two sources in one directory of `tree`, the source directory `dir`, become the
-    /// same module of the bindings, such as `my-vault.simf` and `my_vault.simf`.
+    /// Checks that no two entries of one directory become the same bindings module, such as
+    /// `my-vault.simf` and `my_vault.simf`. `dir` is the source directory of `tree`.
     fn check_unique_modules(tree: &TreeNode, dir: &Path) -> Result<(), BuildError> {
         let mut names = HashSet::new();
         let file_modules = tree.files.iter().map(|artifact| artifact.contract_name.to_string());

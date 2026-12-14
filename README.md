@@ -166,7 +166,7 @@ Simplex CLI provides the following commands:
 
 - **`simplex init`**
 
-Initializes a new Simplex project. Provide the `--target` flag to target `elements` or `bitcoin`. Without the flag, the project targets Elements by default.
+Initializes a new Simplex project. Provide the `--target` flag to target `elements` or `bitcoin`. Without the flag, the project targets Elements.
 
 - **`simplex config`**
 
