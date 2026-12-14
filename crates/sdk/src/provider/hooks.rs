@@ -6,8 +6,8 @@ use crate::provider::EsploraProvider;
 use crate::provider::ProviderError;
 use crate::target::Target;
 
-/// Where Esplora providers differ between targets: the consensus encoding, the polling interval
-/// and the UTXO listing.
+/// Where Esplora providers differ between targets: the consensus encoding, the confirmation
+/// timing and the UTXO listing.
 #[doc(hidden)]
 pub trait ProviderHooks {
     /// A block hash.
@@ -15,6 +15,11 @@ pub trait ProviderHooks {
 
     /// How often `wait` polls for a confirmation on `network`.
     fn confirmation_poll(network: &Self::Network) -> Duration
+    where
+        Self: Target;
+
+    /// How long `wait` waits for a confirmation on `network` by default: about 1.5 block intervals.
+    fn confirmation_timeout(network: &Self::Network) -> Duration
     where
         Self: Target;
 

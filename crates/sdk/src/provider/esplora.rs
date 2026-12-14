@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -11,7 +11,7 @@ use crate::target::Target;
 use crate::transaction::{AddressTrait, ScriptTrait, TxReceipt};
 use crate::utils::hash_script;
 
-use super::core::{DEFAULT_CONFIRMATION_ATTEMPTS, DEFAULT_ESPLORA_TIMEOUT_SECS, ProviderTrait};
+use super::core::{DEFAULT_ESPLORA_TIMEOUT_SECS, ProviderTrait};
 use super::error::ProviderError;
 
 /// A provider that talks to an Esplora REST API, such as
@@ -29,12 +29,13 @@ pub struct EsploraProvider<T: Target> {
     pub network: T::Network,
     /// The timeout of each request. Default: [`DEFAULT_ESPLORA_TIMEOUT_SECS`].
     pub timeout: Duration,
-    /// How many times `wait` polls for a confirmation before giving up. Default:
-    /// [`DEFAULT_CONFIRMATION_ATTEMPTS`].
+    /// How long `wait` waits for a confirmation before giving up. Default: about 1.5 block
+    /// intervals of the network, so 15 minutes on Bitcoin signet, 90 seconds on Liquid and Liquid
+    /// testnet, 9 seconds on Bitcoin regtest and 1 second on Elements regtest.
     ///
     /// `wait` polls every 10 seconds on public networks, every second on Bitcoin regtest and every
-    /// 100 ms on Elements regtest, so by default it gives up after about 90, 9 or 1 second(s).
-    pub confirmation_attempts: u32,
+    /// 100 ms on Elements regtest.
+    pub confirmation_timeout: Duration,
     /// The HTTP client, which keeps the connection pool.
     agent: Agent,
 }
@@ -51,14 +52,14 @@ struct EsploraBlock {
 
 impl<T: Target> EsploraProvider<T> {
     /// Creates a provider for the Esplora API at `url`, which serves `network`, with the default
-    /// timeout and confirmation attempts.
+    /// request and confirmation timeouts.
     #[must_use]
     pub fn new(url: String, network: T::Network) -> Self {
         Self {
             esplora_url: url,
             network,
             timeout: Duration::from_secs(DEFAULT_ESPLORA_TIMEOUT_SECS),
-            confirmation_attempts: DEFAULT_CONFIRMATION_ATTEMPTS,
+            confirmation_timeout: T::confirmation_timeout(&network),
             agent: Agent::config_builder()
                 // Esplora's error statuses carry information: 404 while a transaction isn't
                 // indexed yet, and the node's reason with a rejected broadcast.
@@ -175,8 +176,9 @@ impl<T: Target> ProviderTrait<T> for EsploraProvider<T> {
     fn wait(&self, txid: &T::Txid) -> Result<(), ProviderError> {
         let path = format!("/tx/{txid}/status");
         let poll = T::confirmation_poll(&self.network);
+        let deadline = Instant::now() + self.confirmation_timeout;
 
-        for _ in 0..self.confirmation_attempts {
+        loop {
             let mut response = self.request(&path)?;
 
             // Esplora answers 404 for a transaction it hasn't indexed yet
@@ -194,10 +196,12 @@ impl<T: Target> ProviderTrait<T> for EsploraProvider<T> {
                 let _ = response.body_mut().read_to_vec();
             }
 
+            if Instant::now() >= deadline {
+                return Err(ProviderError::Confirmation);
+            }
+
             std::thread::sleep(poll);
         }
-
-        Err(ProviderError::Confirmation)
     }
 
     fn fetch_tip_height(&self) -> Result<u32, ProviderError> {

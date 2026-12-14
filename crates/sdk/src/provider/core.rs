@@ -10,8 +10,6 @@ use super::error::ProviderError;
 
 /// The default timeout, in seconds, of each request an `EsploraProvider` makes.
 pub const DEFAULT_ESPLORA_TIMEOUT_SECS: u64 = 10;
-/// How many times `EsploraProvider::wait` polls for a confirmation by default.
-pub const DEFAULT_CONFIRMATION_ATTEMPTS: u32 = 9;
 
 /// The endpoints of a provider: an Esplora URL, and for a regtest node, its RPC URL and
 /// credentials. The test framework builds its wallets' providers from these.

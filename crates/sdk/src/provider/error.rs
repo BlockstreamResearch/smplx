@@ -13,7 +13,7 @@ pub enum ProviderError {
     #[error("HTTP request failed: {0}")]
     Request(String),
 
-    /// `wait` stopped polling before the transaction confirmed.
+    /// The transaction didn't confirm within the provider's `confirmation_timeout`.
     #[error("Couldn't wait for the transaction to be confirmed")]
     Confirmation,
 

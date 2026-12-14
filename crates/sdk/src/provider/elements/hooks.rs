@@ -44,6 +44,14 @@ impl ProviderHooks for Elements {
         }
     }
 
+    fn confirmation_timeout(network: &ElementsNetwork) -> Duration {
+        match network {
+            ElementsNetwork::ElementsRegtest { .. } => Duration::from_secs(1),
+            // A block comes every minute
+            _ => Duration::from_secs(90),
+        }
+    }
+
     fn serialize_transaction(tx: &Transaction) -> String {
         encode::serialize_hex(tx)
     }

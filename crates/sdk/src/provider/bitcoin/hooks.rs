@@ -38,6 +38,14 @@ impl ProviderHooks for Bitcoin {
         }
     }
 
+    fn confirmation_timeout(network: &BitcoinNetwork) -> Duration {
+        match network {
+            BitcoinNetwork::Regtest => Duration::from_secs(9),
+            // A block comes at least every 10 minutes
+            BitcoinNetwork::Signet => Duration::from_mins(15),
+        }
+    }
+
     fn serialize_transaction(tx: &Transaction) -> String {
         encode::serialize_hex(tx)
     }
