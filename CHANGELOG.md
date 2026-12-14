@@ -6,6 +6,7 @@
 - Added `simplex init --target`, `simplex regtest --target`, and `[lib] targets` to list the targets a library supports.
 - Made the SDK, test and fuzz types generic over the target, with the specific types in `simplex::elements` and `simplex::bitcoin`.
 - Split the signer into `Wallet`, which finalizes transactions, selects UTXOs and estimates fees, and `Signer`, which holds the keys and signs.
+- Added `[build] unstable_features` to enable configuration of unstable SimplicityHL features, such as `imports`.
 
 ### sdk
 
@@ -15,16 +16,20 @@
 - Removed per-input locktimes, so a transaction has one locktime, set with `set_locktime`.
 - Replaced `check_budget` with `utils::fit_budget`, which pads the witness on Bitcoin when a program costs more than its witness allows.
 - Moved the default fee rate to `Target::DEFAULT_FEE_RATE`, 100 sats/kvb on Elements and 1000 on Bitcoin.
+- Replaced `EsploraProvider::confirmation_attempts` with `confirmation_timeout`: 15 minutes on Bitcoin signet and 90 seconds on Liquid.
+- Made `Signer::sign_input` reject inputs whose sighash type isn't `SIGHASH_ALL`.
 
 ### test
 
 - Renamed `get_default_signer`, `create_signer`, and `random_signer` to `get_default_wallet`, `create_wallet`, and `random_wallet`.
 - Indicated a test failure whose `TestContext` target differs from the project's target.
+- Documented `smplx-test`, `smplx-macros` and `smplx-std`.
 
 ### fuzz
 
 - Made `Scenario`, `FuzzCase` and `Mutation` generic over the target, with Elements-only mutations in `ElementsMutation` and Bitcoin ones in `BitcoinMutation`.
 - Fixed mutations that zeroed blinded outputs, which can't carry a range proof.
+- Added the Bitcoin `TransferToFee` and `TransferFromFee` amount mutations, so a Bitcoin covenant with one output gets amount mutations too.
 
 ### build
 

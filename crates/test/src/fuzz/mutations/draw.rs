@@ -39,6 +39,11 @@ impl<'a, T: FuzzTarget> DrawContext<'a, T> {
         self.mutator.funded_outputs(self.transaction, self.map)
     }
 
+    /// An amount from 1 to `available`.
+    pub fn draw_amount(&self, available: u64, rng: &mut TestRng) -> u64 {
+        self.mutator.draw_amount(available, rng)
+    }
+
     /// An amount for an attacker input, up to the largest output.
     pub fn draw_input_amount(&self, rng: &mut TestRng) -> u64 {
         let largest = self

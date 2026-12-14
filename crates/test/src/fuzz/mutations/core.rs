@@ -35,7 +35,8 @@ impl Mutations {
         }
     }
 
-    /// Transfers value between outputs of the same asset on Elements.
+    /// Transfers value between outputs of the same asset on Elements, and between an output and
+    /// the fee on Bitcoin.
     pub fn amounts(mut self) -> Self {
         self.amounts = true;
 

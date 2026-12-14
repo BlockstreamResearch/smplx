@@ -60,6 +60,20 @@ impl FinalTransaction<Bitcoin> {
             outputs: vec![Output::default(); self.outputs.len()],
         }
     }
+
+    /// The fee as the sum of the input amounts minus the sum of the output amounts.
+    /// Returns `None` if the outputs exceed the inputs or the fee overflows `u64`.
+    #[must_use]
+    pub fn fee(&self) -> Option<u64> {
+        let inputs: u128 = self
+            .inputs
+            .iter()
+            .map(|input| u128::from(input.partial_input.amount()))
+            .sum();
+        let outputs: u128 = self.outputs.iter().map(|output| u128::from(output.amount)).sum();
+
+        inputs.checked_sub(outputs).and_then(|fee| u64::try_from(fee).ok())
+    }
 }
 
 #[cfg(test)]
@@ -112,10 +126,12 @@ mod tests {
         ft.add_output(PartialOutput::new(ScriptBuf::new(), 4000));
 
         assert_eq!(ft.calculate_fee_delta(&BitcoinNetwork::Regtest).unwrap(), 1000);
+        assert_eq!(ft.fee(), Some(1000));
         assert!(ft.is_balanced().unwrap());
 
         ft.add_output(PartialOutput::new(ScriptBuf::new(), 2000));
 
+        assert_eq!(ft.fee(), None);
         assert!(!ft.is_balanced().unwrap());
     }
 
