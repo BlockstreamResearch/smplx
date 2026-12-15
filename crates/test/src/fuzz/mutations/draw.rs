@@ -14,35 +14,31 @@ pub type TargetDraw<T, M> = fn(&DrawContext<'_, T>, &mut TestRng) -> Option<M>;
 #[doc(hidden)]
 pub struct DrawContext<'a, T: FuzzTarget> {
     mutator: &'a Mutator<T>,
-    transaction: &'a DraftTransaction<T>,
+    dt: &'a DraftTransaction<T>,
     map: &'a UtxoMap,
 }
 
 impl<'a, T: FuzzTarget> DrawContext<'a, T> {
-    pub(crate) fn new(mutator: &'a Mutator<T>, transaction: &'a DraftTransaction<T>, map: &'a UtxoMap) -> Self {
-        Self {
-            mutator,
-            transaction,
-            map,
-        }
+    pub(crate) fn new(mutator: &'a Mutator<T>, dt: &'a DraftTransaction<T>, map: &'a UtxoMap) -> Self {
+        Self { mutator, dt, map }
     }
 
     /// The transaction being mutated.
     #[must_use]
     pub fn transaction(&self) -> &DraftTransaction<T> {
-        self.transaction
+        self.dt
     }
 
     /// The outputs the mutations target.
     #[must_use]
     pub fn targeted_outputs(&self) -> Vec<usize> {
-        self.mutator.targeted_outputs(self.transaction, self.map)
+        self.mutator.targeted_outputs(self.dt, self.map)
     }
 
     /// The targeted outputs with something to pay.
     #[must_use]
     pub fn funded_outputs(&self) -> Vec<usize> {
-        self.mutator.funded_outputs(self.transaction, self.map)
+        self.mutator.funded_outputs(self.dt, self.map)
     }
 
     /// An amount from 1 to `available`.
@@ -53,7 +49,7 @@ impl<'a, T: FuzzTarget> DrawContext<'a, T> {
     /// An amount for an attacker input, up to the largest output.
     pub fn draw_input_amount(&self, rng: &mut TestRng) -> u64 {
         let largest = self
-            .transaction
+            .dt
             .outputs()
             .iter()
             .map(PartialOutputTrait::amount)

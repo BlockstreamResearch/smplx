@@ -10,7 +10,7 @@ use super::outcome::{Outcome, SetupError};
 
 /// A transaction signed by one wallet, ready to run its program inputs.
 pub(crate) struct SignedTransaction<'a, T: Target> {
-    transaction: &'a DraftTransaction<T>,
+    dt: &'a DraftTransaction<T>,
     network: &'a T::Network,
     pst: T::Pst,
     witnesses: HashMap<usize, WitnessValues>,
@@ -18,14 +18,14 @@ pub(crate) struct SignedTransaction<'a, T: Target> {
 
 impl<'a, T: Target> SignedTransaction<'a, T> {
     /// # Errors
-    /// Returns [`SetupError::Signing`] when `wallet` cannot sign `transaction`.
-    pub(crate) fn new(wallet: &'a Wallet<T>, transaction: &'a DraftTransaction<T>) -> Result<Self, SetupError> {
+    /// Returns [`SetupError::Signing`] when `wallet` cannot sign `dt`.
+    pub(crate) fn new(wallet: &'a Wallet<T>, dt: &'a DraftTransaction<T>) -> Result<Self, SetupError> {
         let (pst, witnesses) = wallet
-            .sign_witnesses(transaction)
+            .sign_witnesses(dt)
             .map_err(|error| SetupError::Signing(error.to_string()))?;
 
         Ok(Self {
-            transaction,
+            dt,
             network: wallet.get_network(),
             pst,
             witnesses,
@@ -40,7 +40,7 @@ impl<'a, T: Target> SignedTransaction<'a, T> {
     /// # Panics
     /// Panics when input `index` runs no program.
     pub(crate) fn run(&self, index: usize) -> Result<Outcome, SetupError> {
-        let program = &self.transaction.inputs()[index]
+        let program = &self.dt.inputs()[index]
             .program_input
             .as_ref()
             .expect("the input runs a program")
@@ -74,7 +74,7 @@ impl<'a, T: Target> SignedTransaction<'a, T> {
     }
 
     fn program_inputs(&self) -> impl Iterator<Item = usize> + '_ {
-        self.transaction
+        self.dt
             .inputs()
             .iter()
             .enumerate()

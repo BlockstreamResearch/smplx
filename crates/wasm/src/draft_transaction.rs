@@ -21,13 +21,13 @@ use crate::program::GenericProgram;
 /// A transaction on target `T` under construction, behind the `DraftTransaction` class of each
 /// target.
 pub(crate) struct GenericDraftTransaction<T: Target> {
-    pub(crate) transaction: DraftTransaction<T>,
+    pub(crate) dt: DraftTransaction<T>,
 }
 
 impl<T: Target> GenericDraftTransaction<T> {
     pub(crate) fn new() -> Self {
         Self {
-            transaction: DraftTransaction::new(),
+            dt: DraftTransaction::new(),
         }
     }
 
@@ -38,7 +38,7 @@ impl<T: Target> GenericDraftTransaction<T> {
             )));
         }
 
-        self.transaction.set_locktime(T::LockTime::from_consensus(height));
+        self.dt.set_locktime(T::LockTime::from_consensus(height));
 
         Ok(())
     }
@@ -50,13 +50,13 @@ impl<T: Target> GenericDraftTransaction<T> {
             )));
         }
 
-        self.transaction.set_locktime(T::LockTime::from_consensus(time));
+        self.dt.set_locktime(T::LockTime::from_consensus(time));
 
         Ok(())
     }
 
     pub(crate) fn set_sequence(&mut self, sequence: u32) {
-        self.transaction.set_sequence(T::Sequence::from_consensus(sequence));
+        self.dt.set_sequence(T::Sequence::from_consensus(sequence));
     }
 
     pub(crate) fn set_input_sequence(&mut self, input_index: usize, sequence: u32) -> Result<(), JsError> {
@@ -69,7 +69,7 @@ impl<T: Target> GenericDraftTransaction<T> {
 
     pub(crate) fn set_unused_witnesses(&mut self, input_index: usize, names: &[String]) -> Result<(), JsError> {
         let program_input = self
-            .transaction
+            .dt
             .inputs_mut()
             .get_mut(input_index)
             .and_then(|input| input.program_input.as_mut())
@@ -101,7 +101,7 @@ impl<T: Target> GenericDraftTransaction<T> {
 
     pub(crate) fn set_external_witness(&mut self, input_index: usize, max_stack_bytes: usize) -> Result<(), JsError> {
         let program_input = self
-            .transaction
+            .dt
             .inputs_mut()
             .get_mut(input_index)
             .and_then(|input| input.program_input.as_mut())
@@ -113,14 +113,14 @@ impl<T: Target> GenericDraftTransaction<T> {
     }
 
     pub(crate) fn remove_change(&mut self) {
-        self.transaction.remove_change();
+        self.dt.remove_change();
     }
 
     /// Adds `input`, signed by the wallet's key at `derivation_path`.
     pub(crate) fn add_input(&mut self, input: T::PartialInput, derivation_path: Option<&str>) -> Result<(), JsError> {
         let input = Self::with_derivation_path(input, derivation_path)?;
 
-        self.transaction.add_input(input, Some(NativeSignature::Ecdsa));
+        self.dt.add_input(input, Some(NativeSignature::Ecdsa));
 
         Ok(())
     }
@@ -148,32 +148,32 @@ impl<T: Target> GenericDraftTransaction<T> {
             include_debug_symbols,
         )?;
 
-        self.transaction
+        self.dt
             .add_program_input(input, program_input, Self::program_signature(program_signature));
 
         Ok(())
     }
 
     pub(crate) fn remove_input(&mut self, input_index: usize) -> Result<(), JsError> {
-        self.transaction
+        self.dt
             .remove_input(input_index)
             .map(|_| ())
             .ok_or_else(|| JsError::new(&format!("There is no input at index {input_index}.")))
     }
 
     pub(crate) fn remove_output(&mut self, output_index: usize) -> Result<(), JsError> {
-        self.transaction
+        self.dt
             .remove_output(output_index)
             .map(|_| ())
             .ok_or_else(|| JsError::new(&format!("There is no output at index {output_index}.")))
     }
 
     pub(crate) fn input_count(&self) -> usize {
-        self.transaction.n_inputs()
+        self.dt.n_inputs()
     }
 
     pub(crate) fn output_count(&self) -> usize {
-        self.transaction.n_outputs()
+        self.dt.n_outputs()
     }
 
     /// The script `script_pubkey_hex` encodes, with `what` naming the script in the error.
@@ -234,7 +234,7 @@ impl<T: Target> GenericDraftTransaction<T> {
     }
 
     pub(crate) fn partial_input_mut(&mut self, input_index: usize) -> Result<&mut T::PartialInput, JsError> {
-        self.transaction
+        self.dt
             .inputs_mut()
             .get_mut(input_index)
             .map(|input| &mut input.partial_input)

@@ -80,11 +80,14 @@ impl DraftTransaction {
         self.inner.set_unused_witnesses(input_index, &names)
     }
 
-    /// Leaves the witness of program input `input_index` for the caller to set after
-    /// `Wallet.prepareStrict` or `Wallet.prepareStrictFee`, with a final witness stack of at most
-    /// `max_stack_bytes`. The bound covers the serialized stack with its item count and length
-    /// prefixes. Fee estimates don't run the program. They count its witness stack as
-    /// `max_stack_bytes`.
+    /// Makes the witness of program input `input_index` one the caller sets after
+    /// `Wallet.prepareStrict` or `Wallet.prepareStrictFee`, such as a hash-based signature over the
+    /// input's `sighashAll`.
+    ///
+    /// `max_stack_bytes` bounds the input's final witness stack, serialized with its item count and
+    /// length prefixes. The stack holds the Simplicity witness, the program, the CMR, the
+    /// control block and any padding. Fee estimates don't run the program. They count its witness
+    /// stack as `max_stack_bytes`.
     ///
     /// # Errors
     /// Returns an error if input `input_index` isn't a program input.
@@ -103,7 +106,7 @@ impl DraftTransaction {
     pub fn add_change(&mut self, script_pubkey_hex: &str) -> Result<(), JsError> {
         let script = GenericDraftTransaction::<Bitcoin>::script(script_pubkey_hex, "change script")?;
 
-        self.inner.transaction.add_change(ChangeOutput::new(script));
+        self.inner.dt.add_change(ChangeOutput::new(script));
 
         Ok(())
     }
@@ -201,9 +204,7 @@ impl DraftTransaction {
 
         let script = GenericDraftTransaction::<Bitcoin>::script(script_pubkey_hex, "script")?;
 
-        self.inner
-            .transaction
-            .add_output(PartialOutput::new(script, amount_sats));
+        self.inner.dt.add_output(PartialOutput::new(script, amount_sats));
 
         Ok(())
     }

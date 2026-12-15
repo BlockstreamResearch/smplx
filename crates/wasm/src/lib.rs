@@ -11,7 +11,6 @@ pub mod bitcoin;
 mod draft_transaction;
 /// The classes for Elements and Liquid.
 pub mod elements;
-/// The class that names an input whose witness the caller sets.
 mod external_input;
 mod prepared_transaction;
 mod program;

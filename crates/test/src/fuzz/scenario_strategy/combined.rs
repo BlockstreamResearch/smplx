@@ -32,14 +32,14 @@ pub(crate) struct CombinedStrategy<T: FuzzTarget> {
 
 impl<T: FuzzTarget> CombinedStrategy<T> {
     /// # Errors
-    /// Returns a [`SetupError`] when `mutations` cannot mutate `transaction`.
+    /// Returns a [`SetupError`] when `mutations` cannot mutate `dt`.
     pub(crate) fn new(
         program_scenarios: &[FuzzProgramScenario<T>],
-        transaction: &DraftTransaction<T>,
+        dt: &DraftTransaction<T>,
         mutations: Option<&Mutations>,
     ) -> Result<Self, SetupError> {
         let mutator = mutations
-            .map(|mutations| Mutator::new(mutations.clone(), transaction, program_scenarios))
+            .map(|mutations| Mutator::new(mutations.clone(), dt, program_scenarios))
             .transpose()?;
 
         Ok(Self {
@@ -47,7 +47,7 @@ impl<T: FuzzTarget> CombinedStrategy<T> {
                 .iter()
                 .map(FuzzProgramScenario::configured_strategy)
                 .collect(),
-            transaction: FuzzTransactionSchema::of(transaction),
+            transaction: FuzzTransactionSchema::of(dt),
             requirements: program_scenarios.iter().any(FuzzProgramScenario::has_requirements),
             mutator,
         })
@@ -61,11 +61,11 @@ impl<T: FuzzTarget> CombinedStrategy<T> {
 
         match &self.mutator {
             Some(mutator) if rng.random_range(0..100) < MUTATION_PERCENT => {
-                let (mutations, transaction) = mutator.generate(rng);
+                let (mutations, dt) = mutator.generate(rng);
 
                 (
                     CaseChange::Mutations(mutations),
-                    Cow::Owned(FuzzTransactionSchema::of(&transaction)),
+                    Cow::Owned(FuzzTransactionSchema::of(&dt)),
                 )
             }
             _ => (CaseChange::None, Cow::Borrowed(&self.transaction)),

@@ -54,11 +54,11 @@ impl<'a, T: FuzzTarget> Requirements<'a, T> {
         }
     }
 
-    /// Puts the generated value back into `transaction` for the required value `pick` chooses.
+    /// Puts the generated value back into `dt` for the required value `pick` chooses.
     pub(crate) fn violate_one(
         mut self,
         pick: Option<u64>,
-        transaction: &mut DraftTransaction<T>,
+        dt: &mut DraftTransaction<T>,
         map: &UtxoMap,
     ) -> Option<RequiredValue<'a, T>> {
         let pick = pick.filter(|_| !self.values.is_empty())?;
@@ -66,7 +66,7 @@ impl<'a, T: FuzzTarget> Requirements<'a, T> {
 
         let witness = violated
             .program_scenario
-            .witness_in(transaction, map)
+            .witness_in(dt, map)
             .expect("a required value is in the witness of a spent input");
         let mut fields: HashMap<_, _> = witness
             .iter()
@@ -79,7 +79,7 @@ impl<'a, T: FuzzTarget> Requirements<'a, T> {
         fields.insert(violated.field.clone(), value);
         violated
             .program_scenario
-            .place_witness(transaction, map, WitnessValues::from_map(fields));
+            .place_witness(dt, map, WitnessValues::from_map(fields));
 
         Some(violated)
     }

@@ -85,10 +85,13 @@ impl DraftTransaction {
         self.inner.set_unused_witnesses(input_index, &names)
     }
 
-    /// Leaves the witness of program input `input_index` for the caller to set after
-    /// `Wallet.prepareStrict` or `Wallet.prepareStrictFee`, with a final witness stack of at most
-    /// `max_stack_bytes`. The bound covers the serialized stack with its item count and length
-    /// prefixes. Fee estimates don't run the program. They count its witness stack as
+    /// Makes the witness of program input `input_index` one the caller sets after
+    /// `Wallet.prepareStrict` or `Wallet.prepareStrictFee`, such as a hash-based signature over the
+    /// input's `sighashAll`.
+    ///
+    /// `max_stack_bytes` bounds the input's final witness stack, serialized with its item count and
+    /// length prefixes. The stack holds the Simplicity witness, the program, the CMR and the
+    /// control block. Fee estimates don't run the program. They count its witness stack as
     /// `max_stack_bytes`.
     ///
     /// # Errors
@@ -119,7 +122,7 @@ impl DraftTransaction {
             change = change.with_blinding_key(key);
         }
 
-        self.inner.transaction.add_change(change);
+        self.inner.dt.add_change(change);
 
         Ok(())
     }
@@ -187,7 +190,7 @@ impl DraftTransaction {
 
         let details = self
             .inner
-            .transaction
+            .dt
             .add_issuance_input(input, issuance, Some(NativeSignature::Ecdsa));
 
         Ok(IssuanceDetails::from_details(&details))
@@ -236,7 +239,7 @@ impl DraftTransaction {
 
         let details = self
             .inner
-            .transaction
+            .dt
             .add_issuance_input(input, reissuance, Some(NativeSignature::Ecdsa));
 
         Ok(IssuanceDetails::from_details(&details))
@@ -325,7 +328,7 @@ impl DraftTransaction {
         )?;
         let issuance = Self::issuance(asset_amount_sats, inflation_amount_sats, issuer_contract_hex.as_deref())?;
 
-        let details = self.inner.transaction.add_program_issuance_input(
+        let details = self.inner.dt.add_program_issuance_input(
             input,
             GenericDraftTransaction::program_input(
                 source,
@@ -377,7 +380,7 @@ impl DraftTransaction {
         )?;
         let reissuance = Self::reissuance(&input, asset_amount_sats, asset_entropy)?;
 
-        let details = self.inner.transaction.add_program_issuance_input(
+        let details = self.inner.dt.add_program_issuance_input(
             input,
             GenericDraftTransaction::program_input(
                 source,
@@ -457,7 +460,7 @@ impl DraftTransaction {
             output = output.with_value_blinding_factor(factor);
         }
 
-        self.inner.transaction.add_output(output);
+        self.inner.dt.add_output(output);
 
         Ok(())
     }
@@ -968,7 +971,7 @@ mod tests {
 
         // Read the issuance back the way Elements does. A null blinding nonce would make
         // this a new issuance of another asset.
-        let (pst, _) = dt.inner.transaction.extract_pset().unwrap();
+        let (pst, _) = dt.inner.dt.extract_pset().unwrap();
         let input = &pst.inputs()[0];
         let (asset, minted_token) = input.issuance_ids();
 
@@ -987,7 +990,7 @@ mod tests {
     }
 
     fn path_of(dt: &DraftTransaction, index: usize) -> Option<String> {
-        dt.inner.transaction.inputs()[index]
+        dt.inner.dt.inputs()[index]
             .partial_input
             .derivation_path
             .as_ref()
@@ -1111,7 +1114,7 @@ mod tests {
         .unwrap();
 
         // The secrets make the asset and amount of the confidential spent output known
-        for input in dt.inner.transaction.inputs() {
+        for input in dt.inner.dt.inputs() {
             assert_eq!(input.partial_input.asset_and_amount(), Some((asset, 1)));
         }
     }
@@ -1188,9 +1191,9 @@ mod tests {
         dt.remove_output(0).unwrap();
 
         assert_eq!(dt.input_count(), 1);
-        assert_eq!(dt.inner.transaction.inputs()[0].partial_input.outpoint.vout, 1);
+        assert_eq!(dt.inner.dt.inputs()[0].partial_input.outpoint.vout, 1);
         assert_eq!(dt.output_count(), 1);
-        assert_eq!(dt.inner.transaction.outputs()[0].amount, 2_000);
+        assert_eq!(dt.inner.dt.outputs()[0].amount, 2_000);
     }
 
     #[test]
@@ -1202,11 +1205,11 @@ mod tests {
         dt.set_sequence(1);
         dt.set_input_sequence(0, 25_920).unwrap();
 
-        let sequence_of = |index: usize| dt.inner.transaction.inputs()[index].partial_input.sequence;
+        let sequence_of = |index: usize| dt.inner.dt.inputs()[index].partial_input.sequence;
 
         assert_eq!(sequence_of(0), Some(Sequence::from_consensus(25_920)));
         assert_eq!(sequence_of(1), None);
-        assert_eq!(dt.inner.transaction.sequence(), Sequence::from_consensus(1));
+        assert_eq!(dt.inner.dt.sequence(), Sequence::from_consensus(1));
     }
 
     /// The witness `DIGEST` must be `sha256(sig_all_hash())`, which only the caller can set.

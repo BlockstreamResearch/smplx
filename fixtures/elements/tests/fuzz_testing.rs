@@ -45,8 +45,8 @@ fn signed_witness_is_accepted(test_context: TestContext<FuzzMode>) -> anyhow::Re
 
     let public_key = wallet.get_schnorr_public_key().serialize();
 
-    let mut transaction = DraftTransaction::new();
-    transaction.add_program_input(
+    let mut dt = DraftTransaction::new();
+    dt.add_program_input(
         PartialInput::default(),
         ProgramInput::new(
             Box::new(P2pkProgram::new(P2pkArguments { public_key }).as_ref().clone()),
@@ -55,7 +55,7 @@ fn signed_witness_is_accepted(test_context: TestContext<FuzzMode>) -> anyhow::Re
         Some(ProgramSignature::new("SIGNATURE")),
     );
 
-    let mut scenario = Scenario::new(transaction);
+    let mut scenario = Scenario::new(dt);
     scenario
         .add::<P2pkProgram>("p2pk")
         .spends(0)
@@ -71,8 +71,8 @@ fn signed_witness_is_accepted(test_context: TestContext<FuzzMode>) -> anyhow::Re
 fn nested_sig_spends_through_its_hot_path(test_context: TestContext<FuzzMode>) -> anyhow::Result<()> {
     let public_key = test_context.get_default_wallet().get_schnorr_public_key().serialize();
 
-    let mut transaction = DraftTransaction::new();
-    transaction.add_program_input(
+    let mut dt = DraftTransaction::new();
+    dt.add_program_input(
         PartialInput::default(),
         ProgramInput::new(
             Box::new(
@@ -85,7 +85,7 @@ fn nested_sig_spends_through_its_hot_path(test_context: TestContext<FuzzMode>) -
         Some(ProgramSignature::new("INHERIT_OR_NOT").at_path(["Right", "Right", "0"])),
     );
 
-    let mut scenario = Scenario::new(transaction);
+    let mut scenario = Scenario::new(dt);
     scenario
         .add::<NestedSigProgram>("nested_sig")
         .spends(0)

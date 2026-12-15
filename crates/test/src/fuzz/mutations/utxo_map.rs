@@ -11,10 +11,10 @@ pub(crate) struct UtxoMap {
 }
 
 impl UtxoMap {
-    pub(crate) fn new<T: FuzzTarget>(transaction: &DraftTransaction<T>, mutations: &[Mutation<T>]) -> Self {
+    pub(crate) fn new<T: FuzzTarget>(dt: &DraftTransaction<T>, mutations: &[Mutation<T>]) -> Self {
         let mut map = Self {
-            inputs: (0..transaction.n_inputs()).collect(),
-            outputs: (0..transaction.n_outputs()).collect(),
+            inputs: (0..dt.n_inputs()).collect(),
+            outputs: (0..dt.n_outputs()).collect(),
         };
 
         for mutation in mutations {

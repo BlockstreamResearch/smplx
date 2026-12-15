@@ -20,8 +20,8 @@ impl MutationTrait<Bitcoin> for BitcoinMutation {
         draws
     }
 
-    fn apply(&self, transaction: &mut DraftTransaction) -> bool {
-        Self::apply(self, transaction)
+    fn apply(&self, dt: &mut DraftTransaction) -> bool {
+        Self::apply(self, dt)
     }
 
     fn kind(&self) -> &'static str {

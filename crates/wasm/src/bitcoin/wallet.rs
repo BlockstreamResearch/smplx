@@ -72,6 +72,8 @@ impl Wallet {
     /// Signs and finalizes an assembled transaction, adding a change output and a fee
     /// output at `fee_rate` sats/kvb.
     ///
+    /// A transaction with an external witness needs `prepareStrict` and `finalizePrepared`.
+    ///
     /// # Errors
     /// Returns an error if the transaction cannot be balanced, signed or finalized.
     #[wasm_bindgen(js_name = finalizeStrict)]
@@ -87,6 +89,8 @@ impl Wallet {
     /// The surplus must cover the fee `estimateStrictFee` returns at the same `fee_rate`. The fee
     /// paid is the inputs minus the outputs, so it is known before signing.
     ///
+    /// A transaction with an external witness needs `prepareStrictFee` and `finalizePrepared`.
+    ///
     /// # Errors
     /// Returns an error if the surplus is below that fee, or if the transaction cannot be
     /// balanced, signed or finalized.
@@ -97,12 +101,13 @@ impl Wallet {
         Ok(Self::signed(&transaction, fee_sats))
     }
 
-    /// Completes an assembled transaction as `finalizeStrict` does and prepares it for the caller
-    /// to set each external witness: signs the native inputs and finalizes every other program
-    /// input.
+    /// Completes an assembled transaction as `finalizeStrict` does, then signs the native inputs
+    /// and finalizes every program input without an external witness. Returns the transaction for
+    /// the caller to finish with `setWitness` and `finalizePrepared`.
     ///
     /// # Errors
-    /// Returns the errors of `finalizeStrict`, except those of the external programs.
+    /// Returns an error if the transaction cannot be balanced or signed, or a program input
+    /// without an external witness rejects the spend.
     #[wasm_bindgen(js_name = prepareStrict)]
     pub fn prepare_strict(&self, dt: &DraftTransaction, fee_rate: f32) -> Result<PreparedTransaction, JsError> {
         Ok(PreparedTransaction {
@@ -110,11 +115,12 @@ impl Wallet {
         })
     }
 
-    /// Completes an assembled transaction as `finalizeStrictFee` does and prepares it for the
-    /// caller to set each external witness, as `prepareStrict` does.
+    /// Prepares an assembled transaction as `prepareStrict` does, with no change output, paying
+    /// its whole surplus as the fee, as `finalizeStrictFee` does.
     ///
     /// # Errors
-    /// Returns the errors of `finalizeStrictFee`, except those of the external programs.
+    /// Returns an error if the surplus is below the fee `estimateStrictFee` returns at the same
+    /// `fee_rate`, or for the reasons `prepareStrict` gives.
     #[wasm_bindgen(js_name = prepareStrictFee)]
     pub fn prepare_strict_fee(&self, dt: &DraftTransaction, fee_rate: f32) -> Result<PreparedTransaction, JsError> {
         Ok(PreparedTransaction {
@@ -122,14 +128,15 @@ impl Wallet {
         })
     }
 
-    /// Finalizes a prepared transaction once every external witness is set. Puts the wallet's
-    /// Schnorr signature into each external witness that has a `programSignature`, then runs each
-    /// external program. Leaves `prepared` as it was, so a failed call can be retried after
-    /// another `setWitness`.
+    /// Finishes a prepared transaction once `setWitness` has set every external witness: puts the
+    /// wallet's Schnorr signature into each external input that has a `program_signature`, runs
+    /// the external programs and returns the signed transaction.
+    ///
+    /// `prepared` stays as it was, so a failed call can be retried after another `setWitness`.
     ///
     /// # Errors
     /// Returns an error if an external witness was never set, a program rejects its witness, or a
-    /// final witness stack is above its bound.
+    /// final witness stack is above the bound `setExternalWitness` gave.
     #[wasm_bindgen(js_name = finalizePrepared)]
     pub fn finalize_prepared(&self, prepared: &PreparedTransaction) -> Result<SignedTransaction, JsError> {
         let (transaction, fee_sats) = self.inner.finalize_prepared(&prepared.inner)?;
@@ -141,8 +148,9 @@ impl Wallet {
     /// `fee_rate` sats/kvb. Needs no key, so it can price a spend before the wallet is unlocked.
     ///
     /// Every program input runs with its signature checks passing, and every signature is
-    /// measured at the largest size the wallet makes. Returns the fee even if the transaction's
-    /// surplus can't cover the fee.
+    /// measured at the largest size the wallet makes. A program with an external witness doesn't
+    /// run. Its witness stack counts as `max_stack_bytes`. Returns the fee even if the
+    /// transaction's surplus can't cover the fee.
     ///
     /// # Errors
     /// Returns an error if the network name is unknown, an input's amount is unknown, an input is

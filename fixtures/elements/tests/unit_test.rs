@@ -34,14 +34,14 @@ fn p2pk_spend(context: &TestContext<UnitMode>, public_key: [u8; 32]) -> DraftTra
         network.policy_asset(),
     );
 
-    let mut transaction = DraftTransaction::new();
-    transaction.add_program_input(
+    let mut dt = DraftTransaction::new();
+    dt.add_program_input(
         PartialInput::new(utxo),
         ProgramInput::new(Box::new(program.as_ref().clone()), P2pkWitness::default()),
         Some(ProgramSignature::new("SIGNATURE")),
     );
 
-    transaction
+    dt
 }
 
 #[simplex::unit]
@@ -129,14 +129,8 @@ fn run_in_signs_with_the_default_wallet(context: TestContext<UnitMode>) {
 #[simplex::unit]
 fn run_in_signed_by_signs_with_a_custom_wallet(context: TestContext<UnitMode>) {
     let wallet = context.random_wallet();
-    let transaction = p2pk_spend(&context, wallet.get_schnorr_public_key().serialize());
+    let dt = p2pk_spend(&context, wallet.get_schnorr_public_key().serialize());
 
-    assert_eq!(
-        context.run_in_signed_by(&transaction, 0, &wallet).unwrap(),
-        Outcome::Accepted
-    );
-    assert_eq!(
-        context.run_in(&transaction, 0).unwrap(),
-        Outcome::Rejected(Rejection::Assertion)
-    );
+    assert_eq!(context.run_in_signed_by(&dt, 0, &wallet).unwrap(), Outcome::Accepted);
+    assert_eq!(context.run_in(&dt, 0).unwrap(), Outcome::Rejected(Rejection::Assertion));
 }

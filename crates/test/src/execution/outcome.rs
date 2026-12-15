@@ -143,10 +143,10 @@ mod tests {
         let mut utxo = Utxo::default();
         utxo.txout.script_pubkey = program.get_script_pubkey(&network);
 
-        let mut transaction = DraftTransaction::new();
-        transaction.add_input(PartialInput::new(utxo), None);
+        let mut dt = DraftTransaction::new();
+        dt.add_input(PartialInput::new(utxo), None);
 
-        let (pst, _) = transaction.extract_pset().unwrap();
+        let (pst, _) = dt.extract_pset().unwrap();
 
         Outcome::classify(program.finalize(&pst, &WitnessValues::default(), 0, &network))
     }

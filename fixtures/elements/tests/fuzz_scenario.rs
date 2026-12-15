@@ -16,7 +16,7 @@ use simplex_fixtures::artifacts::unvault::UnvaultProgram;
 use simplex_fixtures::artifacts::vault::VaultProgram;
 
 fn two_inputs() -> DraftTransaction {
-    let mut transaction = DraftTransaction::new();
+    let mut dt = DraftTransaction::new();
 
     for vout in 0..2 {
         let utxo = Utxo {
@@ -24,18 +24,18 @@ fn two_inputs() -> DraftTransaction {
             ..Utxo::default()
         };
 
-        transaction.add_input(PartialInput::new(utxo), None);
+        dt.add_input(PartialInput::new(utxo), None);
     }
 
-    transaction
+    dt
 }
 
 fn one_input_one_output() -> DraftTransaction {
-    let mut transaction = DraftTransaction::new();
-    transaction.add_input(PartialInput::default(), None);
-    transaction.add_output(PartialOutput::default());
+    let mut dt = DraftTransaction::new();
+    dt.add_input(PartialInput::default(), None);
+    dt.add_output(PartialOutput::default());
 
-    transaction
+    dt
 }
 
 fn accepting() -> Scenario {
@@ -123,15 +123,15 @@ fn program_bound_to_a_fixed_input_passes(test_context: TestContext<FuzzMode>) {
         AssetId::default(),
     );
 
-    let mut transaction = DraftTransaction::new();
-    transaction.add_input(PartialInput::default(), None);
-    transaction.add_program_input(
+    let mut dt = DraftTransaction::new();
+    dt.add_input(PartialInput::default(), None);
+    dt.add_program_input(
         PartialInput::new(fixed_utxo),
         ProgramInput::new(Box::new(fixed.as_ref().clone()), WitnessValues::default()),
         None,
     );
 
-    let mut scenario = Scenario::new(transaction);
+    let mut scenario = Scenario::new(dt);
 
     scenario
         .add::<RequiresInputProgram>("requires_input")

@@ -14,13 +14,13 @@ pub(crate) struct FuzzTransactionSchema {
 }
 
 impl FuzzTransactionSchema {
-    pub(crate) fn of<T: Target>(transaction: &DraftTransaction<T>) -> Self {
-        let inputs = transaction.inputs().iter().map(|input| {
+    pub(crate) fn of<T: Target>(dt: &DraftTransaction<T>) -> Self {
+        let inputs = dt.inputs().iter().map(|input| {
             let input = &input.partial_input;
 
             (input.amount(), input.asset(), input.script_hash())
         });
-        let outputs = transaction
+        let outputs = dt
             .outputs()
             .iter()
             .map(|output| (Some(output.amount()), output.asset(), output.script_hash()));
@@ -39,7 +39,7 @@ impl FuzzTransactionSchema {
 
         Self {
             literals,
-            utxos_max: u32::try_from(transaction.n_inputs().max(transaction.n_outputs())).unwrap_or(u32::MAX),
+            utxos_max: u32::try_from(dt.n_inputs().max(dt.n_outputs())).unwrap_or(u32::MAX),
         }
     }
 }

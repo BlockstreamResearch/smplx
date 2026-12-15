@@ -16,8 +16,8 @@ fn verify_sig_spend(context: &TestContext<UnitMode>, public_key: [u8; 32]) -> Dr
         network.policy_asset(),
     );
 
-    let mut transaction = DraftTransaction::new();
-    transaction.add_program_input(
+    let mut dt = DraftTransaction::new();
+    dt.add_program_input(
         PartialInput::new(utxo),
         ProgramInput::new(
             Box::new(program.as_ref().clone()),
@@ -29,7 +29,7 @@ fn verify_sig_spend(context: &TestContext<UnitMode>, public_key: [u8; 32]) -> Dr
         Some(ProgramSignature::new("SIGNATURE")),
     );
 
-    transaction
+    dt
 }
 
 #[simplex::unit]

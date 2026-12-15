@@ -30,15 +30,15 @@ type BuiltCase<'a, T> = (Vec<Program<T>>, DraftTransaction<T>, Option<RequiredVa
 ///
 /// `Scenario::default()` is a transaction with one default input.
 pub struct Scenario<T: FuzzTarget> {
-    transaction: DraftTransaction<T>,
+    dt: DraftTransaction<T>,
     program_scenarios: Vec<FuzzProgramScenario<T>>,
 }
 
 impl<T: FuzzTarget> Scenario<T> {
-    /// Fuzzes the programs added to `transaction`. Everything they do not override stays as assembled.
-    pub fn new(transaction: DraftTransaction<T>) -> Self {
+    /// Fuzzes the programs added to `dt`. Everything they do not override stays as assembled.
+    pub fn new(dt: DraftTransaction<T>) -> Self {
         Self {
-            transaction,
+            dt,
             program_scenarios: Vec::new(),
         }
     }
@@ -56,12 +56,12 @@ impl<T: FuzzTarget> Scenario<T> {
     /// # Errors
     /// Returns a [`SetupError`] when `mutations` cannot mutate the transaction.
     pub(crate) fn combined_strategy(&self, mutations: Option<&Mutations>) -> Result<CombinedStrategy<T>, SetupError> {
-        CombinedStrategy::new(&self.program_scenarios, &self.transaction, mutations)
+        CombinedStrategy::new(&self.program_scenarios, &self.dt, mutations)
     }
 
     /// Where each UTXO of the assembled transaction sits after `mutations`.
     pub(crate) fn utxo_map(&self, mutations: &[Mutation<T>]) -> UtxoMap {
-        UtxoMap::new(&self.transaction, mutations)
+        UtxoMap::new(&self.dt, mutations)
     }
 
     /// # Errors
@@ -107,10 +107,10 @@ impl<T: FuzzTarget> Scenario<T> {
             }
 
             for &index in &program_scenario.inputs {
-                if index >= self.transaction.n_inputs() {
+                if index >= self.dt.n_inputs() {
                     return invalid(format!(
                         "`{name}` spends input {index}, but the transaction has {} input(s)",
-                        self.transaction.n_inputs()
+                        self.dt.n_inputs()
                     ));
                 }
 
@@ -120,10 +120,10 @@ impl<T: FuzzTarget> Scenario<T> {
             }
 
             for &index in &program_scenario.outputs {
-                if index >= self.transaction.n_outputs() {
+                if index >= self.dt.n_outputs() {
                     return invalid(format!(
                         "`{name}` locks output {index}, but the transaction has {} output(s)",
-                        self.transaction.n_outputs()
+                        self.dt.n_outputs()
                     ));
                 }
 
@@ -154,7 +154,7 @@ impl<T: FuzzTarget> Scenario<T> {
         builder.check_spending_paths()?;
         builder.lock_recursive_outputs()?;
 
-        Ok((builder.programs, builder.transaction, violated))
+        Ok((builder.programs, builder.dt, violated))
     }
 
     /// # Panics
@@ -201,14 +201,14 @@ impl<T: FuzzTarget> Scenario<T> {
     }
 
     /// Each program and the fixed program inputs with their bound values.
-    pub(crate) fn describe(&self, programs: &[Program<T>], transaction: &DraftTransaction<T>, map: &UtxoMap) -> String {
+    pub(crate) fn describe(&self, programs: &[Program<T>], dt: &DraftTransaction<T>, map: &UtxoMap) -> String {
         self.program_scenarios
             .iter()
             .zip(programs)
             .map(|(program_scenario, program)| {
                 let mut description = format!("`{}` arguments: {}", program_scenario.name, program.get_arguments());
 
-                if let Some(witness) = program_scenario.witness_in(transaction, map) {
+                if let Some(witness) = program_scenario.witness_in(dt, map) {
                     description += &format!(" and witness: {witness}");
                 }
 
@@ -256,7 +256,7 @@ impl<T: FuzzTarget> Scenario<T> {
         });
 
         let fixed = self
-            .transaction
+            .dt
             .inputs()
             .iter()
             .enumerate()
@@ -280,15 +280,15 @@ struct CaseBuilder<'a, 's, T: FuzzTarget> {
     change: CaseChange<T>,
     map: UtxoMap,
     programs: Vec<Program<T>>,
-    transaction: DraftTransaction<T>,
+    dt: DraftTransaction<T>,
 }
 
 impl<'a, 's, T: FuzzTarget> CaseBuilder<'a, 's, T> {
     fn new(scenario: &'a Scenario<T>, wallet: &'s Wallet<T>, change: CaseChange<T>) -> Result<Self, SetupError> {
-        let mut transaction = scenario.transaction.clone();
+        let mut dt = scenario.dt.clone();
 
         for mutation in change.mutations() {
-            mutation.apply(&mut transaction)?;
+            mutation.apply(&mut dt)?;
         }
 
         Ok(Self {
@@ -297,7 +297,7 @@ impl<'a, 's, T: FuzzTarget> CaseBuilder<'a, 's, T> {
             map: scenario.utxo_map(change.mutations()),
             change,
             programs: Vec::with_capacity(scenario.program_scenarios.len()),
-            transaction,
+            dt,
         })
     }
 
@@ -306,7 +306,7 @@ impl<'a, 's, T: FuzzTarget> CaseBuilder<'a, 's, T> {
         FuzzCase::new(
             self.scenario,
             &self.programs,
-            &self.transaction,
+            &self.dt,
             self.change.mutations(),
             self.wallet,
         )
@@ -346,14 +346,14 @@ impl<'a, 's, T: FuzzTarget> CaseBuilder<'a, 's, T> {
             }
 
             for index in program_scenario.inputs_in(&self.map) {
-                let input = &mut self.transaction.inputs_mut()[index];
+                let input = &mut self.dt.inputs_mut()[index];
 
                 *input.partial_input.script_pubkey_mut() = script.clone();
                 input.program_input = Some(ProgramInput::new(Box::new(program.clone()), witness.clone()));
             }
 
             for index in program_scenario.outputs_in(&self.map) {
-                *self.transaction.outputs_mut()[index].script_pubkey_mut() = script.clone();
+                *self.dt.outputs_mut()[index].script_pubkey_mut() = script.clone();
             }
 
             self.programs.push(program);
@@ -367,13 +367,13 @@ impl<'a, 's, T: FuzzTarget> CaseBuilder<'a, 's, T> {
         let scenario = self.scenario;
 
         for program_scenario in &scenario.program_scenarios {
-            let Some(witness) = program_scenario.witness_in(&self.transaction, &self.map).cloned() else {
+            let Some(witness) = program_scenario.witness_in(&self.dt, &self.map).cloned() else {
                 continue;
             };
 
             let witness = program_scenario.run_bindings(&program_scenario.witness_bindings, witness, &self.case())?;
 
-            program_scenario.place_witness(&mut self.transaction, &self.map, witness);
+            program_scenario.place_witness(&mut self.dt, &self.map, witness);
         }
 
         Ok(())
@@ -385,7 +385,7 @@ impl<'a, 's, T: FuzzTarget> CaseBuilder<'a, 's, T> {
         let mut requirements = Requirements::new();
 
         for program_scenario in &scenario.program_scenarios {
-            let Some(generated) = program_scenario.witness_in(&self.transaction, &self.map).cloned() else {
+            let Some(generated) = program_scenario.witness_in(&self.dt, &self.map).cloned() else {
                 continue;
             };
 
@@ -396,16 +396,16 @@ impl<'a, 's, T: FuzzTarget> CaseBuilder<'a, 's, T> {
             )?;
 
             requirements.record_diff(program_scenario, &generated, &required);
-            program_scenario.place_witness(&mut self.transaction, &self.map, required);
+            program_scenario.place_witness(&mut self.dt, &self.map, required);
         }
 
-        Ok(requirements.violate_one(self.change.violation(), &mut self.transaction, &self.map))
+        Ok(requirements.violate_one(self.change.violation(), &mut self.dt, &self.map))
     }
 
     /// Checks that custom strategies, bindings and requirements don't leave the spending paths.
     fn check_spending_paths(&self) -> Result<(), SetupError> {
         for program_scenario in &self.scenario.program_scenarios {
-            let Some(witness) = program_scenario.witness_in(&self.transaction, &self.map) else {
+            let Some(witness) = program_scenario.witness_in(&self.dt, &self.map) else {
                 continue;
             };
 
@@ -451,7 +451,7 @@ impl<'a, 's, T: FuzzTarget> CaseBuilder<'a, 's, T> {
                 let mut next = self.programs[program_index].clone();
                 next.set_storage(storage);
 
-                *self.transaction.outputs_mut()[self.map.new_output_position(*index)].script_pubkey_mut() =
+                *self.dt.outputs_mut()[self.map.new_output_position(*index)].script_pubkey_mut() =
                     next.get_script_pubkey(self.wallet.get_network());
             }
         }
@@ -466,10 +466,10 @@ where
 {
     /// A transaction with one default input.
     fn default() -> Self {
-        let mut transaction = DraftTransaction::new();
-        transaction.add_input(T::PartialInput::default(), None);
+        let mut dt = DraftTransaction::new();
+        dt.add_input(T::PartialInput::default(), None);
 
-        Self::new(transaction)
+        Self::new(dt)
     }
 }
 
@@ -518,7 +518,7 @@ mod tests {
     }
 
     fn two_inputs_one_output() -> DraftTransaction {
-        let mut transaction = DraftTransaction::new();
+        let mut dt = DraftTransaction::new();
 
         for vout in 0..2 {
             let utxo = Utxo {
@@ -526,12 +526,12 @@ mod tests {
                 ..Utxo::default()
             };
 
-            transaction.add_input(PartialInput::new(utxo), None);
+            dt.add_input(PartialInput::new(utxo), None);
         }
 
-        transaction.add_output(PartialOutput::default());
+        dt.add_output(PartialOutput::default());
 
-        transaction
+        dt
     }
 
     #[test]
@@ -608,28 +608,25 @@ mod tests {
         let program_scenario = program_scenario("program", &[0], &[]);
         let program = Program::new("fn main() {}", Arguments::default());
 
-        let mut transaction = DraftTransaction::new();
-        transaction.add_program_input(
+        let mut dt = DraftTransaction::new();
+        dt.add_program_input(
             PartialInput::default(),
             ProgramInput::new(Box::new(program), nested_witness(5)),
             None,
         );
 
-        let map = UtxoMap::new(&transaction, &[]);
+        let map = UtxoMap::new(&dt, &[]);
         let mut requirements = Requirements::new();
         requirements.record_diff(&program_scenario, &nested_witness(2), &nested_witness(5));
 
         let violated = requirements
-            .violate_one(Some(0), &mut transaction, &map)
+            .violate_one(Some(0), &mut dt, &map)
             .expect("one value is required");
 
         assert_eq!(
             violated.to_string(),
             r#"`program` witness `PATH` at ["Right", "1"] is 2 instead of 5"#
         );
-        assert_eq!(
-            program_scenario.witness_in(&transaction, &map),
-            Some(&nested_witness(2))
-        );
+        assert_eq!(program_scenario.witness_in(&dt, &map), Some(&nested_witness(2)));
     }
 }

@@ -3,7 +3,8 @@ use std::collections::HashMap;
 use simplex::constants::DUMMY_SIGNATURE;
 use simplex::either::Either;
 use simplex::elements::{
-    DraftTransaction, OutPoint, PartialInput, PartialOutput, ProgramInput, Script, TestContext, UnitMode, Utxo, Wallet,
+    DraftTransaction, OutPoint, PartialInput, PartialOutput, PreparedTransaction, ProgramInput, Script, TestContext,
+    UnitMode, Utxo, Wallet,
 };
 use simplex::program::ProgramError;
 use simplex::simplicityhl::simplicity::hashes::sha256;
@@ -192,46 +193,67 @@ fn external_witness_still_checks_the_spent_script(context: TestContext<UnitMode>
     ));
 }
 
-#[simplex::unit]
-fn external_witness_errors(context: TestContext<UnitMode>) -> anyhow::Result<()> {
+/// A spend of a unit UTXO locked to the program, with an external witness of at most
+/// `max_stack_bytes`, prepared at the fee its estimate gives.
+fn prepare_unit_spend(
+    context: &TestContext<UnitMode>,
+    max_stack_bytes: usize,
+) -> anyhow::Result<(DraftTransaction, PreparedTransaction)> {
     let wallet = context.get_default_wallet();
     let program = sighash_digest(wallet);
     let utxo = unit_utxo(wallet, program.get_script_pubkey(context.get_network()));
-    let prepare = |max_stack_bytes| {
-        let dt = spend(&program, utxo.clone(), wallet, Some(max_stack_bytes), false, 0);
-        let fee = Wallet::estimate_strict_fee(&dt, context.get_network(), FEE_RATE)?;
-        let dt = spend(&program, utxo.clone(), wallet, Some(max_stack_bytes), false, fee);
+    let fee = Wallet::estimate_strict_fee(
+        &spend(&program, utxo.clone(), wallet, Some(max_stack_bytes), false, 0),
+        context.get_network(),
+        FEE_RATE,
+    )?;
+    let dt = spend(&program, utxo, wallet, Some(max_stack_bytes), false, fee);
+    let prepared = wallet.prepare_strict_fee(&dt, FEE_RATE)?;
 
-        assert!(matches!(
-            wallet.finalize_strict_fee(&dt, FEE_RATE),
-            Err(WalletError::MissingExternalWitness(0))
-        ));
+    Ok((dt, prepared))
+}
 
-        wallet.prepare_strict_fee(&dt, FEE_RATE)
-    };
+#[simplex::unit]
+fn unset_external_witness_is_refused(context: TestContext<UnitMode>) -> anyhow::Result<()> {
+    let wallet = context.get_default_wallet();
+    let (dt, prepared) = prepare_unit_spend(&context, MAX_STACK_BYTES)?;
 
-    let mut prepared = prepare(MAX_STACK_BYTES)?;
-
+    assert!(matches!(
+        wallet.finalize_strict_fee(&dt, FEE_RATE),
+        Err(WalletError::MissingExternalWitness(0))
+    ));
     assert!(matches!(
         wallet.finalize_prepared(&prepared),
         Err(WalletError::MissingExternalWitness(0))
     ));
-    assert!(matches!(
-        prepared.set_witness(1, SighashDigestWitness::default()),
-        Err(WalletError::NotExternalInput(1))
-    ));
 
+    Ok(())
+}
+
+#[simplex::unit]
+fn set_witness_checks_the_input_and_the_types(context: TestContext<UnitMode>) -> anyhow::Result<()> {
+    let (_, mut prepared) = prepare_unit_spend(&context, MAX_STACK_BYTES)?;
     let wrong_type = WitnessValues::from_map(HashMap::from([(
         TemplateProgramWitness::witness_from_str("DIGEST"),
         Value::u8(1),
     )]));
 
     assert!(matches!(
+        prepared.set_witness(1, SighashDigestWitness::default()),
+        Err(WalletError::NotExternalInput(1))
+    ));
+    assert!(matches!(
         prepared.set_witness(0, wrong_type),
         Err(WalletError::Program(ProgramError::WitnessSatisfaction(_)))
     ));
 
-    let mut prepared = prepare(10)?;
+    Ok(())
+}
+
+#[simplex::unit]
+fn stack_above_its_bound_is_refused(context: TestContext<UnitMode>) -> anyhow::Result<()> {
+    let wallet = context.get_default_wallet();
+    let (_, mut prepared) = prepare_unit_spend(&context, 10)?;
     let digest = sha256::Hash::hash(&prepared.external_inputs()[0].1).to_byte_array();
 
     prepared.set_witness(

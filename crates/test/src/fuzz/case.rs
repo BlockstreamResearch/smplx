@@ -32,7 +32,7 @@ const LOCK_TIME_THRESHOLD: u32 = 500_000_000;
 pub struct FuzzCase<'a, T: FuzzTarget> {
     scenario: &'a Scenario<T>,
     programs: &'a [Program<T>],
-    transaction: &'a DraftTransaction<T>,
+    dt: &'a DraftTransaction<T>,
     mutations: &'a [Mutation<T>],
     map: UtxoMap,
     wallet: &'a Wallet<T>,
@@ -42,14 +42,14 @@ impl<'a, T: FuzzTarget> FuzzCase<'a, T> {
     pub(crate) fn new(
         scenario: &'a Scenario<T>,
         programs: &'a [Program<T>],
-        transaction: &'a DraftTransaction<T>,
+        dt: &'a DraftTransaction<T>,
         mutations: &'a [Mutation<T>],
         wallet: &'a Wallet<T>,
     ) -> Self {
         Self {
             scenario,
             programs,
-            transaction,
+            dt,
             mutations,
             map: scenario.utxo_map(mutations),
             wallet,
@@ -68,7 +68,7 @@ impl<'a, T: FuzzTarget> FuzzCase<'a, T> {
         FuzzProgram::new(
             program_scenario,
             program,
-            program_scenario.witness_in(self.transaction, &self.map),
+            program_scenario.witness_in(self.dt, &self.map),
             &self.map,
             self.wallet.get_network(),
         )
@@ -76,7 +76,7 @@ impl<'a, T: FuzzTarget> FuzzCase<'a, T> {
 
     /// The transaction with the mutations applied and every program placed, before signing.
     pub fn transaction(&self) -> &DraftTransaction<T> {
-        self.transaction
+        self.dt
     }
 
     /// What the case changed in the assembled transaction.
@@ -105,7 +105,7 @@ impl<'a, T: FuzzTarget> FuzzCase<'a, T> {
     /// # Panics
     /// Panics when the transaction has no input `index`.
     pub fn input_script_hash(&self, index: usize) -> [u8; 32] {
-        self.transaction.inputs()[index].partial_input.script_hash()
+        self.dt.inputs()[index].partial_input.script_hash()
     }
 
     /// The amount of input `index`, explicit or unblinded.
@@ -113,7 +113,7 @@ impl<'a, T: FuzzTarget> FuzzCase<'a, T> {
     /// # Panics
     /// Panics when the transaction has no input `index` or it is confidential without secrets.
     pub fn input_amount(&self, index: usize) -> u64 {
-        self.transaction.inputs()[index]
+        self.dt.inputs()[index]
             .partial_input
             .amount()
             .expect("the input is confidential without unblinding secrets")
@@ -124,10 +124,10 @@ impl<'a, T: FuzzTarget> FuzzCase<'a, T> {
     /// # Panics
     /// Panics when the transaction has no input `index`.
     pub fn input_sequence(&self, index: usize) -> T::Sequence {
-        self.transaction.inputs()[index]
+        self.dt.inputs()[index]
             .partial_input
             .sequence()
-            .unwrap_or(self.transaction.sequence())
+            .unwrap_or(self.dt.sequence())
     }
 
     /// The SHA-256 hash of the script of output `index`.
@@ -135,7 +135,7 @@ impl<'a, T: FuzzTarget> FuzzCase<'a, T> {
     /// # Panics
     /// Panics when the transaction has no output `index`.
     pub fn output_script_hash(&self, index: usize) -> [u8; 32] {
-        self.transaction.outputs()[index].script_hash()
+        self.dt.outputs()[index].script_hash()
     }
 
     /// The amount of output `index`.
@@ -143,7 +143,7 @@ impl<'a, T: FuzzTarget> FuzzCase<'a, T> {
     /// # Panics
     /// Panics when the transaction has no output `index`.
     pub fn output_amount(&self, index: usize) -> u64 {
-        self.transaction.outputs()[index].amount()
+        self.dt.outputs()[index].amount()
     }
 
     /// The lock height the jets read: zero when every input sequence is final or the locktime is a time.
@@ -180,7 +180,7 @@ impl<'a, T: FuzzTarget> FuzzCase<'a, T> {
 
     /// Each program with its bound values, then the mutations.
     pub(crate) fn describe(&self) -> String {
-        let mut description = self.scenario.describe(self.programs, self.transaction, &self.map);
+        let mut description = self.scenario.describe(self.programs, self.dt, &self.map);
 
         if !self.mutations.is_empty() {
             let mutations = self.mutations.iter().map(ToString::to_string).collect::<Vec<_>>();
@@ -191,8 +191,8 @@ impl<'a, T: FuzzTarget> FuzzCase<'a, T> {
     }
 
     fn read_lock(&self, of_kind: impl Fn(u32) -> bool) -> u32 {
-        let locktime = self.transaction.locktime().to_consensus_u32();
-        let is_final = (0..self.transaction.n_inputs()).all(|index| self.input_sequence(index) == T::FINAL_SEQUENCE);
+        let locktime = self.dt.locktime().to_consensus_u32();
+        let is_final = (0..self.dt.n_inputs()).all(|index| self.input_sequence(index) == T::FINAL_SEQUENCE);
 
         if !is_final && of_kind(locktime) { locktime } else { 0 }
     }

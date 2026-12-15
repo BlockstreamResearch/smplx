@@ -5,12 +5,12 @@ use wasm_bindgen::prelude::*;
 use crate::external_input::ExternalInput;
 use crate::prepared_transaction::GenericPreparedTransaction;
 
-/// A transaction on Bitcoin whose `sighash_all`s are final, waiting for the caller to set each
-/// external witness.
+/// A transaction on Bitcoin with every input and output final, waiting for the witnesses the
+/// caller makes, such as hash-based signatures.
 ///
-/// `Wallet.prepareStrict` and `Wallet.prepareStrictFee` make one. Read each input's
-/// `sighashAll` with `externalInputs`, sign the input, set the witness with `setWitness`, then
-/// call `Wallet.finalizePrepared`.
+/// `Wallet.prepareStrict` and `Wallet.prepareStrictFee` return one. For each entry of
+/// `externalInputs`, sign its `sighashAll` and pass the witness to `setWitness`. Then
+/// `Wallet.finalizePrepared` returns the signed transaction.
 #[wasm_bindgen(js_namespace = bitcoin)]
 pub struct PreparedTransaction {
     pub(crate) inner: GenericPreparedTransaction<Bitcoin>,
@@ -18,26 +18,29 @@ pub struct PreparedTransaction {
 
 #[wasm_bindgen(js_namespace = bitcoin)]
 impl PreparedTransaction {
-    /// Each input with an external witness, with its `sighashAll`, in input order.
+    /// The inputs whose witness the caller sets, in input order, each with the `sighashAll` to
+    /// sign.
     #[wasm_bindgen(js_name = externalInputs)]
     #[must_use]
     pub fn external_inputs(&self) -> Vec<ExternalInput> {
         self.inner.external_inputs()
     }
 
-    /// The fee `Wallet.finalizePrepared` returns, in satoshis.
+    /// The fee the finalized transaction pays, in satoshis.
     #[must_use]
     pub fn fee(&self) -> u64 {
         self.inner.fee()
     }
 
-    /// Sets the fields of `witness_json`, in `SimplicityHL` `.wit` shape, in the witness of
-    /// external input `input_index`, keeping the other fields. Can be called again, for example
-    /// to fix a field the program rejects.
+    /// Sets the witness fields in `witness_json` on external input `input_index`, and keeps the
+    /// fields it doesn't name. `witness_json` has the `SimplicityHL` `.wit` shape, as in
+    /// `addProgramInput`.
+    ///
+    /// Call again to change a field: the `sighashAll` stays the same, so a signature stays valid.
     ///
     /// # Errors
-    /// Returns an error if `witness_json` doesn't parse, the input has no external witness, or
-    /// the program doesn't declare a field or declares another type for the field.
+    /// Returns an error if `witness_json` doesn't parse, input `input_index` has no external
+    /// witness, or the program declares no field of a given name or another type for the field.
     #[wasm_bindgen(js_name = setWitness)]
     pub fn set_witness(&mut self, input_index: usize, witness_json: &str) -> Result<(), JsError> {
         self.inner.set_witness(input_index, witness_json)

@@ -221,13 +221,12 @@ impl<T: FuzzTarget> SimplexFuzzEngine<T> {
         let mutations = values.change.mutations().to_vec();
         let drew_violation = values.change.violation().is_some();
 
-        let (programs, transaction, violated) =
-            self.scenario.build(values, &self.wallet).map_err(CaseFailure::Setup)?;
+        let (programs, dt, violated) = self.scenario.build(values, &self.wallet).map_err(CaseFailure::Setup)?;
 
         if drew_violation && violated.is_none() {
             summary.borrow_mut().record_unviolated();
         }
-        let case = FuzzCase::new(&self.scenario, &programs, &transaction, &mutations, &self.wallet);
+        let case = FuzzCase::new(&self.scenario, &programs, &dt, &mutations, &self.wallet);
 
         let failure =
             |reason: String| CaseFailure::Finding(format!("Case failed with {}, reason: `{reason}`", case.describe()));
@@ -238,7 +237,7 @@ impl<T: FuzzTarget> SimplexFuzzEngine<T> {
             None => Some(self.ask_spec(&case)?),
         };
 
-        let outcomes = SignedTransaction::new(&self.wallet, &transaction)
+        let outcomes = SignedTransaction::new(&self.wallet, &dt)
             .and_then(|signed| signed.run_all())
             .map_err(CaseFailure::Setup)?;
         let rejection = outcomes.iter().find(|(_, outcome)| !outcome.is_accepted());
@@ -313,10 +312,10 @@ impl<T: FuzzTarget> SimplexFuzzEngine<T> {
         attacker: &Wallet<T>,
         case: &FuzzCase<'_, T>,
     ) -> Result<Option<String>, SetupError> {
-        let transaction = case.transaction();
+        let dt = case.transaction();
 
         if self.check_lock
-            && let Some(check) = LockCheck::new(&self.wallet, attacker, transaction, case.locked_outputs())
+            && let Some(check) = LockCheck::new(&self.wallet, attacker, dt, case.locked_outputs())
         {
             let bypasses = check.run()?;
             summary.borrow_mut().record_lock_check();
@@ -327,7 +326,7 @@ impl<T: FuzzTarget> SimplexFuzzEngine<T> {
         }
 
         if self.check_auth
-            && let Some(check) = AuthCheck::new(&self.wallet, attacker, transaction)
+            && let Some(check) = AuthCheck::new(&self.wallet, attacker, dt)
         {
             let bypasses = check.run()?;
             summary.borrow_mut().record_auth_check();

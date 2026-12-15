@@ -11,8 +11,8 @@ fn verify_sig_spend(context: &TestContext<UnitMode>, public_key: [u8; 32]) -> Dr
     let network = context.get_network();
     let utxo = Utxo::new(OutPoint::null(), program.get_script_pubkey(network), 0);
 
-    let mut transaction = DraftTransaction::new();
-    transaction.add_program_input(
+    let mut dt = DraftTransaction::new();
+    dt.add_program_input(
         PartialInput::new(utxo),
         ProgramInput::new(
             Box::new(program.as_ref().clone()),
@@ -24,7 +24,7 @@ fn verify_sig_spend(context: &TestContext<UnitMode>, public_key: [u8; 32]) -> Dr
         Some(ProgramSignature::new("SIGNATURE")),
     );
 
-    transaction
+    dt
 }
 
 #[simplex::unit]

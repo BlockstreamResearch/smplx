@@ -69,6 +69,12 @@ const SIGHASH_ALL: u8 = 0x01;
 /// way and returns its fee without signing: `estimate`, [`estimate_strict`](Wallet::estimate_strict)
 /// and [`estimate_strict_fee`](Wallet::estimate_strict_fee), which needs no key.
 ///
+/// Each `finalize*` method is its `prepare*` counterpart followed by
+/// [`finalize_prepared`](Wallet::finalize_prepared): `prepare`,
+/// [`prepare_strict`](Wallet::prepare_strict) and
+/// [`prepare_strict_fee`](Wallet::prepare_strict_fee) complete the transaction the same way and
+/// stop before the external witnesses. See [External witnesses](Wallet#external-witnesses).
+///
 /// Fee rates are in sats/kvb. Every method except `sign_witnesses` runs each program input
 /// locally, so a contract that rejects the spend fails with
 /// `ProgramError::ProgramExecution` before anything is broadcast.
@@ -97,6 +103,24 @@ const SIGHASH_ALL: u8 = 0x01;
 /// Bitcoin has no fee output, so change that would be the only output is kept. A completed Bitcoin
 /// transaction with no outputs, or under 65 bytes without witnesses, fails with
 /// `WalletError::NoOutputs` or `WalletError::TransactionTooSmall`.
+///
+/// # External witnesses
+///
+/// A program input with an [`ExternalWitness`](crate::transaction::ExternalWitness) has a witness
+/// the caller sets once every `sighash_all` is final, such as a hash-based signature. The
+/// `finalize*` methods and `sign_tx` fail on such an input with
+/// `WalletError::MissingExternalWitness`. Instead:
+///
+/// 1. A `prepare*` method completes the transaction, blinds it on Elements, signs the native
+///    inputs and finalizes every other program input. It returns a [`PreparedTransaction`].
+/// 2. [`PreparedTransaction::external_inputs`] gives the `sighash_all` of each external input.
+///    The caller signs and sets the witness with [`PreparedTransaction::set_witness`].
+/// 3. [`finalize_prepared`](Wallet::finalize_prepared) puts the wallet's signature into each
+///    external input that has a [`ProgramSignature`](crate::transaction::ProgramSignature), runs
+///    the external programs and returns the transaction.
+///
+/// The estimates count an external witness stack at its bound, so an estimate returns the fee the
+/// `prepare*` counterpart sets.
 pub struct Wallet<T: Target> {
     pub(super) signer: Signer<T>,
     #[cfg(feature = "provider")]
@@ -418,6 +442,7 @@ impl<T: Target> Wallet<T> {
     /// spend, `WalletError::MissingExternalWitness` if `dt` has an external input, and the errors
     /// of [`Wallet::sign_witnesses`].
     pub fn sign_tx(&self, dt: &DraftTransaction<T>) -> Result<T::Pst, WalletError> {
+        // A PST carries no fee, so the prepared fee goes unused
         self.finalize_pst(&self.prepare_tx(dt.clone(), 0)?)
     }
 

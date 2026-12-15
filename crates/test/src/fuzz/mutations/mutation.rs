@@ -45,14 +45,14 @@ pub enum Mutation<T: FuzzTarget> {
 
 impl<T: FuzzTarget> Mutation<T> {
     /// # Errors
-    /// Returns a [`SetupError`] when the mutation does not fit `transaction`.
-    pub(crate) fn apply(&self, transaction: &mut DraftTransaction<T>) -> Result<(), SetupError> {
+    /// Returns a [`SetupError`] when the mutation does not fit `dt`.
+    pub(crate) fn apply(&self, dt: &mut DraftTransaction<T>) -> Result<(), SetupError> {
         let unfit = || SetupError::Engine(format!("`{self}` does not fit the transaction"));
 
         match self {
             Self::TransferValue { from, to, amount } => {
                 let (from, to) = (*from, *to);
-                let outputs = transaction.outputs_mut();
+                let outputs = dt.outputs_mut();
 
                 if from == to
                     || from >= outputs.len()
@@ -66,40 +66,36 @@ impl<T: FuzzTarget> Mutation<T> {
                 *outputs[to].amount_mut() = outputs[to].amount().checked_add(*amount).ok_or_else(unfit)?;
             }
             Self::SetLocktime(locktime) => {
-                transaction.set_locktime(*locktime);
+                dt.set_locktime(*locktime);
             }
             Self::SetSequence { input, sequence } => {
-                let input = &mut transaction
-                    .inputs_mut()
-                    .get_mut(*input)
-                    .ok_or_else(unfit)?
-                    .partial_input;
+                let input = &mut dt.inputs_mut().get_mut(*input).ok_or_else(unfit)?.partial_input;
 
                 *input = input.clone().with_sequence(*sequence);
             }
             Self::AddOutput { from, amount } => {
-                let source = transaction.outputs_mut().get_mut(*from).ok_or_else(unfit)?;
+                let source = dt.outputs_mut().get_mut(*from).ok_or_else(unfit)?;
                 *source.amount_mut() = source.amount().checked_sub(*amount).ok_or_else(unfit)?;
                 let output = T::attacker_output(source, *amount);
 
-                transaction.add_output(output);
+                dt.add_output(output);
             }
             Self::SwapInputs(first, second) => {
-                if first == second || *first.max(second) >= transaction.n_inputs() {
+                if first == second || *first.max(second) >= dt.n_inputs() {
                     return Err(unfit());
                 }
 
-                transaction.inputs_mut().swap(*first, *second);
+                dt.inputs_mut().swap(*first, *second);
             }
             Self::SwapOutputs(first, second) => {
-                if first == second || *first.max(second) >= transaction.n_outputs() {
+                if first == second || *first.max(second) >= dt.n_outputs() {
                     return Err(unfit());
                 }
 
-                transaction.outputs_mut().swap(*first, *second);
+                dt.outputs_mut().swap(*first, *second);
             }
             Self::Target(mutation) => {
-                if !mutation.apply(transaction) {
+                if !mutation.apply(dt) {
                     return Err(unfit());
                 }
             }
