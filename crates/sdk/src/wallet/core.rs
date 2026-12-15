@@ -1,7 +1,8 @@
-use std::collections::HashMap;
 #[cfg(feature = "provider")]
 use std::collections::HashSet;
+use std::collections::{BTreeMap, HashMap};
 
+use simplicityhl::elements::encode;
 use simplicityhl::simplicity::bitcoin::XOnlyPublicKey;
 use simplicityhl::{WitnessNameToValueMap, WitnessValues};
 
@@ -16,7 +17,7 @@ use crate::target::Target;
 #[cfg(feature = "provider")]
 use crate::transaction::traits::UtxoTrait;
 use crate::transaction::traits::{PartialInputTrait, PartialOutputTrait};
-use crate::transaction::{DraftTransaction, RequiredSignature};
+use crate::transaction::{DraftInput, DraftTransaction, PreparedTransaction, ProgramInput, RequiredSignature};
 #[cfg(feature = "provider")]
 use crate::transaction::{NativeSignature, TxReceipt};
 
@@ -204,13 +205,24 @@ impl<T: Target> Wallet<T> {
     /// - `WalletError::InvalidFeeRate` if the provider's fee rate isn't a finite, non-negative number.
     /// - `WalletError::Provider` or `WalletError::ProviderUnavailable` for provider failures.
     /// - The errors of [`DraftTransaction::calculate_fee_delta`] and [`Wallet::sign_tx`], including
-    ///   `ProgramError::ProgramExecution` if a program rejects the spend.
+    ///   `ProgramError::ProgramExecution` if a program rejects the spend, and
+    ///   `WalletError::MissingExternalWitness` if `dt` has an external input.
     #[cfg(feature = "provider")]
     pub fn finalize(&self, dt: &DraftTransaction<T>) -> Result<(T::Transaction, u64), WalletError> {
+        self.finalize_prepared(&self.prepare(dt)?)
+    }
+
+    /// Completes `dt` as [`Wallet::finalize`] does and prepares it for the caller to set each
+    /// external witness. See [`PreparedTransaction`].
+    ///
+    /// # Errors
+    /// Returns the errors of [`Wallet::finalize`], except those of the external programs.
+    #[cfg(feature = "provider")]
+    pub fn prepare(&self, dt: &DraftTransaction<T>) -> Result<PreparedTransaction<T>, WalletError> {
         let _logs = ProgramLogger::flush_on_drop();
         let (dt, fee) = self.complete(dt)?;
 
-        Ok((T::extract_tx(&self.sign_tx(&dt)?)?, fee))
+        self.prepare_tx(dt, fee)
     }
 
     /// The fee [`Wallet::finalize`] would pay for `dt`. Completes `dt` the same way, without
@@ -254,6 +266,19 @@ impl<T: Target> Wallet<T> {
         dt: &DraftTransaction<T>,
         fee_rate: f32,
     ) -> Result<(T::Transaction, u64), WalletError> {
+        self.finalize_prepared(&self.prepare_strict(dt, fee_rate)?)
+    }
+
+    /// Completes `dt` as [`Wallet::finalize_strict`] does and prepares it for the caller to set
+    /// each external witness. See [`PreparedTransaction`].
+    ///
+    /// # Errors
+    /// Returns the errors of [`Wallet::finalize_strict`], except those of the external programs.
+    pub fn prepare_strict(
+        &self,
+        dt: &DraftTransaction<T>,
+        fee_rate: f32,
+    ) -> Result<PreparedTransaction<T>, WalletError> {
         let _logs = ProgramLogger::flush_on_drop();
         let completion = self.complete_strict(dt, fee_rate)?;
         let policy_amount_delta = dt.calculate_fee_delta(self.get_network())?;
@@ -263,7 +288,7 @@ impl<T: Target> Wallet<T> {
         }
 
         match completion {
-            Completion::Success(dt, fee) => Ok((T::extract_tx(&self.sign_tx(&dt)?)?, fee)),
+            Completion::Success(dt, fee) => self.prepare_tx(dt, fee),
             Completion::Failure(required_fee) => {
                 Err(WalletError::NotEnoughFeeAmount(policy_amount_delta, required_fee))
             }
@@ -308,6 +333,20 @@ impl<T: Target> Wallet<T> {
         dt: &DraftTransaction<T>,
         fee_rate: f32,
     ) -> Result<(T::Transaction, u64), WalletError> {
+        self.finalize_prepared(&self.prepare_strict_fee(dt, fee_rate)?)
+    }
+
+    /// Completes `dt` as [`Wallet::finalize_strict_fee`] does and prepares it for the caller to
+    /// set each external witness. See [`PreparedTransaction`].
+    ///
+    /// # Errors
+    /// Returns the errors of [`Wallet::finalize_strict_fee`], except those of the external
+    /// programs.
+    pub fn prepare_strict_fee(
+        &self,
+        dt: &DraftTransaction<T>,
+        fee_rate: f32,
+    ) -> Result<PreparedTransaction<T>, WalletError> {
         let _logs = ProgramLogger::flush_on_drop();
         let (fee_dt, fee) = Self::complete_strict_fee(dt, self.get_network(), fee_rate)?;
         let policy_amount_delta = dt.calculate_fee_delta(self.get_network())?;
@@ -320,10 +359,7 @@ impl<T: Target> Wallet<T> {
             return Err(WalletError::Unbalanced);
         }
 
-        Ok((
-            T::extract_tx(&self.sign_tx(&fee_dt)?)?,
-            policy_amount_delta.cast_unsigned(),
-        ))
+        self.prepare_tx(fee_dt, policy_amount_delta.cast_unsigned())
     }
 
     /// The fee [`Wallet::finalize_strict_fee`] needs `dt` on `network` to pay at `fee_rate`
@@ -349,6 +385,26 @@ impl<T: Target> Wallet<T> {
         Ok(Self::complete_strict_fee(dt, network, fee_rate)?.1)
     }
 
+    /// Finalizes `prepared` once the caller has set every external witness. Returns the
+    /// transaction and its fee.
+    ///
+    /// Puts the wallet's Schnorr signature into each external witness that has a
+    /// [`ProgramSignature`](crate::transaction::ProgramSignature), then runs each external program
+    /// and sets its final witness stack. Doesn't change `prepared`, so a failed call can be retried
+    /// after another [`PreparedTransaction::set_witness`], under the same `sighash_all`.
+    ///
+    /// # Errors
+    /// - `WalletError::MissingExternalWitness` if an external witness was never set.
+    /// - `ProgramError::ProgramExecution` if a program rejects its witness, or, on Elements, if the
+    ///   witness stack doesn't pay for the program's execution cost.
+    /// - `WalletError::ExternalStackTooLarge` if a final stack, padding included, is above its bound.
+    /// - Another `WalletError` if signing or injecting a signature into a witness fails.
+    pub fn finalize_prepared(&self, prepared: &PreparedTransaction<T>) -> Result<(T::Transaction, u64), WalletError> {
+        let _logs = ProgramLogger::flush_on_drop();
+
+        Ok((T::extract_tx(&self.finalize_pst(prepared)?)?, prepared.fee()))
+    }
+
     /// Signs exactly the transaction it is given, blinding the transaction on Elements, and
     /// finalizes every program input.
     ///
@@ -359,24 +415,10 @@ impl<T: Target> Wallet<T> {
     ///
     /// # Errors
     /// Returns `ProgramError::ProgramExecution` with the input's index if a program rejects the
-    /// spend, and the errors of [`Wallet::sign_witnesses`].
+    /// spend, `WalletError::MissingExternalWitness` if `dt` has an external input, and the errors
+    /// of [`Wallet::sign_witnesses`].
     pub fn sign_tx(&self, dt: &DraftTransaction<T>) -> Result<T::Pst, WalletError> {
-        let (mut pst, signed_witnesses) = self.sign_witnesses(dt)?;
-
-        for (index, input) in dt.inputs().iter().enumerate() {
-            let Some(program_input) = &input.program_input else {
-                continue;
-            };
-
-            let pruned_witness = program_input
-                .program
-                .finalize(&pst, &signed_witnesses[&index], index, self.get_network())
-                .map_err(|source| ProgramError::program_execution(dt, index, source))?;
-
-            T::set_final_witness(&mut pst, index, pruned_witness);
-        }
-
-        Ok(pst)
+        self.finalize_pst(&self.prepare_tx(dt.clone(), 0)?)
     }
 
     /// Signs the `RequiredSignature::NativeEcdsa` inputs and injects signatures into program witnesses,
@@ -409,24 +451,7 @@ impl<T: Target> Wallet<T> {
             let derivation_path = input.partial_input.derivation_path();
 
             if let Some(program_input) = &input.program_input {
-                let signed_witness = match &input.required_sig {
-                    // Sign the program and inject the signature into the witness
-                    RequiredSignature::Program(program_signature) => {
-                        let signature = self.signer.sign_program(
-                            &pst,
-                            program_input.program.as_ref(),
-                            index,
-                            derivation_path,
-                            program_signature.message(),
-                        )?;
-
-                        program_input.signed_witness(program_signature, signature.serialize())?
-                    }
-                    // Just build the witness
-                    _ => program_input.witness.shallow_clone(),
-                };
-
-                signed_witnesses.insert(index, signed_witness);
+                signed_witnesses.insert(index, self.program_witness(&pst, input, program_input, index)?);
             } else if matches!(input.required_sig, RequiredSignature::NativeEcdsa) {
                 // An input that requires no signature is left for its owner to satisfy
                 native_inputs.push((index, derivation_path));
@@ -682,6 +707,98 @@ impl<T: Target> Wallet<T> {
 
         // The whole delta is the fee, without the change
         Ok(Completion::Success(fee_dt, available_delta))
+    }
+
+    /// Blinds `dt` on Elements, signs it and finalizes every program input without an external
+    /// witness, keeping the `sighash_all` of each external one.
+    fn prepare_tx(&self, dt: DraftTransaction<T>, fee: u64) -> Result<PreparedTransaction<T>, WalletError> {
+        let (mut pst, signed_witnesses) = self.sign_witnesses(&dt)?;
+        let mut sighashes = BTreeMap::new();
+
+        for (index, input) in dt.inputs().iter().enumerate() {
+            let Some(program_input) = &input.program_input else {
+                continue;
+            };
+
+            if program_input.external_witness.is_some() {
+                let env = program_input
+                    .program
+                    .get_env(&pst, index, self.get_network())
+                    .map_err(|source| ProgramError::program_execution(&dt, index, source))?;
+
+                sighashes.insert(index, T::sighash_all(&env));
+                continue;
+            }
+
+            let stack = program_input
+                .program
+                .finalize(&pst, &signed_witnesses[&index], index, self.get_network())
+                .map_err(|source| ProgramError::program_execution(&dt, index, source))?;
+
+            T::set_final_witness(&mut pst, index, stack);
+        }
+
+        Ok(PreparedTransaction::new(dt, pst, sighashes, fee))
+    }
+
+    /// The PST of `prepared` with every external input finalized.
+    fn finalize_pst(&self, prepared: &PreparedTransaction<T>) -> Result<T::Pst, WalletError> {
+        let mut pst = prepared.pst.clone();
+
+        for (index, input) in prepared.dt.inputs().iter().enumerate() {
+            let Some(program_input) = &input.program_input else {
+                continue;
+            };
+            let Some(external_witness) = program_input.external_witness else {
+                continue;
+            };
+
+            if !prepared.is_witness_set(index) {
+                return Err(WalletError::MissingExternalWitness(index));
+            }
+
+            let witness = self.program_witness(&pst, input, program_input, index)?;
+            let stack = program_input
+                .program
+                .finalize(&pst, &witness, index, self.get_network())
+                .map_err(|source| ProgramError::program_execution(&prepared.dt, index, source))?;
+            let stack_bytes = encode::serialize(&stack).len();
+
+            if stack_bytes > external_witness.max_stack_bytes() {
+                return Err(WalletError::ExternalStackTooLarge {
+                    input_index: index,
+                    stack_bytes,
+                    max_stack_bytes: external_witness.max_stack_bytes(),
+                });
+            }
+
+            T::set_final_witness(&mut pst, index, stack);
+        }
+
+        Ok(pst)
+    }
+
+    /// The witness of `program_input`, input `index` of `pst`, with the wallet's signature put
+    /// where the input's [`ProgramSignature`](crate::transaction::ProgramSignature) says.
+    fn program_witness(
+        &self,
+        pst: &T::Pst,
+        input: &DraftInput<T>,
+        program_input: &ProgramInput<T>,
+        index: usize,
+    ) -> Result<WitnessValues, WalletError> {
+        let RequiredSignature::Program(program_signature) = &input.required_sig else {
+            return Ok(program_input.witness.shallow_clone());
+        };
+        let signature = self.signer.sign_program(
+            pst,
+            program_input.program.as_ref(),
+            index,
+            input.partial_input.derivation_path(),
+            program_signature.message(),
+        )?;
+
+        Ok(program_input.signed_witness(program_signature, signature.serialize())?)
     }
 
     /// The fee for the weight of `dt` at `fee_rate` sats/kvb, measured with placeholder signatures

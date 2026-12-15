@@ -15,6 +15,8 @@ pub type UnverifiedEnv<'env> = crate::program::UnverifiedEnv<'env, Bitcoin>;
 pub type DraftTransaction = crate::transaction::DraftTransaction<Bitcoin>;
 /// A [`DraftInput`](crate::transaction::DraftInput) on Bitcoin.
 pub type DraftInput = crate::transaction::DraftInput<Bitcoin>;
+/// A [`PreparedTransaction`](crate::transaction::PreparedTransaction) on Bitcoin.
+pub type PreparedTransaction = crate::transaction::PreparedTransaction<Bitcoin>;
 /// A [`TxReceipt`](crate::transaction::TxReceipt) on Bitcoin.
 pub type TxReceipt<'a> = crate::transaction::TxReceipt<'a, Bitcoin>;
 /// A [`Signer`](crate::signer::Signer) on Bitcoin.

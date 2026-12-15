@@ -19,6 +19,8 @@ pub type UnverifiedEnv<'env> = crate::program::UnverifiedEnv<'env, Elements>;
 pub type DraftTransaction = crate::transaction::DraftTransaction<Elements>;
 /// A [`DraftInput`](crate::transaction::DraftInput) on Elements.
 pub type DraftInput = crate::transaction::DraftInput<Elements>;
+/// A [`PreparedTransaction`](crate::transaction::PreparedTransaction) on Elements.
+pub type PreparedTransaction = crate::transaction::PreparedTransaction<Elements>;
 /// A [`TxReceipt`](crate::transaction::TxReceipt) on Elements.
 pub type TxReceipt<'a> = crate::transaction::TxReceipt<'a, Elements>;
 /// A [`Signer`](crate::signer::Signer) on Elements.

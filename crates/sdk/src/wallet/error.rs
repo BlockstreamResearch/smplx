@@ -92,6 +92,28 @@ pub enum WalletError {
     /// Nodes reject the transaction as `tx-size-small`.
     #[error("The transaction is {0} bytes without witnesses, below the 65 bytes nodes relay")]
     TransactionTooSmall(usize),
+
+    /// An external input's witness was never set with
+    /// [`PreparedTransaction::set_witness`](crate::transaction::PreparedTransaction::set_witness).
+    /// The `finalize*` methods and `sign_tx` fail with this on any external input.
+    #[error("The external witness of input {0} was never set")]
+    MissingExternalWitness(usize),
+
+    /// [`PreparedTransaction::set_witness`](crate::transaction::PreparedTransaction::set_witness)
+    /// was called on an input without an external witness.
+    #[error("Input {0} has no external witness")]
+    NotExternalInput(usize),
+
+    /// The final witness stack of an external input, padding included, is above its bound.
+    #[error("The witness stack of input {input_index} is {stack_bytes} bytes, above its bound of {max_stack_bytes}")]
+    ExternalStackTooLarge {
+        /// The index of the external input.
+        input_index: usize,
+        /// The serialized size of the final witness stack.
+        stack_bytes: usize,
+        /// The bound the input's external witness sets.
+        max_stack_bytes: usize,
+    },
 }
 
 impl From<SignerError> for WalletError {

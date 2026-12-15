@@ -32,6 +32,8 @@ pub mod error;
 /// A program input's witness that the caller sets once every `sighash_all` is final.
 pub mod external_witness;
 pub(crate) mod hooks;
+/// A transaction waiting for the caller to set its external witnesses.
+pub mod prepared_transaction;
 /// The program and witness of an input that spends a Simplicity program's output.
 pub mod program_input;
 /// Describes the signatures the wallet puts on inputs.
@@ -45,6 +47,7 @@ mod witness_injector;
 pub use core::{DraftInput, DraftTransaction};
 pub use error::{DraftTransactionError, PartialInputError, UtxoError, WitnessWrappingError};
 pub use external_witness::ExternalWitness;
+pub use prepared_transaction::PreparedTransaction;
 pub use program_input::ProgramInput;
 pub use required_signature::{NativeSignature, ProgramSignature, RequiredSignature, SigMessage};
 pub use traits::{
