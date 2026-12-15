@@ -144,7 +144,7 @@ impl Format {
     /// The path to the `simfmt` binary next to the `simplex` binary, where `simplexup` installs both.
     ///
     /// # Warning
-    /// Doesn't find a `simfmt` in another directory, even one on `PATH`, unless the env variable is set.
+    /// Doesn't find a `simfmt` in another directory, even one on `PATH`.
     #[inline]
     fn simfmt_binary() -> Result<PathBuf, FmtError> {
         Ok(env::current_exe()
@@ -309,11 +309,12 @@ mod tests {
 
     #[test]
     fn resolves_all_configured_files_in_sorted_order() {
-        let project_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
+        let project_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/elements");
         let config = BuildConfig {
             simf_files: vec!["*.simf".into(), "**/*.simf".into()],
             src_dir: "simf".into(),
             out_dir: "None".into(),
+            unstable_features: Vec::new(),
         };
 
         let files = Format::resolve_files(&config, &project_root).expect("fixture files should resolve");
@@ -324,11 +325,12 @@ mod tests {
 
     #[test]
     fn rejects_an_empty_formatter_workspace() {
-        let project_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
+        let project_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/elements");
         let config = BuildConfig {
             simf_files: vec!["no-such-file-*.simf".into()],
             src_dir: "simf".into(),
             out_dir: "None".into(),
+            unstable_features: Vec::new(),
         };
 
         assert!(Format::resolve_files(&config, &project_root).is_err());

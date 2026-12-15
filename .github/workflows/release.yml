@@ -32,6 +32,7 @@ jobs:
             archive: linux-x86_64.tar.gz
             attestation: linux-x86_64.attestation.txt
             elementsd_target: "x86_64-linux-gnu"
+            bitcoind_target: "x86_64-linux-gnu"
             electrs_target: "linux"
             nextest_target: "x86_64-unknown-linux-gnu"
 
@@ -40,6 +41,7 @@ jobs:
             archive: darwin-arm64.tar.gz
             attestation: darwin-arm64.attestation.txt
             elementsd_target: "arm64-apple-darwin"
+            bitcoind_target: "arm64-apple-darwin-unsigned"
             electrs_target: "macos"
             nextest_target: "universal-apple-darwin"
     steps:
@@ -67,12 +69,15 @@ jobs:
           cargo build --target $TARGET --profile $RUST_PROFILE --bins
           mv $OUT_DIR/${{ env.RUST_PROFILE }}/simplex simplex
 
-      - name: Download nextest, simfmt, elementsd and electrs
+      - name: Download nextest, simfmt, the elementsd and bitcoind nodes with their electrs
         env:
           NEXTEST_VERSION: "0.9.152"
           ELEMENTSD_VERSION: "23.3.1"
+          BITCOIND_TAG: "v29.2-inq-simplicity"
+          BITCOIND_COMMIT: "32f5911cab01"
           SIMFMT_VERSION: "0.0.4"
           ELEMENTSD_TARGET: ${{ matrix.elementsd_target }}
+          BITCOIND_TARGET: ${{ matrix.bitcoind_target }}
           ELECTRS_TARGET: ${{ matrix.electrs_target }}
           NEXTEST_TARGET: ${{ matrix.nextest_target }}
           SIMFMT_TARGET: ${{ matrix.target }}
@@ -81,29 +86,44 @@ jobs:
           set -eo pipefail
           
           ELEMENTSD_FILENAME="elements-${ELEMENTSD_VERSION}-${ELEMENTSD_TARGET}.tar.gz"
+          BITCOIND_FILENAME="bitcoin-${BITCOIND_COMMIT}-${BITCOIND_TARGET}.tar.gz"
           ELECTRS_FILENAME="electrs_${ELECTRS_TARGET}_esplora_027e38d3ebc2f85b28ae76f8f3448438ee4fc7b1_liquid.zip"
+          ELECTRS_BITCOIN_FILENAME="electrs_${ELECTRS_TARGET}_esplora_a33e97e1a1fc63fa9c20a116bb92579bbf43b254.zip"
           NEXTEST_FILENAME="cargo-nextest-${NEXTEST_VERSION}-${NEXTEST_TARGET}.tar.gz"
           SIMFMT_FILENAME="simfmt-v${SIMFMT_VERSION}-${SIMFMT_TARGET}.tar.gz"
           
-          curl -Ls "https://github.com/ElementsProject/elements/releases/download/elements-${ELEMENTSD_VERSION}/${ELEMENTSD_FILENAME}" -o ${ELEMENTSD_FILENAME}
+          curl -fLsS "https://github.com/ElementsProject/elements/releases/download/elements-${ELEMENTSD_VERSION}/${ELEMENTSD_FILENAME}" -o ${ELEMENTSD_FILENAME}
           tar -xzf ${ELEMENTSD_FILENAME} && rm ${ELEMENTSD_FILENAME}
           mv elements-${ELEMENTSD_VERSION}/bin/elementsd elementsd
           rm -rf elements-${ELEMENTSD_VERSION}
           
-          curl -Ls "https://github.com/RCasatta/electrsd/releases/download/electrs_releases/${ELECTRS_FILENAME}" -o ${ELECTRS_FILENAME}
+          curl -fLsS "https://github.com/RCasatta/electrsd/releases/download/electrs_releases/${ELECTRS_FILENAME}" -o ${ELECTRS_FILENAME}
           unzip ${ELECTRS_FILENAME} && rm ${ELECTRS_FILENAME}
+          chmod +x electrs
+
+          curl -fLsS "https://github.com/delta1/bitcoin/releases/download/${BITCOIND_TAG}/${BITCOIND_FILENAME}" -o ${BITCOIND_FILENAME}
+          tar -xzf ${BITCOIND_FILENAME} && rm ${BITCOIND_FILENAME}
+          mv bitcoin-${BITCOIND_COMMIT}/bin/bitcoind bitcoind-simplicity
+          rm -rf bitcoin-${BITCOIND_COMMIT}
+
+          curl -fLsS "https://github.com/RCasatta/electrsd/releases/download/electrs_releases/${ELECTRS_BITCOIN_FILENAME}" -o ${ELECTRS_BITCOIN_FILENAME}
+          unzip ${ELECTRS_BITCOIN_FILENAME} -d electrs-bitcoin-dir && rm ${ELECTRS_BITCOIN_FILENAME}
+          mv electrs-bitcoin-dir/electrs electrs-bitcoin
+          chmod +x electrs-bitcoin
+          rm -rf electrs-bitcoin-dir
           
-          curl -Ls "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-${NEXTEST_VERSION}/${NEXTEST_FILENAME}" -o ${NEXTEST_FILENAME}
+          curl -fLsS "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-${NEXTEST_VERSION}/${NEXTEST_FILENAME}" -o ${NEXTEST_FILENAME}
           tar -xzf ${NEXTEST_FILENAME} && rm ${NEXTEST_FILENAME}
           mv cargo-nextest smplx-nextest
           
           curl -fLsS "https://github.com/BlockstreamResearch/simfmt/releases/download/v${SIMFMT_VERSION}/${SIMFMT_FILENAME}" -o "${SIMFMT_FILENAME}"
           tar -xzf "${SIMFMT_FILENAME}" && rm "${SIMFMT_FILENAME}"
 
-      - name: Sign elementsd binary
+      - name: Sign node binaries
         run: |
           if [[ "${{ matrix.os }}" == "macos-latest" ]]; then
             codesign --force -s - elementsd
+            codesign --force -s - bitcoind-simplicity
           fi
 
       - name: Binaries attestation
@@ -114,6 +134,8 @@ jobs:
             simplex
             elementsd
             electrs
+            bitcoind-simplicity
+            electrs-bitcoin
             smplx-nextest
             simfmt
 
@@ -126,7 +148,7 @@ jobs:
       - name: Archive binaries
         env:
           ARCHIVE: simplex-${{ github.event.inputs.tag || github.ref_name }}-${{ matrix.archive }}
-        run: tar czf ${ARCHIVE} simplex elementsd electrs smplx-nextest simfmt
+        run: tar czf ${ARCHIVE} simplex elementsd electrs bitcoind-simplicity electrs-bitcoin smplx-nextest simfmt
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v6

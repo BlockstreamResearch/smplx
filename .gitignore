@@ -1,5 +1,6 @@
 # Build output
 target/
+!crates/sdk/src/target/
 
 # IDE/editors (optional but common minimal)
 **/.DS_Store

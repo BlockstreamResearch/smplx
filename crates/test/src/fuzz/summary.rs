@@ -6,6 +6,7 @@ use proptest::test_runner::RngSeed;
 use crate::execution::{Outcome, Rejection};
 use crate::fuzz::case::Expect;
 use crate::fuzz::mutations::Mutation;
+use crate::fuzz::target::FuzzTarget;
 
 /// A fuzz run summary, printed when the run ends.
 pub(crate) struct RunSummary {
@@ -81,7 +82,7 @@ impl RunSummary {
         }
     }
 
-    pub(crate) fn record_mutations(&mut self, mutations: &[Mutation]) {
+    pub(crate) fn record_mutations<T: FuzzTarget>(&mut self, mutations: &[Mutation<T>]) {
         if !mutations.is_empty() {
             self.mutated += 1;
         }

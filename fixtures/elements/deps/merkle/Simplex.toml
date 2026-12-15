@@ -1,0 +1,5 @@
+[build]
+unstable_features = ["imports"]
+
+[dependencies]
+math = { path = "../math" }

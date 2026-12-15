@@ -7,7 +7,9 @@ use smplx_sdk::program::ProgramError;
 /// Result of executing one program input.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
+    /// The program accepted the input.
     Accepted,
+    /// The program rejected the input.
     Rejected(Rejection),
 }
 
@@ -45,6 +47,7 @@ impl Rejection {
 }
 
 impl Outcome {
+    /// Returns `true` when the program accepted the input.
     #[must_use]
     pub fn is_accepted(&self) -> bool {
         matches!(self, Self::Accepted)
@@ -58,7 +61,7 @@ impl Outcome {
         };
 
         let rejection = match &error {
-            ProgramError::InsufficientBudget { .. } => Rejection::Budget,
+            ProgramError::InsufficientBudget { .. } | ProgramError::CostAboveConsensusMax { .. } => Rejection::Budget,
             ProgramError::Pruning(execution) => match execution {
                 ExecutionError::JetFailed(_) => Rejection::Assertion,
                 ExecutionError::ReachedFailNode(_) => Rejection::Panic,
@@ -72,7 +75,7 @@ impl Outcome {
                 return Err(SetupError::Arguments(error.to_string()));
             }
             ProgramError::WitnessSatisfaction(_) => return Err(SetupError::Witness(error.to_string())),
-            // Only the signer and the fee measurement wrap a program's failure
+            // Only the wallet and the fee measurement wrap a program's failure
             ProgramError::ProgramExecution { .. } => return Err(SetupError::Engine(error.to_string())),
             ProgramError::MissingWitnessUtxo { .. }
             | ProgramError::UtxoIndexOutOfBounds { .. }
@@ -128,23 +131,22 @@ impl Display for SetupError {
 mod tests {
     use simplicityhl::{Arguments, WitnessValues};
 
-    use smplx_sdk::program::{Program, ProgramTrait};
-    use smplx_sdk::provider::SimplicityNetwork;
-    use smplx_sdk::transaction::{FinalTransaction, PartialInput, UTXO};
+    use smplx_sdk::elements::{ElementsNetwork, FinalTransaction, PartialInput, Program, Utxo};
+    use smplx_sdk::program::ProgramTrait;
 
     use super::*;
 
     fn finalize(source: &str) -> Result<Outcome, SetupError> {
-        let network = SimplicityNetwork::default_regtest();
+        let network = ElementsNetwork::default_regtest();
         let program = Program::new(source, Arguments::default());
 
-        let mut utxo = UTXO::default();
+        let mut utxo = Utxo::default();
         utxo.txout.script_pubkey = program.get_script_pubkey(&network);
 
         let mut transaction = FinalTransaction::new();
         transaction.add_input(PartialInput::new(utxo), None);
 
-        let (pst, _) = transaction.extract_pst().unwrap();
+        let (pst, _) = transaction.extract_pset().unwrap();
 
         Outcome::classify(program.finalize(&pst, &WitnessValues::default(), 0, &network))
     }

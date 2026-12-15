@@ -32,7 +32,7 @@ impl Cli {
     /// or if there are file system I/O errors (for example, attempting to initialize over an existing project directory).
     pub fn run(&self) -> Result<(), CliError> {
         match &self.command {
-            Command::Init { name } => {
+            Command::Init { name, target } => {
                 let simplex_conf_path = match name {
                     Some(name) => {
                         let dir = env::current_dir()?.join(name);
@@ -47,7 +47,7 @@ impl Cli {
                     None => Config::get_default_path()?,
                 };
 
-                Ok(Init::run(simplex_conf_path)?)
+                Ok(Init::run(simplex_conf_path, *target)?)
             }
             Command::Config => {
                 let config_path = Config::get_ancestors_config_path()?;
@@ -59,24 +59,28 @@ impl Cli {
             }
             Command::Test { args, flags } => {
                 let config_path = Config::get_ancestors_config_path()?;
+                let root_dir = Config::get_project_root(&config_path)?;
                 let loaded_config = Config::load(config_path)?;
 
-                Ok(Test::run(loaded_config.test, args, flags)?)
+                Ok(Test::run(&root_dir, loaded_config.test, args, flags)?)
             }
             Command::Regtest { flags } => {
                 let config_path = Config::get_ancestors_config_path()?;
-                let mut regtest = Config::load(config_path)?.regtest;
+                let loaded_config = Config::load(config_path)?;
+                let target = flags.target.unwrap_or(loaded_config.project.target);
+                let mut regtest = loaded_config.regtest;
 
                 regtest.auto_mine |= flags.auto_mine;
                 regtest.block_time = flags.block_time.or(regtest.block_time);
 
-                Ok(Regtest::run(&regtest)?)
+                Ok(Regtest::run(&regtest, target)?)
             }
             Command::Install { deps } => {
                 let config_path = Config::get_ancestors_config_path()?;
                 let root_dir = Config::get_project_root(&config_path)?;
 
-                DependencyConfig::add_dependency_to(&config_path, deps).map_err(ConfigError::from)?;
+                DependencyConfig::add_dependency_to(&config_path, deps, &env::current_dir()?)
+                    .map_err(ConfigError::from)?;
                 let loaded_config = Config::load(config_path)?;
 
                 Ok(Install::run(&root_dir, &loaded_config.dependencies)?)
@@ -88,6 +92,7 @@ impl Cli {
 
                 Ok(Build::run(
                     &root_dir,
+                    loaded_config.project.target,
                     &loaded_config.build,
                     &loaded_config.dependencies,
                 )?)

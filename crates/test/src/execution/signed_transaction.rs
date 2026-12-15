@@ -1,33 +1,32 @@
 use std::collections::HashMap;
 
 use simplicityhl::WitnessValues;
-use simplicityhl::elements::pset::PartiallySignedTransaction;
 
-use smplx_sdk::provider::SimplicityNetwork;
-use smplx_sdk::signer::Signer;
+use smplx_sdk::target::Target;
 use smplx_sdk::transaction::FinalTransaction;
+use smplx_sdk::wallet::Wallet;
 
 use super::outcome::{Outcome, SetupError};
 
-/// A transaction signed by one signer, ready to run its program inputs.
-pub(crate) struct SignedTransaction<'a> {
-    transaction: &'a FinalTransaction,
-    network: &'a SimplicityNetwork,
-    pst: PartiallySignedTransaction,
+/// A transaction signed by one wallet, ready to run its program inputs.
+pub(crate) struct SignedTransaction<'a, T: Target> {
+    transaction: &'a FinalTransaction<T>,
+    network: &'a T::Network,
+    pst: T::Pst,
     witnesses: HashMap<usize, WitnessValues>,
 }
 
-impl<'a> SignedTransaction<'a> {
+impl<'a, T: Target> SignedTransaction<'a, T> {
     /// # Errors
-    /// Returns [`SetupError::Signing`] when `signer` cannot sign `transaction`.
-    pub(crate) fn new(signer: &'a Signer, transaction: &'a FinalTransaction) -> Result<Self, SetupError> {
-        let (pst, witnesses) = signer
+    /// Returns [`SetupError::Signing`] when `wallet` cannot sign `transaction`.
+    pub(crate) fn new(wallet: &'a Wallet<T>, transaction: &'a FinalTransaction<T>) -> Result<Self, SetupError> {
+        let (pst, witnesses) = wallet
             .sign_witnesses(transaction)
             .map_err(|error| SetupError::Signing(error.to_string()))?;
 
         Ok(Self {
             transaction,
-            network: signer.get_network(),
+            network: wallet.get_network(),
             pst,
             witnesses,
         })

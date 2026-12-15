@@ -1,5 +1,77 @@
 # Changelog
 
+## [0.4.0]
+
+- Added Bitcoin support: `[project] target = "bitcoin"` switches building, testing, fuzzing, regtest and the SDK to Bitcoin, with `BitcoinRegtest` and `BitcoinSignet` networks.
+- Added `simplex init --target`, `simplex regtest --target`, and `[lib] targets` to list the targets a library supports.
+- Made the SDK, test and fuzz types generic over the target, with the specific types in `simplex::elements` and `simplex::bitcoin`.
+- Split the signer into `Wallet`, which finalizes transactions, selects UTXOs and estimates fees, and `Signer`, which holds the keys and signs.
+- Added `[build] unstable_features` to enable unstable SimplicityHL features, such as `imports`.
+
+### sdk
+
+- Added `Program<T>`, `FinalTransaction<T>`, `Wallet<T>`, `Signer<T>` and `EsploraProvider<T>` over the `Elements` and `Bitcoin` targets, aliased in `smplx_sdk::elements` and `smplx_sdk::bitcoin`.
+- Added the `UtxoTrait`, `PartialInputTrait`, `PartialOutputTrait`, `ScriptTrait`, `AddressTrait`, `SequenceTrait` and `LockTimeTrait` traits for code generic over the target.
+- Removed `SignerTrait`, and renamed `UTXO` to `Utxo`.
+- Removed per-input locktimes, so a transaction has one locktime, set with `set_locktime`.
+- Replaced `check_budget` with `utils::fit_budget`, which pads the witness on Bitcoin when a program costs more than its witness allows.
+- Moved the default fee rate to `Target::DEFAULT_FEE_RATE`, 100 sats/kvb on Elements and 1000 on Bitcoin.
+- Moved `constants::MIN_FEE` to `Target::MIN_FEE`, and removed `constants::DUST_THRESHOLD` and the `LIQUID_*_ASSET_STR` constants.
+- Replaced `EsploraProvider::confirmation_attempts` with `confirmation_timeout`: 15 minutes on Bitcoin signet and 90 seconds on Liquid.
+- Made `Signer::sign_input` reject inputs whose sighash type isn't `SIGHASH_ALL`.
+
+### test
+
+- Renamed `get_default_signer`, `create_signer`, and `random_signer` to `get_default_wallet`, `create_wallet`, and `random_wallet`.
+- Made a test fail with a clear error when its `TestContext` target differs from the project's.
+- Documented `smplx-test`, `smplx-macros` and `smplx-std`.
+
+### fuzz
+
+- Made `Scenario`, `FuzzCase` and `Mutation` generic over the target, with target-specific mutations in `ElementsMutation` and `BitcoinMutation`. Bitcoin mutations move value to and from the fee.
+- Fixed mutations that zeroed blinded outputs, which can't carry a range proof.
+
+### build
+
+- Generated artifacts for the project's target, and refused dependencies that don't support the target.
+- Required a `target` in `include_simf!`, such as `include_simf!("simf/p2pk.simf", target = "elements")`.
+- Fixed the panic messages of out-of-range `u1`, `u2` and `u4` values.
+- Fixed `simplex build` failing with "No such file or directory" when no source has a `main`, such as in a library.
+- Reported contracts the bindings can't represent at build time instead of in `cargo build`, such as Rust keyword names, enum types, or two names that become the same Rust identifier.
+- Fixed the bindings of nested lists and of one-element tuples.
+- Made `from_witness` and `from_arguments` reject values of the wrong type instead of panicking.
+
+### install
+
+- Installed the Git dependencies of `path` dependencies, which `simplex build` needs.
+- Turned aliases derived from a source into identifiers, so `simplicityhl-std.git` becomes `simplicityhl_std`, and rejected invalid explicit aliases.
+- Made `simplex install <path>` from a subdirectory save the path relative to `Simplex.toml`.
+
+### clean
+
+- Made `simplex clean --all` remove only installed dependencies, keeping other directories in `deps`, such as `path` libraries.
+
+### regtest
+
+- Added `bitcoind-simplicity` and `electrs-bitcoin` for Bitcoin projects.
+- Lowered the default `bitcoins` from 10m to 5000, since Bitcoin regtest allows at most 7400.
+
+### init
+
+- Added `target/`, `fuzz-failures/` and `deps/` to the generated `.gitignore`, and appended them to an existing one.
+- Made `simplex init` throw an error instead of overwriting existing files, such as `Cargo.toml`.
+
+### wasm
+
+- Moved the classes into the `elements` and `bitcoin` namespaces, and renamed `Signer` to `Wallet`.
+- Removed `setInputLocktimeHeight` and `setInputLocktimeTime`.
+- Made the `Wallet` constructor and the locktime setters throw errors instead of panicking.
+- Made `Program.abi` reject jets that the target doesn't have.
+
+### simplexup
+
+- Installed `bitcoind-simplicity` and `electrs-bitcoin` from 0.4.0.
+
 ## [0.3.1]
 
 - Bumped `simplicityhl` to `0.10.0`, which fixes pruning bug "Trailing bytes after final byte of witness".

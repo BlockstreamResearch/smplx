@@ -3,9 +3,12 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
-use smplx_build::{BuildConfig, CONFIG_FILENAME, DependencyConfig};
+use smplx_build::{BuildConfig, CONFIG_FILENAME, DependencyConfig, ProjectConfig};
 use smplx_regtest::RegtestConfig;
-use smplx_sdk::provider::SimplicityNetwork;
+use smplx_regtest::config::MAX_BITCOINS_ON_BITCOIN;
+use smplx_sdk::bitcoin::BitcoinNetwork;
+use smplx_sdk::elements::ElementsNetwork;
+use smplx_sdk::target::TargetKind;
 use smplx_test::TestConfig;
 
 use super::error::ConfigError;
@@ -15,9 +18,8 @@ pub const INIT_CONFIG: &str = include_str!("../../assets/Simplex.default.toml");
 #[derive(Debug, Default, Clone, Deserialize)]
 #[serde(default)]
 pub struct Config {
+    pub project: ProjectConfig,
     pub build: BuildConfig,
-
-    /// Key is dependency root path name
     pub dependencies: DependencyConfig,
     pub regtest: RegtestConfig,
     pub test: TestConfig,
@@ -73,6 +75,7 @@ impl Config {
     /// - `ConfigError::PathIsNotFile`: If the given path is not a file.
     /// - `ConfigError::PathNotExists`: If the given path does not exist.
     /// - `ConfigError::UnableToDeserialize`: If the file's contents cannot be parsed as valid TOML.
+    /// - `ConfigError::TargetInTest`: If `[test]` sets `target`, which only `[project]` sets.
     /// - Any other I/O errors that may occur when reading the file.
     pub fn load(path_buf: impl AsRef<Path>) -> Result<Self, ConfigError> {
         let path = path_buf.as_ref().to_path_buf();
@@ -85,8 +88,25 @@ impl Config {
             return Err(ConfigError::PathNotExists(path));
         }
 
-        let conf_str = std::fs::read_to_string(path)?;
-        let config: Config = toml::from_str(conf_str.as_str()).map_err(ConfigError::UnableToDeserialize)?;
+        Self::parse(&std::fs::read_to_string(path)?)
+    }
+
+    /// Parses and validates the config, and gives `[test]` the project's target.
+    fn parse(source: &str) -> Result<Self, ConfigError> {
+        let table: toml::Table = toml::from_str(source).map_err(ConfigError::UnableToDeserialize)?;
+
+        let sets_test_target = table
+            .get("test")
+            .and_then(toml::Value::as_table)
+            .is_some_and(|test| test.contains_key("target"));
+
+        if sets_test_target {
+            return Err(ConfigError::TargetInTest);
+        }
+
+        let mut config: Config = table.try_into().map_err(ConfigError::UnableToDeserialize)?;
+
+        config.test.target = config.project.target;
 
         Self::validate(&config)?;
 
@@ -95,24 +115,59 @@ impl Config {
 
     fn validate(config: &Config) -> Result<(), ConfigError> {
         if let Some(esplora_config) = config.test.esplora.as_ref() {
-            Self::validate_network(&esplora_config.network)?;
+            Self::validate_network(config.project.target, &esplora_config.network)?;
 
-            if config.test.rpc.is_some() && esplora_config.network != "ElementsRegtest" {
-                return Err(ConfigError::NetworkNameUnmatched(esplora_config.network.clone()));
+            let regtest = Self::regtest_network(config.project.target);
+
+            if config.test.rpc.is_some() && esplora_config.network != regtest {
+                return Err(ConfigError::NetworkNameUnmatched {
+                    expected: regtest,
+                    network: esplora_config.network.clone(),
+                });
             }
         }
 
         if let Some(network) = config.test.fuzz.as_ref().and_then(|fuzz| fuzz.network.as_deref()) {
-            Self::validate_network(network)?;
+            Self::validate_network(config.project.target, network)?;
+        }
+
+        if config.project.target == TargetKind::Bitcoin {
+            for bitcoins in [config.regtest.bitcoins, config.test.bitcoins] {
+                if bitcoins > MAX_BITCOINS_ON_BITCOIN {
+                    return Err(ConfigError::TooManyBitcoins {
+                        bitcoins,
+                        max: MAX_BITCOINS_ON_BITCOIN,
+                    });
+                }
+            }
         }
 
         Ok(())
     }
 
-    fn validate_network(network: &str) -> Result<(), ConfigError> {
-        let _ = network.parse::<SimplicityNetwork>()?;
+    fn validate_network(target: TargetKind, network: &str) -> Result<(), ConfigError> {
+        let network_target = if network.parse::<ElementsNetwork>().is_ok() {
+            TargetKind::Elements
+        } else {
+            network.parse::<BitcoinNetwork>()?;
+            TargetKind::Bitcoin
+        };
+
+        if network_target != target {
+            return Err(ConfigError::NetworkNotOnTarget {
+                network: network.to_string(),
+                target,
+            });
+        }
 
         Ok(())
+    }
+
+    const fn regtest_network(target: TargetKind) -> &'static str {
+        match target {
+            TargetKind::Elements => "ElementsRegtest",
+            TargetKind::Bitcoin => "BitcoinRegtest",
+        }
     }
 
     /// Resolves config path by moving through ancestors.
@@ -151,7 +206,7 @@ mod tests {
 
     #[test]
     fn discovers_config_in_current_directory() {
-        let project_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
+        let project_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/elements");
 
         let config_path = Config::resolve_config_path(&project_root).expect("config should be discovered");
 
@@ -160,7 +215,7 @@ mod tests {
 
     #[test]
     fn discovers_config_from_nested_directory() {
-        let project_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
+        let project_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/elements");
         let nested_directory = project_root.join("simf/nested/nested_2/imp2");
 
         let config_path = Config::resolve_config_path(&nested_directory).expect("config should be discovered");
@@ -169,8 +224,58 @@ mod tests {
     }
 
     #[test]
+    fn network_of_another_target_is_rejected() {
+        let config: Config = toml::from_str(
+            r#"
+                [project]
+                target = "bitcoin"
+
+                [test.esplora]
+                url = "http://localhost:3000"
+                network = "ElementsRegtest"
+            "#,
+        )
+        .unwrap();
+
+        assert!(matches!(
+            Config::validate(&config),
+            Err(ConfigError::NetworkNotOnTarget {
+                target: TargetKind::Bitcoin,
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn test_target_is_rejected() {
+        let config = Config::parse("[project]\ntarget = \"bitcoin\"").unwrap();
+
+        assert_eq!(config.test.target, TargetKind::Bitcoin);
+        assert!(matches!(
+            Config::parse("[test]\ntarget = \"bitcoin\""),
+            Err(ConfigError::TargetInTest)
+        ));
+    }
+
+    #[test]
+    fn bitcoins_above_the_bitcoin_cap_are_rejected() {
+        let config = |bitcoins: u64| -> Config {
+            toml::from_str(&format!(
+                "[project]\ntarget = \"bitcoin\"\n[regtest]\nbitcoins = {bitcoins}"
+            ))
+            .unwrap()
+        };
+
+        assert!(Config::validate(&config(MAX_BITCOINS_ON_BITCOIN)).is_ok());
+        assert!(matches!(
+            Config::validate(&config(MAX_BITCOINS_ON_BITCOIN + 1)),
+            Err(ConfigError::TooManyBitcoins { .. })
+        ));
+    }
+
+    #[test]
     fn discovers_nearest_config() {
-        let fixtures_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
+        let fixtures_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/elements");
         let project_root = fixtures_root.join("deps/math");
         let nested_directory = project_root.join("simf");
 

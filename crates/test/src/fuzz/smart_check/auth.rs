@@ -5,23 +5,28 @@ use simplicityhl::num::U256;
 use simplicityhl::value::ValueConstructible;
 use simplicityhl::{Value, WitnessNameToValueMap, WitnessValues};
 
-use smplx_sdk::signer::Signer;
+use smplx_sdk::target::Target;
 use smplx_sdk::transaction::{FinalTransaction, RequiredSignature, SigMessage};
+use smplx_sdk::wallet::Wallet;
 
 use crate::execution::SetupError;
 use crate::execution::SignedTransaction;
 
 /// Checks that an accepted spend depends on its signatures.
-pub(crate) struct AuthCheck<'a> {
-    signer: &'a Signer,
-    attacker: &'a Signer,
-    transaction: &'a FinalTransaction,
+pub(crate) struct AuthCheck<'a, T: Target> {
+    wallet: &'a Wallet<T>,
+    attacker: &'a Wallet<T>,
+    transaction: &'a FinalTransaction<T>,
     signed_inputs: Vec<(usize, &'a str)>,
 }
 
-impl<'a> AuthCheck<'a> {
+impl<'a, T: Target> AuthCheck<'a, T> {
     /// `None` when no program input requests a signature. Each signed input comes with its signature's witness name.
-    pub(crate) fn new(signer: &'a Signer, attacker: &'a Signer, transaction: &'a FinalTransaction) -> Option<Self> {
+    pub(crate) fn new(
+        wallet: &'a Wallet<T>,
+        attacker: &'a Wallet<T>,
+        transaction: &'a FinalTransaction<T>,
+    ) -> Option<Self> {
         let signed_inputs: Vec<(usize, &str)> = transaction
             .inputs()
             .iter()
@@ -34,7 +39,7 @@ impl<'a> AuthCheck<'a> {
             .collect();
 
         (!signed_inputs.is_empty()).then_some(Self {
-            signer,
+            wallet,
             attacker,
             transaction,
             signed_inputs,
@@ -47,7 +52,7 @@ impl<'a> AuthCheck<'a> {
     /// Returns a [`SetupError`] when a variant cannot be signed or executed.
     pub(crate) fn run(&self) -> Result<Vec<String>, SetupError> {
         let wrong_key = self.accepted_inputs(self.attacker, &self.with_attacker_key())?;
-        let replayed = self.accepted_inputs(self.signer, &self.replayed())?;
+        let replayed = self.accepted_inputs(self.wallet, &self.replayed())?;
 
         let mut bypasses = Vec::new();
 
@@ -68,8 +73,8 @@ impl<'a> AuthCheck<'a> {
     }
 
     /// The attacker also swaps any key the contract reads from the witness.
-    fn with_attacker_key(&self) -> FinalTransaction {
-        let own_key = Self::key_value(self.signer);
+    fn with_attacker_key(&self) -> FinalTransaction<T> {
+        let own_key = Self::key_value(self.wallet);
         let attacker_key = Self::key_value(self.attacker);
 
         let mut transaction = self.transaction.clone();
@@ -100,7 +105,7 @@ impl<'a> AuthCheck<'a> {
     }
 
     /// Each signed input signs what it would sign for a transaction with a different sighash.
-    fn replayed(&self) -> FinalTransaction {
+    fn replayed(&self) -> FinalTransaction<T> {
         let mut transaction = self.transaction.clone();
 
         for &(index, _) in &self.signed_inputs {
@@ -121,8 +126,8 @@ impl<'a> AuthCheck<'a> {
         transaction
     }
 
-    fn accepted_inputs(&self, signer: &Signer, transaction: &FinalTransaction) -> Result<Vec<usize>, SetupError> {
-        let signed = SignedTransaction::new(signer, transaction)?;
+    fn accepted_inputs(&self, wallet: &Wallet<T>, transaction: &FinalTransaction<T>) -> Result<Vec<usize>, SetupError> {
+        let signed = SignedTransaction::new(wallet, transaction)?;
         let mut accepted = Vec::new();
 
         for &(index, _) in &self.signed_inputs {
@@ -134,8 +139,8 @@ impl<'a> AuthCheck<'a> {
         Ok(accepted)
     }
 
-    fn key_value(signer: &Signer) -> Value {
-        Value::u256(U256::from_byte_array(signer.get_schnorr_public_key().serialize()))
+    fn key_value(wallet: &Wallet<T>) -> Value {
+        Value::u256(U256::from_byte_array(wallet.get_schnorr_public_key().serialize()))
     }
 }
 
@@ -143,9 +148,8 @@ impl<'a> AuthCheck<'a> {
 mod tests {
     use simplicityhl::{Arguments, TemplateProgramWitness};
 
-    use smplx_sdk::program::Program;
-    use smplx_sdk::provider::SimplicityNetwork;
-    use smplx_sdk::transaction::{PartialInput, ProgramInput, ProgramSignature, UTXO};
+    use smplx_sdk::elements::{ElementsNetwork, PartialInput, Program, ProgramInput, Utxo};
+    use smplx_sdk::transaction::ProgramSignature;
 
     use crate::config::DEFAULT_TEST_MNEMONIC;
     use crate::fuzz::core::ATTACKER_MNEMONIC;
@@ -161,9 +165,9 @@ mod tests {
 
     impl Contract {
         fn bypasses(self) -> Vec<String> {
-            let signer = Signer::from_mnemonic(DEFAULT_TEST_MNEMONIC, SimplicityNetwork::default_regtest());
-            let attacker = Signer::from_mnemonic(ATTACKER_MNEMONIC, SimplicityNetwork::default_regtest());
-            let key = AuthCheck::key_value(&signer);
+            let wallet = Wallet::from_mnemonic(DEFAULT_TEST_MNEMONIC, ElementsNetwork::default_regtest());
+            let attacker = Wallet::from_mnemonic(ATTACKER_MNEMONIC, ElementsNetwork::default_regtest());
+            let key = AuthCheck::key_value(&wallet);
 
             let arguments = if self.key_argument {
                 Arguments::from_map(HashMap::from([(
@@ -181,8 +185,8 @@ mod tests {
 
             let program = Program::new(self.source, arguments);
 
-            let mut utxo = UTXO::default();
-            utxo.txout.script_pubkey = program.get_script_pubkey(signer.get_network());
+            let mut utxo = Utxo::default();
+            utxo.txout.script_pubkey = program.get_script_pubkey(wallet.get_network());
 
             let mut transaction = FinalTransaction::new();
             transaction.add_program_input(
@@ -191,10 +195,10 @@ mod tests {
                 self.required_sig,
             );
 
-            let check = AuthCheck::new(&signer, &attacker, &transaction).unwrap();
+            let check = AuthCheck::new(&wallet, &attacker, &transaction).unwrap();
 
             assert_eq!(
-                check.accepted_inputs(&signer, &transaction).unwrap(),
+                check.accepted_inputs(&wallet, &transaction).unwrap(),
                 vec![0],
                 "the honest spend must be accepted"
             );

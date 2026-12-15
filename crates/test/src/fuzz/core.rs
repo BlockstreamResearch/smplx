@@ -8,7 +8,7 @@ use proptest::prelude::TestCaseError;
 use proptest::strategy::Strategy;
 use proptest::test_runner::{Config as ProptestConfig, FailurePersistence, PersistedSeed, TestError, TestRunner};
 
-use smplx_sdk::signer::Signer;
+use smplx_sdk::wallet::Wallet;
 
 use crate::execution::SignedTransaction;
 use crate::execution::{Outcome, SetupError};
@@ -19,8 +19,9 @@ use crate::fuzz::scenario::Scenario;
 use crate::fuzz::scenario_strategy::CaseValues;
 use crate::fuzz::smart_check::{AuthCheck, LockCheck};
 use crate::fuzz::summary::RunSummary;
+use crate::fuzz::target::FuzzTarget;
 
-type Spec = dyn Fn(&FuzzCase<'_>) -> Expect;
+type Spec<T> = dyn Fn(&FuzzCase<'_, T>) -> Expect;
 
 /// The smart checks' attacker. Fixed, so a replayed case meets the same attacker.
 pub(crate) const ATTACKER_MNEMONIC: &str =
@@ -36,15 +37,15 @@ enum CaseFailure {
 ///
 /// By default, every spend is expected to be accepted, the transaction isn't mutated, and the
 /// lock and authorization checks run on every accepted case.
-pub struct SimplexFuzzEngine {
+pub struct SimplexFuzzEngine<T: FuzzTarget> {
     /// The proptest configuration: the number of cases, the seed, and failure persistence.
     pub config: ProptestConfig,
-    /// The signer that signs every case.
-    pub signer: Signer,
+    /// The wallet that signs every case.
+    pub wallet: Wallet<T>,
     /// The transaction and programs being fuzzed.
-    pub scenario: Scenario,
+    pub scenario: Scenario<T>,
     /// What each case is expected to do. See [`SimplexFuzzEngine::spec`].
-    pub spec: Box<Spec>,
+    pub spec: Box<Spec<T>>,
     /// The mutations cases draw from, `None` for unmutated cases.
     pub mutations: Option<Mutations>,
     /// Whether a run passes without any accepted case.
@@ -55,12 +56,12 @@ pub struct SimplexFuzzEngine {
     pub check_auth: bool,
 }
 
-impl SimplexFuzzEngine {
+impl<T: FuzzTarget> SimplexFuzzEngine<T> {
     /// Creates an engine for `scenario` with the default settings.
-    pub fn new(config: ProptestConfig, signer: Signer, scenario: Scenario) -> SimplexFuzzEngine {
-        SimplexFuzzEngine {
+    pub fn new(config: ProptestConfig, wallet: Wallet<T>, scenario: Scenario<T>) -> Self {
+        Self {
             config,
-            signer,
+            wallet,
             scenario,
             spec: Box::new(|_| Expect::Accept),
             mutations: None,
@@ -78,13 +79,13 @@ impl SimplexFuzzEngine {
         self
     }
 
-    /// Replaces the signer.
+    /// Replaces the wallet.
     ///
-    /// The signer must not use the attacker's mnemonic, which the smart checks use, or `run`
+    /// The wallet must not use the attacker's mnemonic, which the smart checks use, or `run`
     /// panics.
     #[must_use]
-    pub fn with_custom_signer(mut self, signer: Signer) -> Self {
-        self.signer = signer;
+    pub fn with_custom_wallet(mut self, wallet: Wallet<T>) -> Self {
+        self.wallet = wallet;
 
         self
     }
@@ -95,7 +96,7 @@ impl SimplexFuzzEngine {
     /// case that violates a witness requirement, which must be rejected. A panic in the spec is
     /// reported as a broken setup.
     #[must_use]
-    pub fn spec(mut self, spec: impl Fn(&FuzzCase<'_>) -> Expect + 'static) -> Self {
+    pub fn spec(mut self, spec: impl Fn(&FuzzCase<'_, T>) -> Expect + 'static) -> Self {
         self.spec = Box::new(spec);
 
         self
@@ -150,10 +151,10 @@ impl SimplexFuzzEngine {
             Err(error) => panic!("The fuzz setup is broken, the contract was not tested: {error}"),
         };
 
-        let attacker = Signer::from_mnemonic(ATTACKER_MNEMONIC, *self.signer.get_network());
+        let attacker = Wallet::from_mnemonic(ATTACKER_MNEMONIC, *self.wallet.get_network());
         assert!(
-            attacker.get_schnorr_public_key() != self.signer.get_schnorr_public_key(),
-            "The fuzz setup is broken, the contract was not tested: the signer uses the smart checks attacker mnemonic"
+            attacker.get_schnorr_public_key() != self.wallet.get_schnorr_public_key(),
+            "The fuzz setup is broken, the contract was not tested: the wallet uses the smart checks attacker mnemonic"
         );
 
         let setup_error = Arc::new(Mutex::new(None));
@@ -211,17 +212,22 @@ impl SimplexFuzzEngine {
     }
 
     /// Builds one case, asks the spec, runs it and reports what disagrees.
-    fn fuzz(&self, summary: &RefCell<RunSummary>, attacker: &Signer, values: CaseValues) -> Result<(), CaseFailure> {
+    fn fuzz(
+        &self,
+        summary: &RefCell<RunSummary>,
+        attacker: &Wallet<T>,
+        values: CaseValues<T>,
+    ) -> Result<(), CaseFailure> {
         let mutations = values.change.mutations().to_vec();
         let drew_violation = values.change.violation().is_some();
 
         let (programs, transaction, violated) =
-            self.scenario.build(values, &self.signer).map_err(CaseFailure::Setup)?;
+            self.scenario.build(values, &self.wallet).map_err(CaseFailure::Setup)?;
 
         if drew_violation && violated.is_none() {
             summary.borrow_mut().record_unviolated();
         }
-        let case = FuzzCase::new(&self.scenario, &programs, &transaction, &mutations, &self.signer);
+        let case = FuzzCase::new(&self.scenario, &programs, &transaction, &mutations, &self.wallet);
 
         let failure =
             |reason: String| CaseFailure::Finding(format!("Case failed with {}, reason: `{reason}`", case.describe()));
@@ -232,7 +238,7 @@ impl SimplexFuzzEngine {
             None => Some(self.ask_spec(&case)?),
         };
 
-        let outcomes = SignedTransaction::new(&self.signer, &transaction)
+        let outcomes = SignedTransaction::new(&self.wallet, &transaction)
             .and_then(|signed| signed.run_all())
             .map_err(CaseFailure::Setup)?;
         let rejection = outcomes.iter().find(|(_, outcome)| !outcome.is_accepted());
@@ -267,13 +273,13 @@ impl SimplexFuzzEngine {
     }
 
     /// A panicking spec is a bug in the test, not a finding against the contract.
-    fn ask_spec(&self, case: &FuzzCase<'_>) -> Result<Expect, CaseFailure> {
+    fn ask_spec(&self, case: &FuzzCase<'_, T>) -> Result<Expect, CaseFailure> {
         panic::catch_unwind(AssertUnwindSafe(|| (self.spec)(case))).map_err(|_| CaseFailure::Setup(SetupError::Spec))
     }
 
     /// What the verdict means against the expectation, `None` when they agree.
     /// `expect` is `None` for a case that violates a requirement.
-    fn finding(expect: Option<Expect>, verdict: Outcome, violated: Option<&RequiredValue<'_>>) -> Option<String> {
+    fn finding(expect: Option<Expect>, verdict: Outcome, violated: Option<&RequiredValue<'_, T>>) -> Option<String> {
         match (expect, verdict.is_accepted(), violated) {
             (None, true, Some(violated)) => Some(format!(
                 "unsound: the contract accepted a spend that violates a requirement, {violated}"
@@ -289,7 +295,7 @@ impl SimplexFuzzEngine {
     }
 
     /// Every program input with its outcome, e.g. "input 0 `vault` accepted, input 1 rejected (assertion)".
-    fn describe_outcomes(case: &FuzzCase<'_>, outcomes: &[(usize, Outcome)]) -> String {
+    fn describe_outcomes(case: &FuzzCase<'_, T>, outcomes: &[(usize, Outcome)]) -> String {
         outcomes
             .iter()
             .map(|(index, outcome)| match case.spending_program(*index) {
@@ -304,13 +310,13 @@ impl SimplexFuzzEngine {
     fn do_smart_checks(
         &self,
         summary: &RefCell<RunSummary>,
-        attacker: &Signer,
-        case: &FuzzCase<'_>,
+        attacker: &Wallet<T>,
+        case: &FuzzCase<'_, T>,
     ) -> Result<Option<String>, SetupError> {
         let transaction = case.transaction();
 
         if self.check_lock
-            && let Some(check) = LockCheck::new(&self.signer, attacker, transaction, case.locked_outputs())
+            && let Some(check) = LockCheck::new(&self.wallet, attacker, transaction, case.locked_outputs())
         {
             let bypasses = check.run()?;
             summary.borrow_mut().record_lock_check();
@@ -321,7 +327,7 @@ impl SimplexFuzzEngine {
         }
 
         if self.check_auth
-            && let Some(check) = AuthCheck::new(&self.signer, attacker, transaction)
+            && let Some(check) = AuthCheck::new(&self.wallet, attacker, transaction)
         {
             let bypasses = check.run()?;
             summary.borrow_mut().record_auth_check();
@@ -378,16 +384,16 @@ impl FailurePersistence for SkipSetupErrors {
 mod tests {
     use proptest::test_runner::RngSeed;
 
+    use smplx_sdk::elements::{Elements, ElementsNetwork, EsploraProvider};
     use smplx_sdk::global::Verbosity;
-    use smplx_sdk::provider::{EsploraProvider, SimplicityNetwork};
 
     use crate::config::{DEFAULT_TEST_MNEMONIC, EsploraConfig, FuzzConfig, TestConfig};
-    use crate::context::TestContext;
+    use crate::context::{InitMode, TestContext};
 
     use super::*;
 
     #[test]
-    fn context_preserves_fuzz_network_signer_and_config() {
+    fn context_preserves_fuzz_network_wallet_and_config() {
         let config = TestConfig {
             esplora: Some(EsploraConfig {
                 url: "http://localhost:3000".to_string(),
@@ -404,17 +410,17 @@ mod tests {
 
         let test_name = "crate::fuzz_test";
         let source_file = "src/fuzz_test.any";
-        let context = TestContext::from_config(config)
+        let context = TestContext::<InitMode<Elements>>::from_config(config)
             .unwrap()
             .fuzz(test_name, source_file)
             .unwrap();
 
         let engine = context.engine(Scenario::default());
-        let network = SimplicityNetwork::Liquid;
+        let network = ElementsNetwork::Liquid;
 
-        assert_eq!(*engine.signer.get_network(), network);
-        assert_eq!(engine.signer.get_address().params, network.address_params());
-        assert!(engine.signer.get_provider().is_err());
+        assert_eq!(*engine.wallet.get_network(), network);
+        assert_eq!(engine.wallet.get_address().params, network.address_params());
+        assert!(engine.wallet.get_provider().is_err());
         assert_eq!(engine.config.cases, 17);
         assert_eq!(engine.config.rng_seed, RngSeed::Fixed(23));
         assert_eq!(engine.config.verbose, 2);
@@ -426,23 +432,23 @@ mod tests {
 
     #[test]
     fn fuzz_network_defaults_to_regtest() {
-        let context = TestContext::from_config(TestConfig::default())
+        let context = TestContext::<InitMode<Elements>>::from_config(TestConfig::default())
             .unwrap()
             .fuzz("crate::default_network_fuzz_test", file!())
             .unwrap();
 
-        let network = SimplicityNetwork::default_regtest();
+        let network = ElementsNetwork::default_regtest();
 
         assert_eq!(*context.get_network(), network);
-        assert_eq!(*context.random_signer().get_network(), network);
+        assert_eq!(*context.random_wallet().get_network(), network);
 
         let engine = context.engine(Scenario::default());
 
-        assert_eq!(*engine.signer.get_network(), network);
+        assert_eq!(*engine.wallet.get_network(), network);
     }
 
     #[test]
-    fn builder_overrides_fuzz_configuration_and_signer() {
+    fn builder_overrides_fuzz_configuration_and_wallet() {
         let config = TestConfig {
             fuzz: Some(FuzzConfig {
                 cases: Some(17),
@@ -452,18 +458,18 @@ mod tests {
             ..Default::default()
         };
 
-        let context = TestContext::from_config(config)
+        let context = TestContext::<InitMode<Elements>>::from_config(config)
             .unwrap()
             .fuzz("crate::custom_fuzz_test", file!())
             .unwrap();
 
-        let network = SimplicityNetwork::LiquidTestnet;
-        let custom_signer = Signer::new(
+        let network = ElementsNetwork::LiquidTestnet;
+        let custom_wallet = Wallet::new(
             DEFAULT_TEST_MNEMONIC,
             Box::new(EsploraProvider::new("http://localhost:3001".to_string(), network)),
         );
 
-        let public_key = custom_signer.get_schnorr_public_key();
+        let public_key = custom_wallet.get_schnorr_public_key();
 
         let mut custom_config = context.get_fuzz_config().clone();
         custom_config.cases = 31;
@@ -471,12 +477,12 @@ mod tests {
 
         let engine = context
             .engine(Scenario::default())
-            .with_custom_signer(custom_signer)
+            .with_custom_wallet(custom_wallet)
             .with_custom_config(custom_config);
 
-        assert_eq!(*engine.signer.get_network(), network);
-        assert_eq!(engine.signer.get_schnorr_public_key(), public_key);
-        assert_eq!(engine.signer.get_provider().unwrap().get_network(), &network);
+        assert_eq!(*engine.wallet.get_network(), network);
+        assert_eq!(engine.wallet.get_schnorr_public_key(), public_key);
+        assert_eq!(engine.wallet.get_provider().unwrap().get_network(), &network);
 
         assert_eq!(engine.config.cases, 31);
         assert_eq!(engine.config.rng_seed, RngSeed::Fixed(37));
@@ -484,7 +490,7 @@ mod tests {
 
     #[test]
     fn engine_can_be_built_repeatedly_from_one_context() {
-        let context = TestContext::from_config(TestConfig::default())
+        let context = TestContext::<InitMode<Elements>>::from_config(TestConfig::default())
             .unwrap()
             .fuzz("crate::repeated_engine_fuzz_test", file!())
             .unwrap();
@@ -492,11 +498,11 @@ mod tests {
         let first = context.engine(Scenario::default());
         let second = context.engine(Scenario::default());
 
-        let default_key = context.get_default_signer().get_schnorr_public_key();
+        let default_key = context.get_default_wallet().get_schnorr_public_key();
 
-        assert_eq!(first.signer.get_schnorr_public_key(), default_key);
-        assert_eq!(second.signer.get_schnorr_public_key(), default_key);
-        assert_eq!(first.signer.get_network(), context.get_network());
-        assert_eq!(second.signer.get_network(), context.get_network());
+        assert_eq!(first.wallet.get_schnorr_public_key(), default_key);
+        assert_eq!(second.wallet.get_schnorr_public_key(), default_key);
+        assert_eq!(first.wallet.get_network(), context.get_network());
+        assert_eq!(second.wallet.get_network(), context.get_network());
     }
 }

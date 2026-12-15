@@ -1,7 +1,7 @@
 use std::io;
 
 use smplx_sdk::provider::RpcError;
-use smplx_sdk::signer::SignerError;
+use smplx_sdk::wallet::WalletError;
 
 #[derive(thiserror::Error, Debug)]
 pub enum RegtestError {
@@ -9,13 +9,13 @@ pub enum RegtestError {
     Rpc(#[from] RpcError),
 
     #[error(transparent)]
-    Signer(#[from] SignerError),
-
-    #[error("Failed to terminate elements")]
-    ElementsTermination(),
+    Wallet(#[from] WalletError),
 
     #[error("Failed to terminate electrs")]
-    ElectrsTermination(),
+    ElectrsTermination,
+
+    #[error("Regtest can fund at most {max} bitcoins on Bitcoin, got {bitcoins}")]
+    TooManyBitcoins { bitcoins: u64, max: u64 },
 
     #[error("Failed to deserialize config: '{0}'")]
     ConfigDeserialize(#[from] toml::de::Error),

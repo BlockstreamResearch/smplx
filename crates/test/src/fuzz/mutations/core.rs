@@ -35,14 +35,15 @@ impl Mutations {
         }
     }
 
-    /// Transfers value between outputs of the same asset.
+    /// Transfers value between outputs of the same asset on Elements, and between an output and
+    /// the fee on Bitcoin.
     pub fn amounts(mut self) -> Self {
         self.amounts = true;
 
         self
     }
 
-    /// Pays outputs in other assets.
+    /// Pays outputs in other assets. Bitcoin has no assets, so this kind never applies there.
     pub fn assets(mut self) -> Self {
         self.assets = true;
 

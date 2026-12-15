@@ -50,14 +50,14 @@ simplexup --update
 
 ## Uninstalling
 
-Simplex contains everything in a `.simplex` directory located in `/home/<user>/.simplex/` on Linux and `/Users/<user>/.simplex/` on Macos, where `<user>` is your username.
+Simplex contains everything in a `.simplex` directory located in `/home/<user>/.simplex/` on Linux and `/Users/<user>/.simplex/` on macOS, where `<user>` is your username.
 
 To uninstall Simplex, just remove the `.simplex` directory.
 
-Optionally remove Simplex from PATH:
+Optionally, remove Simplex from `PATH` by deleting this line, which the installer added to your shell profile (for example `~/.bashrc` or `~/.zshrc`):
 
 ```bash
-export PATH="$PATH:/home/user/.simplex/bin"
+export PATH="$PATH:/home/<user>/.simplex/bin"
 ```
 
 ## Disclaimer

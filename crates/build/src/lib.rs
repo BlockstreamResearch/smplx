@@ -9,7 +9,8 @@ pub mod generator;
 pub mod macros;
 pub mod resolver;
 
-pub use config::{BuildConfig, CONFIG_FILENAME, DependencyConfig};
+pub use config::{BuildConfig, CONFIG_FILENAME, DependencyConfig, LibConfig, ProjectConfig};
 #[cfg(feature = "full")]
 pub use generator::ArtifactsGenerator;
-pub use resolver::ArtifactsResolver;
+pub use resolver::{ArtifactsResolver, ResolvedDependencies};
+pub use smplx_sdk::target::TargetKind;
