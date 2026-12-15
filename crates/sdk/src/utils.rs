@@ -1,12 +1,22 @@
 use bip39::{Mnemonic, WordCount};
 
-use simplicityhl::elements::{AssetEntropy, AssetId, ContractHash, OutPoint, Script, encode};
+use simplicityhl::elements::{AssetEntropy, AssetId, ContractHash, OutPoint, encode};
 use simplicityhl::simplicity::Cost;
-use simplicityhl::simplicity::bitcoin;
+use simplicityhl::simplicity::bitcoin::Amount;
 use simplicityhl::simplicity::bitcoin::secp256k1;
 use simplicityhl::simplicity::hashes::{HashEngine, sha256};
 
 use crate::program::ProgramError;
+use crate::target::Target;
+
+/// The weight units a Simplicity spend gets on top of its serialized witness stack:
+/// `VALIDATION_WEIGHT_OFFSET` in the node.
+const VALIDATION_WEIGHT_OFFSET: u64 = 50;
+
+/// The BIP39 test mnemonic that the sdk's tests derive their keys from.
+#[cfg(test)]
+pub(crate) const TEST_MNEMONIC: &str =
+    "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 
 /// Generates a random mnemonic with 12 words.
 ///
@@ -60,56 +70,58 @@ pub fn tap_data_hash(data: &[u8]) -> sha256::Hash {
     tagged_hash("TapData", data)
 }
 
-/// The SHA-256 hash of the script's bytes, the `scripthash` that Esplora indexes outputs by.
+/// The SHA-256 hash of a script's bytes, the `scripthash` that Esplora indexes outputs by.
 #[must_use]
-pub fn hash_script(script: &Script) -> [u8; 32] {
-    sha256::Hash::hash(script.as_bytes()).to_byte_array()
+pub fn hash_script(script: &[u8]) -> [u8; 32] {
+    sha256::Hash::hash(script).to_byte_array()
 }
 
 /// Converts Satoshi amount into BTC.
 #[must_use]
 pub fn sat2btc(sat: u64) -> f64 {
-    bitcoin::Amount::from_sat(sat).to_btc()
+    Amount::from_sat(sat).to_btc()
 }
 
 /// Converts a whole number of coins into satoshis.
 #[must_use]
 pub fn btc2sat(btc: u64) -> u64 {
-    bitcoin::Amount::from_int_btc(btc).to_sat()
+    Amount::from_int_btc(btc).to_sat()
 }
 
-/// Checks that a Simplicity input's witness stack pays for the program's execution cost.
+/// Makes a Simplicity input's witness stack pay for the program's execution cost on target `T`.
 ///
-/// Consensus accepts the spend only if the static cost of the pruned program, in milli weight units,
-/// is at most 1000 times the serialized witness stack size plus 50.
+/// Consensus accepts the spend only if the static cost of the pruned program (in milli weight units)
+/// is at most 1000 times the serialized witness stack size plus 50. When the cost exceeds this
+/// budget, Bitcoin puts the shortest all-zero padding item that covers the cost at the bottom of
+/// `stack`, and Elements returns an error.
 ///
-/// Pass the pruned program's `bounds().cost` and the exact witness stack the input will carry.
+/// Pass the pruned program's `bounds().cost` and the witness stack the input will carry,
+/// `[witness, program, cmr, control_block]`.
 ///
 /// # Errors
-/// Returns `ProgramError::InsufficientBudget` if the cost exceeds the witness budget.
-#[allow(clippy::ptr_arg)] // `Cost::is_budget_valid` takes `&Vec<Vec<u8>>` to reuse its consensus encoding
-pub fn check_budget(cost: Cost, stack: &Vec<Vec<u8>>) -> Result<(), ProgramError> {
+/// Returns `ProgramError::InsufficientBudget` on Elements if the cost exceeds the witness budget,
+/// and `ProgramError::CostAboveConsensusMax` on Bitcoin if the cost exceeds the consensus maximum.
+pub fn fit_budget<T: Target>(cost: Cost, stack: &mut Vec<Vec<u8>>) -> Result<(), ProgramError> {
     if cost.is_budget_valid(stack) {
         return Ok(());
     }
 
-    let stack_bytes = encode::serialize(stack).len();
-    // `VALIDATION_WEIGHT_OFFSET` in Elements. See `ProgramError::InsufficientBudget`.
-    let budget_wu = stack_bytes as u64 + 50;
-    // Rounds up, so the cost exceeds the budget whenever `is_budget_valid` fails.
-    let cost_wu = bitcoin::Weight::from(cost).to_wu();
-    debug_assert!(cost_wu > budget_wu, "budget check and weight rounding disagree");
+    T::pad_witness_stack(cost, stack)
+}
 
-    Err(ProgramError::InsufficientBudget {
-        cost_wu,
-        budget_wu,
-        stack_bytes,
-        deficit_wu: cost_wu.saturating_sub(budget_wu),
-    })
+/// The witness budget of `stack`, in weight units: its serialized size plus `VALIDATION_WEIGHT_OFFSET`.
+#[allow(clippy::ptr_arg)] // `encode::serialize` needs `Vec<Vec<u8>>` for the consensus encoding of a stack
+pub(crate) fn witness_budget_wu(stack: &Vec<Vec<u8>>) -> u64 {
+    encode::serialize(stack).len() as u64 + VALIDATION_WEIGHT_OFFSET
 }
 
 #[cfg(test)]
 mod tests {
+    use simplicityhl::elements::encode;
+    use simplicityhl::simplicity::bitcoin::Weight;
+
+    use crate::target::Elements;
+
     use super::*;
 
     #[test]
@@ -160,15 +172,15 @@ mod tests {
 
     #[test]
     fn budget_is_the_serialized_stack_plus_fifty() {
-        let stack = sample_stack();
+        let mut stack = sample_stack();
         assert_eq!(encode::serialize(&stack).len(), 472);
 
-        assert!(check_budget(Cost::from_milliweight(522_000), &stack).is_ok());
+        assert!(fit_budget::<Elements>(Cost::from_milliweight(522_000), &mut stack).is_ok());
     }
 
     #[test]
     fn one_milliweight_over_the_budget_is_rejected_with_its_deficit() {
-        let err = check_budget(Cost::from_milliweight(522_001), &sample_stack()).unwrap_err();
+        let err = fit_budget::<Elements>(Cost::from_milliweight(522_001), &mut sample_stack()).unwrap_err();
 
         assert!(
             matches!(
@@ -186,13 +198,15 @@ mod tests {
 
     #[test]
     fn budget_check_agrees_with_weight_rounding() {
-        let stack = sample_stack();
-
         for milliweight in [0, 1, 521_999, 522_000, 522_001, 522_999, 523_000, 523_001, u32::MAX] {
             let cost = Cost::from_milliweight(milliweight);
-            let fits = bitcoin::Weight::from(cost).to_wu() <= 522;
+            let fits = Weight::from(cost).to_wu() <= 522;
 
-            assert_eq!(check_budget(cost, &stack).is_ok(), fits, "{milliweight} mWU");
+            assert_eq!(
+                fit_budget::<Elements>(cost, &mut sample_stack()).is_ok(),
+                fits,
+                "{milliweight} mWU"
+            );
         }
     }
 }

@@ -1,6 +1,7 @@
 use smplx_sdk::transaction::FinalTransaction;
 
 use crate::fuzz::mutations::Mutation;
+use crate::fuzz::target::FuzzTarget;
 
 /// Where each UTXO of the assembled transaction sits after the mutations.
 #[derive(Clone, Debug)]
@@ -10,7 +11,7 @@ pub(crate) struct UtxoMap {
 }
 
 impl UtxoMap {
-    pub(crate) fn new(transaction: &FinalTransaction, mutations: &[Mutation]) -> Self {
+    pub(crate) fn new<T: FuzzTarget>(transaction: &FinalTransaction<T>, mutations: &[Mutation<T>]) -> Self {
         let mut map = Self {
             inputs: (0..transaction.n_inputs()).collect(),
             outputs: (0..transaction.n_outputs()).collect(),
@@ -24,7 +25,7 @@ impl UtxoMap {
     }
 
     /// Moves the UTXOs `mutation` reorders.
-    pub(crate) fn follow(&mut self, mutation: &Mutation) {
+    pub(crate) fn follow<T: FuzzTarget>(&mut self, mutation: &Mutation<T>) {
         match *mutation {
             Mutation::SwapInputs(first, second) => Self::swap(&mut self.inputs, first, second),
             Mutation::SwapOutputs(first, second) => Self::swap(&mut self.outputs, first, second),

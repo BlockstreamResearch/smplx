@@ -5,8 +5,8 @@ use std::panic::{self, AssertUnwindSafe};
 use simplicityhl::WitnessNameToValueMap;
 
 use smplx_sdk::program::Program;
-use smplx_sdk::signer::Signer;
-use smplx_sdk::transaction::{FinalTransaction, PartialInput, ProgramInput};
+use smplx_sdk::transaction::{FinalTransaction, PartialInputTrait, PartialOutputTrait, ProgramInput};
+use smplx_sdk::wallet::Wallet;
 
 use crate::execution::SetupError;
 use crate::fuzz::FuzzProgramTrait;
@@ -16,6 +16,10 @@ use crate::fuzz::program_scenario::{FuzzProgramScenario, FuzzProgramScenarioBuil
 use crate::fuzz::program_strategy::FuzzProgramValues;
 use crate::fuzz::requirement::{RequiredValue, Requirements};
 use crate::fuzz::scenario_strategy::{CaseChange, CaseValues, CombinedStrategy};
+use crate::fuzz::target::FuzzTarget;
+
+/// The programs of a built case, its transaction, and the required value it violates, if any.
+type BuiltCase<'a, T> = (Vec<Program<T>>, FinalTransaction<T>, Option<RequiredValue<'a, T>>);
 
 /// A transaction and the programs being fuzzed.
 ///
@@ -25,14 +29,14 @@ use crate::fuzz::scenario_strategy::{CaseChange, CaseValues, CombinedStrategy};
 /// the program's, and those inputs' witnesses with generated ones.
 ///
 /// `Scenario::default()` is a transaction with one default input.
-pub struct Scenario {
-    transaction: FinalTransaction,
-    program_scenarios: Vec<FuzzProgramScenario>,
+pub struct Scenario<T: FuzzTarget> {
+    transaction: FinalTransaction<T>,
+    program_scenarios: Vec<FuzzProgramScenario<T>>,
 }
 
-impl Scenario {
+impl<T: FuzzTarget> Scenario<T> {
     /// Fuzzes the programs added to `transaction`. Everything they do not override stays as assembled.
-    pub fn new(transaction: FinalTransaction) -> Self {
+    pub fn new(transaction: FinalTransaction<T>) -> Self {
         Self {
             transaction,
             program_scenarios: Vec::new(),
@@ -43,7 +47,7 @@ impl Scenario {
     ///
     /// Names must be unique. At least one program must spend an input, and an input or output
     /// can belong to only one program.
-    pub fn add<P: FuzzProgramTrait>(&mut self, name: impl Into<String>) -> FuzzProgramScenarioBuilder<'_, P> {
+    pub fn add<P: FuzzProgramTrait<T>>(&mut self, name: impl Into<String>) -> FuzzProgramScenarioBuilder<'_, T, P> {
         self.program_scenarios.push(FuzzProgramScenario::new::<P>(name.into()));
 
         FuzzProgramScenarioBuilder::new(self.program_scenarios.last_mut().expect("just added"))
@@ -51,12 +55,12 @@ impl Scenario {
 
     /// # Errors
     /// Returns a [`SetupError`] when `mutations` cannot mutate the transaction.
-    pub(crate) fn combined_strategy(&self, mutations: Option<&Mutations>) -> Result<CombinedStrategy, SetupError> {
+    pub(crate) fn combined_strategy(&self, mutations: Option<&Mutations>) -> Result<CombinedStrategy<T>, SetupError> {
         CombinedStrategy::new(&self.program_scenarios, &self.transaction, mutations)
     }
 
     /// Where each UTXO of the assembled transaction sits after `mutations`.
-    pub(crate) fn utxo_map(&self, mutations: &[Mutation]) -> UtxoMap {
+    pub(crate) fn utxo_map(&self, mutations: &[Mutation<T>]) -> UtxoMap {
         UtxoMap::new(&self.transaction, mutations)
     }
 
@@ -141,12 +145,8 @@ impl Scenario {
     ///
     /// # Errors
     /// Returns a [`SetupError`] when the values do not fit a program or a binding panics.
-    pub(crate) fn build(
-        &self,
-        values: CaseValues,
-        signer: &Signer,
-    ) -> Result<(Vec<Program>, FinalTransaction, Option<RequiredValue<'_>>), SetupError> {
-        let mut builder = CaseBuilder::new(self, signer, values.change)?;
+    pub(crate) fn build(&self, values: CaseValues<T>, wallet: &Wallet<T>) -> Result<BuiltCase<'_, T>, SetupError> {
+        let mut builder = CaseBuilder::new(self, wallet, values.change)?;
 
         builder.place_programs(values.programs)?;
         builder.bind_witnesses()?;
@@ -159,7 +159,7 @@ impl Scenario {
 
     /// # Panics
     /// Panics when no program is named `name`, or it is not a `P`.
-    pub(crate) fn program_scenario<P: 'static>(&self, name: &str) -> (usize, &FuzzProgramScenario) {
+    pub(crate) fn program_scenario<P: 'static>(&self, name: &str) -> (usize, &FuzzProgramScenario<T>) {
         let (index, program_scenario) = self
             .program_scenarios
             .iter()
@@ -178,7 +178,7 @@ impl Scenario {
     }
 
     /// The program spending the input at `input` after the mutations, `None` for a fixed or added input.
-    pub(crate) fn program_scenario_by_input(&self, input: usize, map: &UtxoMap) -> Option<&FuzzProgramScenario> {
+    pub(crate) fn program_scenario_by_input(&self, input: usize, map: &UtxoMap) -> Option<&FuzzProgramScenario<T>> {
         let template = map.old_input_index(input)?;
 
         self.program_scenarios
@@ -201,7 +201,7 @@ impl Scenario {
     }
 
     /// Each program and the fixed program inputs with their bound values.
-    pub(crate) fn describe(&self, programs: &[Program], transaction: &FinalTransaction, map: &UtxoMap) -> String {
+    pub(crate) fn describe(&self, programs: &[Program<T>], transaction: &FinalTransaction<T>, map: &UtxoMap) -> String {
         self.program_scenarios
             .iter()
             .zip(programs)
@@ -274,17 +274,17 @@ impl Scenario {
 }
 
 /// One case being built: the assembled transaction with the case's mutations, filled program by program.
-struct CaseBuilder<'a, 's> {
-    scenario: &'a Scenario,
-    signer: &'s Signer,
-    change: CaseChange,
+struct CaseBuilder<'a, 's, T: FuzzTarget> {
+    scenario: &'a Scenario<T>,
+    wallet: &'s Wallet<T>,
+    change: CaseChange<T>,
     map: UtxoMap,
-    programs: Vec<Program>,
-    transaction: FinalTransaction,
+    programs: Vec<Program<T>>,
+    transaction: FinalTransaction<T>,
 }
 
-impl<'a, 's> CaseBuilder<'a, 's> {
-    fn new(scenario: &'a Scenario, signer: &'s Signer, change: CaseChange) -> Result<Self, SetupError> {
+impl<'a, 's, T: FuzzTarget> CaseBuilder<'a, 's, T> {
+    fn new(scenario: &'a Scenario<T>, wallet: &'s Wallet<T>, change: CaseChange<T>) -> Result<Self, SetupError> {
         let mut transaction = scenario.transaction.clone();
 
         for mutation in change.mutations() {
@@ -293,7 +293,7 @@ impl<'a, 's> CaseBuilder<'a, 's> {
 
         Ok(Self {
             scenario,
-            signer,
+            wallet,
             map: scenario.utxo_map(change.mutations()),
             change,
             programs: Vec::with_capacity(scenario.program_scenarios.len()),
@@ -302,13 +302,13 @@ impl<'a, 's> CaseBuilder<'a, 's> {
     }
 
     /// The case as built so far.
-    fn case(&self) -> FuzzCase<'_> {
+    fn case(&self) -> FuzzCase<'_, T> {
         FuzzCase::new(
             self.scenario,
             &self.programs,
             &self.transaction,
             self.change.mutations(),
-            self.signer,
+            self.wallet,
         )
     }
 
@@ -338,7 +338,7 @@ impl<'a, 's> CaseBuilder<'a, 's> {
             let mut program = (program_scenario.build_program)(&arguments)
                 .map_err(|error| SetupError::Arguments(format!("`{name}`: {error}")))?;
             program.set_storage(storage);
-            let script = program.get_script_pubkey(self.signer.get_network());
+            let script = program.get_script_pubkey(self.wallet.get_network());
 
             if !program_scenario.inputs.is_empty() {
                 (program_scenario.check_witness)(&witness)
@@ -348,12 +348,12 @@ impl<'a, 's> CaseBuilder<'a, 's> {
             for index in program_scenario.inputs_in(&self.map) {
                 let input = &mut self.transaction.inputs_mut()[index];
 
-                input.partial_input.witness_utxo.script_pubkey = script.clone();
+                *input.partial_input.script_pubkey_mut() = script.clone();
                 input.program_input = Some(ProgramInput::new(Box::new(program.clone()), witness.clone()));
             }
 
             for index in program_scenario.outputs_in(&self.map) {
-                self.transaction.outputs_mut()[index].script_pubkey = script.clone();
+                *self.transaction.outputs_mut()[index].script_pubkey_mut() = script.clone();
             }
 
             self.programs.push(program);
@@ -380,7 +380,7 @@ impl<'a, 's> CaseBuilder<'a, 's> {
     }
 
     /// Sets the required witness values, then violates the one the case picks, if any.
-    fn require_witnesses(&mut self) -> Result<Option<RequiredValue<'a>>, SetupError> {
+    fn require_witnesses(&mut self) -> Result<Option<RequiredValue<'a, T>>, SetupError> {
         let scenario = self.scenario;
         let mut requirements = Requirements::new();
 
@@ -451,8 +451,8 @@ impl<'a, 's> CaseBuilder<'a, 's> {
                 let mut next = self.programs[program_index].clone();
                 next.set_storage(storage);
 
-                self.transaction.outputs_mut()[self.map.new_output_position(*index)].script_pubkey =
-                    next.get_script_pubkey(self.signer.get_network());
+                *self.transaction.outputs_mut()[self.map.new_output_position(*index)].script_pubkey_mut() =
+                    next.get_script_pubkey(self.wallet.get_network());
             }
         }
 
@@ -460,11 +460,14 @@ impl<'a, 's> CaseBuilder<'a, 's> {
     }
 }
 
-impl Default for Scenario {
+impl<T: FuzzTarget> Default for Scenario<T>
+where
+    T::PartialInput: Default,
+{
     /// A transaction with one default input.
     fn default() -> Self {
         let mut transaction = FinalTransaction::new();
-        transaction.add_input(PartialInput::default(), None);
+        transaction.add_input(T::PartialInput::default(), None);
 
         Self::new(transaction)
     }
@@ -481,14 +484,14 @@ mod tests {
     use simplicityhl::value::ValueConstructible;
     use simplicityhl::{Arguments, ResolvedType, TemplateProgramWitness, Value, WitnessValues};
 
-    use smplx_sdk::transaction::{PartialOutput, UTXO};
+    use smplx_sdk::elements::{Elements, FinalTransaction, PartialInput, PartialOutput, Utxo};
 
     use crate::fuzz::program_strategy::FuzzProgramStrategy;
     use crate::fuzz::witness_path::WitnessPath;
 
     use super::*;
 
-    fn program_scenario(name: &str, inputs: &[usize], outputs: &[usize]) -> FuzzProgramScenario {
+    fn program_scenario(name: &str, inputs: &[usize], outputs: &[usize]) -> FuzzProgramScenario<Elements> {
         FuzzProgramScenario {
             name: name.to_string(),
             inputs: inputs.to_vec(),
@@ -518,9 +521,9 @@ mod tests {
         let mut transaction = FinalTransaction::new();
 
         for vout in 0..2 {
-            let utxo = UTXO {
+            let utxo = Utxo {
                 outpoint: OutPoint::new(Txid::from_byte_array(Default::default()), vout),
-                ..UTXO::default()
+                ..Utxo::default()
             };
 
             transaction.add_input(PartialInput::new(utxo), None);

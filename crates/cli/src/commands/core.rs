@@ -1,15 +1,20 @@
 use clap::{Args, Subcommand};
 
+use smplx_sdk::target::TargetKind;
+
 #[derive(Debug, Subcommand)]
 pub enum Command {
     /// Initializes Simplex project.
     Init {
         /// Name of the new project.
         name: Option<String>,
+        /// The chain the project targets: `elements` or `bitcoin`.
+        #[arg(long)]
+        target: Option<TargetKind>,
     },
     /// Prints current Simplex config in use.
     Config,
-    /// Spins up local Electrs + Elements regtest.
+    /// Spins up a local regtest node and Esplora indexer for the project's target.
     Regtest {
         #[command(flatten)]
         flags: RegtestFlags,
@@ -32,7 +37,7 @@ pub enum Command {
     },
     /// Generates Simplex artifacts for tests and fuzz tests.
     Build,
-    /// Cleans Simplex artifacts in the current directory.
+    /// Removes the project's generated artifacts (`out_dir` directory).
     Clean {
         #[command(flatten)]
         flags: CleanFlags,
@@ -52,6 +57,9 @@ pub struct RegtestFlags {
     /// Mine a block when this many seconds pass from the tip.
     #[arg(long = "block-time", value_name = "SECONDS")]
     pub block_time: Option<std::num::NonZeroU64>,
+    /// The target to run, overrides the target from the config.
+    #[arg(long = "target", value_name = "elements|bitcoin")]
+    pub target: Option<smplx_sdk::target::TargetKind>,
 }
 
 #[allow(clippy::struct_excessive_bools)]
@@ -100,7 +108,7 @@ pub struct TestFlags {
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Args, Clone)]
 pub struct CleanFlags {
-    /// Remove all files created by Simplex, including installed dependencies.
+    /// Also remove the dependencies installed in the `deps` directory.
     #[arg(long = "all")]
     pub remove_all: bool,
 }

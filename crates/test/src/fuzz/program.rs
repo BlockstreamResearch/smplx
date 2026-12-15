@@ -1,16 +1,16 @@
-use simplicityhl::elements::Script;
 use simplicityhl::{Arguments, WitnessValues};
 
 use smplx_sdk::program::{Program, ProgramFactory, ProgramSchema};
-use smplx_sdk::provider::SimplicityNetwork;
+use smplx_sdk::target::Target;
 
 use crate::fuzz::mutations::UtxoMap;
 use crate::fuzz::program_scenario::FuzzProgramScenario;
+use crate::fuzz::target::FuzzTarget;
 
 /// A program the fuzz engine can build, describe and decode. Implemented for every `include_simf!()` program.
-pub trait FuzzProgramTrait:
-    AsRef<Program>
-    + ProgramFactory<Self>
+pub trait FuzzProgramTrait<T: Target>:
+    AsRef<Program<T>>
+    + ProgramFactory<T, Self>
     + ProgramSchema<
         Arguments: for<'a> TryFrom<&'a Arguments, Error = String> + Into<Arguments>,
         Witness: for<'a> TryFrom<&'a WitnessValues, Error = String> + Into<WitnessValues>,
@@ -21,7 +21,7 @@ pub trait FuzzProgramTrait:
     ///
     /// # Errors
     /// Returns why the arguments do not fit the program.
-    fn build_program(arguments: &Arguments) -> Result<Program, String> {
+    fn build_program(arguments: &Arguments) -> Result<Program<T>, String> {
         Self::Arguments::try_from(arguments)?;
 
         let program = (*Self::instantiate_program(arguments.clone())).as_ref().clone();
@@ -37,9 +37,9 @@ pub trait FuzzProgramTrait:
     }
 }
 
-impl<P> FuzzProgramTrait for P where
-    P: AsRef<Program>
-        + ProgramFactory<P>
+impl<T: Target, P> FuzzProgramTrait<T> for P where
+    P: AsRef<Program<T>>
+        + ProgramFactory<T, P>
         + ProgramSchema<
             Arguments: for<'a> TryFrom<&'a Arguments, Error = String> + Into<Arguments>,
             Witness: for<'a> TryFrom<&'a WitnessValues, Error = String> + Into<WitnessValues>,
@@ -49,10 +49,10 @@ impl<P> FuzzProgramTrait for P where
 }
 
 /// One fuzzed program as built for a case.
-pub struct FuzzProgram<'a, P: FuzzProgramTrait> {
-    program_scenario: &'a FuzzProgramScenario,
-    program: &'a Program,
-    network: &'a SimplicityNetwork,
+pub struct FuzzProgram<'a, T: FuzzTarget, P: FuzzProgramTrait<T>> {
+    program_scenario: &'a FuzzProgramScenario<T>,
+    program: &'a Program<T>,
+    network: &'a T::Network,
     arguments: P::Arguments,
     witness: Option<P::Witness>,
     raw_witness: Option<&'a WitnessValues>,
@@ -60,14 +60,14 @@ pub struct FuzzProgram<'a, P: FuzzProgramTrait> {
     outputs: Vec<usize>,
 }
 
-impl<'a, P: FuzzProgramTrait> FuzzProgram<'a, P> {
+impl<'a, T: FuzzTarget, P: FuzzProgramTrait<T>> FuzzProgram<'a, T, P> {
     /// `raw_witness` is `None` when the program spends no input.
     pub(crate) fn new(
-        program_scenario: &'a FuzzProgramScenario,
-        program: &'a Program,
+        program_scenario: &'a FuzzProgramScenario<T>,
+        program: &'a Program<T>,
         raw_witness: Option<&'a WitnessValues>,
         map: &UtxoMap,
-        network: &'a SimplicityNetwork,
+        network: &'a T::Network,
     ) -> Self {
         Self {
             program_scenario,
@@ -117,7 +117,7 @@ impl<'a, P: FuzzProgramTrait> FuzzProgram<'a, P> {
     }
 
     /// The compiled program.
-    pub fn program(&self) -> &Program {
+    pub fn program(&self) -> &Program<T> {
         self.program
     }
 
@@ -131,7 +131,7 @@ impl<'a, P: FuzzProgramTrait> FuzzProgram<'a, P> {
     }
 
     /// The script of the program's address on the case's network.
-    pub fn script_pubkey(&self) -> Script {
+    pub fn script_pubkey(&self) -> T::Script {
         self.program.get_script_pubkey(self.network)
     }
 

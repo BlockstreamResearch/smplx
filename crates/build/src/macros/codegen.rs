@@ -1,13 +1,31 @@
+use std::collections::HashMap;
+
 use proc_macro2::Ident;
 use quote::{format_ident, quote};
 
 use simplicityhl::{AbiMeta, Parameters, ResolvedType, TemplateProgramWitness, WitnessTypes};
 
+use smplx_sdk::target::TargetKind;
+
+use crate::macros::contract_name::ContractName;
 use crate::macros::literals::LiteralExtractor;
 use crate::macros::parse::SimfContent;
 use crate::macros::types::{AllocationType, RustType};
 
+/// The names a binding imports from `simplex::<target>`.
+pub struct TargetTokens {
+    /// `elements` or `bitcoin`.
+    pub module: Ident,
+    /// `Elements` or `Bitcoin`.
+    pub target_type: Ident,
+    /// `ElementsNetwork` or `BitcoinNetwork`.
+    pub network_type: Ident,
+    /// `Script` or `ScriptBuf`.
+    pub script_type: Ident,
+}
+
 pub struct SimfContractMeta {
+    pub target: TargetTokens,
     pub contract_source_const_name: proc_macro2::Ident,
     pub program_struct_name: proc_macro2::Ident,
     pub args_struct: WitnessStruct,
@@ -45,19 +63,37 @@ pub struct WitnessStruct {
     pub witness_values: Vec<WitnessField>,
 }
 
+impl TargetTokens {
+    #[must_use]
+    pub fn new(target: TargetKind) -> Self {
+        let (target_type, network_type, script_type) = match target {
+            TargetKind::Elements => ("Elements", "ElementsNetwork", "Script"),
+            TargetKind::Bitcoin => ("Bitcoin", "BitcoinNetwork", "ScriptBuf"),
+        };
+
+        Self {
+            module: format_ident!("{target}"),
+            target_type: format_ident!("{target_type}"),
+            network_type: format_ident!("{network_type}"),
+            script_type: format_ident!("{script_type}"),
+        }
+    }
+}
+
 impl SimfContractMeta {
     /// Try to create a new `SimfContractMeta` from `SimfContent` and `AbiMeta`.
     ///
     /// # Errors
     /// Returns a `syn::Result` with an error if the arguments or witness structure cannot be generated.
-    pub fn try_from(simf_content: SimfContent, abi_meta: AbiMeta) -> syn::Result<Self> {
+    pub fn try_from(simf_content: SimfContent, abi_meta: AbiMeta, target: TargetKind) -> syn::Result<Self> {
         let args_struct = WitnessStruct::generate_args_struct(&simf_content.contract_name, &abi_meta.param_types)?;
         let witness_struct =
             WitnessStruct::generate_witness_struct(&simf_content.contract_name, &abi_meta.witness_types)?;
-        let contract_source_const_name = convert_contract_name_to_contract_source_const(&simf_content.contract_name);
-        let program_struct_name = construct_program_name(&simf_content.contract_name);
+        let contract_source_const_name = simf_content.contract_name.source_const_ident();
+        let program_struct_name = simf_content.contract_name.program_ident();
 
         Ok(SimfContractMeta {
+            target: TargetTokens::new(target),
             contract_source_const_name,
             program_struct_name,
             args_struct,
@@ -72,6 +108,9 @@ impl SimfContractMeta {
         let args_struct_name = &self.args_struct.struct_name;
         let witness_struct_name = &self.witness_struct.struct_name;
         let program_name = &self.program_struct_name;
+        let TargetTokens {
+            module, target_type, ..
+        } = &self.target;
         let argument_types = self.args_struct.generate_schema();
         let witness_types = self.witness_struct.generate_schema();
         let literals = LiteralExtractor::extract(&self.simf_content.content)
@@ -82,7 +121,7 @@ impl SimfContractMeta {
             });
 
         let program_helpers_impl = quote! {
-            impl ProgramFactory<#program_name> for #program_name {
+            impl ProgramFactory<#target_type, #program_name> for #program_name {
                 fn instantiate_program(args: impl Into<Arguments>) -> Box<#program_name> {
                     Box::new(#program_name::new(args))
                 }
@@ -109,7 +148,8 @@ impl SimfContractMeta {
         Ok(GeneratedProgramTraitHelperTokens {
             imports: quote! {
                 use super::{super::#program_name, #args_struct_name, #witness_struct_name};
-                use simplex::program::{Program, ProgramFactory, ProgramSchema};
+                use simplex::#module::{#target_type, Program};
+                use simplex::program::{ProgramFactory, ProgramSchema};
                 use simplex::simplicityhl::{Arguments, ResolvedType, TemplateProgramWitness};
                 use simplex::simplicityhl::num::{NonZeroPow2Usize, U256};
                 use simplex::simplicityhl::types::TypeConstructible;
@@ -122,18 +162,29 @@ impl SimfContractMeta {
 }
 
 impl WitnessField {
+    /// Creates the struct field of `witness_name`, which errors call a `kind`: "Witness" or "Parameter".
+    ///
+    /// # Errors
+    /// Returns a `syn::Error` naming the witness if its lowercased name is a Rust keyword, or if its
+    /// type has no Rust bindings.
     fn new(
         witness_name: &TemplateProgramWitness,
         resolved_type: &ResolvedType,
         key_constructor: &proc_macro2::Ident,
+        kind: &str,
     ) -> syn::Result<Self> {
-        let (witness_simf_name, struct_rust_field) = {
-            let w_name = witness_name.to_string();
-            let r_name = format_ident!("{}", w_name.to_lowercase());
-            (w_name, r_name)
-        };
+        let error = |message: String| syn::Error::new(proc_macro2::Span::call_site(), message);
 
-        let rust_type = RustType::from_resolved_type(resolved_type)?;
+        let witness_simf_name = witness_name.to_string();
+        let field_name = witness_simf_name.to_lowercase();
+        let struct_rust_field = syn::parse_str::<Ident>(&field_name).map_err(|_| {
+            error(format!(
+                "{kind} '{witness_simf_name}' becomes the Rust keyword '{field_name}', so it needs another name"
+            ))
+        })?;
+
+        let rust_type = RustType::from_resolved_type(resolved_type)
+            .map_err(|err| error(format!("{kind} '{witness_simf_name}': {err}")))?;
 
         Ok(Self {
             witness_simf_name,
@@ -223,8 +274,8 @@ impl WitnessStruct {
                     where
                     D: simplex::serde::Deserializer<'de>,
                     {
-                        let x = Arguments::deserialize(deserializer)?;
-                        Self::from_arguments(&x).map_err(simplex::serde::de::Error::custom)
+                        let arguments = Arguments::deserialize(deserializer)?;
+                        Self::from_arguments(&arguments).map_err(simplex::serde::de::Error::custom)
                     }
                 }
 
@@ -321,8 +372,8 @@ impl WitnessStruct {
                     where
                         D: simplex::serde::Deserializer<'de>,
                     {
-                        let x = WitnessValues::deserialize(deserializer)?;
-                        Self::from_witness(&x).map_err(simplex::serde::de::Error::custom)
+                        let witness = WitnessValues::deserialize(deserializer)?;
+                        Self::from_witness(&witness).map_err(simplex::serde::de::Error::custom)
                     }
                 }
 
@@ -359,30 +410,64 @@ impl WitnessStruct {
         })
     }
 
-    fn generate_args_struct(contract_name: &str, meta: &Parameters) -> syn::Result<WitnessStruct> {
-        let base_name = convert_contract_name_to_struct_name(contract_name);
+    /// Checks that every parameter and witness of `abi_meta` has Rust bindings, so `simplex build`
+    /// reports what `include_simf!` would fail on.
+    ///
+    /// # Errors
+    /// Returns a `syn::Error` naming the first parameter or witness without bindings.
+    pub(crate) fn check_bindings(abi_meta: &AbiMeta) -> syn::Result<()> {
+        Self::generate_parameter_fields(&abi_meta.param_types)?;
+        Self::generate_witness_type_fields(&abi_meta.witness_types)?;
 
+        Ok(())
+    }
+
+    fn generate_args_struct(contract_name: &ContractName, meta: &Parameters) -> syn::Result<WitnessStruct> {
         Ok(WitnessStruct {
-            struct_name: format_ident!("{}Arguments", base_name),
-            witness_values: WitnessStruct::generate_witness_fields(meta.iter(), &format_ident!("parameter_from_str"))?,
+            struct_name: format_ident!("{}Arguments", contract_name.struct_name()),
+            witness_values: Self::generate_parameter_fields(meta)?,
         })
     }
 
-    fn generate_witness_struct(contract_name: &str, meta: &WitnessTypes) -> syn::Result<WitnessStruct> {
-        let base_name = convert_contract_name_to_struct_name(contract_name);
-
+    fn generate_witness_struct(contract_name: &ContractName, meta: &WitnessTypes) -> syn::Result<WitnessStruct> {
         Ok(WitnessStruct {
-            struct_name: format_ident!("{}Witness", base_name),
-            witness_values: WitnessStruct::generate_witness_fields(meta.iter(), &format_ident!("witness_from_str"))?,
+            struct_name: format_ident!("{}Witness", contract_name.struct_name()),
+            witness_values: Self::generate_witness_type_fields(meta)?,
         })
     }
 
+    fn generate_parameter_fields(meta: &Parameters) -> syn::Result<Vec<WitnessField>> {
+        Self::generate_witness_fields(meta.iter(), &format_ident!("parameter_from_str"), "Parameter")
+    }
+
+    fn generate_witness_type_fields(meta: &WitnessTypes) -> syn::Result<Vec<WitnessField>> {
+        Self::generate_witness_fields(meta.iter(), &format_ident!("witness_from_str"), "Witness")
+    }
+
+    /// Creates a field per witness, and checks that no two witnesses become the same field.
     fn generate_witness_fields<'a>(
         iter: impl Iterator<Item = (&'a TemplateProgramWitness, &'a ResolvedType)>,
         key_constructor: &proc_macro2::Ident,
+        kind: &str,
     ) -> syn::Result<Vec<WitnessField>> {
-        iter.map(|(name, resolved_type)| WitnessField::new(name, resolved_type, key_constructor))
-            .collect()
+        let fields = iter
+            .map(|(name, resolved_type)| WitnessField::new(name, resolved_type, key_constructor, kind))
+            .collect::<syn::Result<Vec<_>>>()?;
+        let mut names = HashMap::new();
+
+        for field in &fields {
+            if let Some(other) = names.insert(field.struct_rust_field.to_string(), &field.witness_simf_name) {
+                return Err(syn::Error::new(
+                    proc_macro2::Span::call_site(),
+                    format!(
+                        "{kind} names '{other}' and '{}' both become the field '{}', so one of them needs another name",
+                        field.witness_simf_name, field.struct_rust_field
+                    ),
+                ));
+            }
+        }
+
+        Ok(fields)
     }
 
     fn generate_struct_token_stream(&self) -> proc_macro2::TokenStream {
@@ -497,54 +582,12 @@ impl WitnessStruct {
     }
 }
 
-pub fn construct_program_name(contract_name: &str) -> proc_macro2::Ident {
-    let base_name = convert_contract_name_to_struct_name(contract_name);
-    format_ident!("{base_name}Program")
-}
-
-pub fn convert_contract_name_to_struct_name(contract_name: &str) -> String {
-    let starts_with_underscore = contract_name.starts_with('_');
-    let words: Vec<String> = contract_name
-        .split('_')
-        .filter(|w| !w.is_empty())
-        .map(|word| {
-            let mut chars = word.chars();
-
-            match chars.next() {
-                None => String::new(),
-                Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
-            }
-        })
-        .collect();
-
-    let joined = words.join("");
-
-    if starts_with_underscore {
-        format!("_{joined}")
-    } else {
-        joined
-    }
-}
-
-pub fn convert_contract_name_to_contract_source_const(contract_name: &str) -> proc_macro2::Ident {
-    format_ident!("{}_CONTRACT_SOURCE", contract_name.to_uppercase())
-}
-
-pub fn convert_contract_name_to_contract_module(contract_name: &str) -> proc_macro2::Ident {
-    format_ident!("derived_{}", contract_name)
-}
-
 #[cfg(test)]
 mod tests {
     use simplicityhl::types::TypeConstructible;
     use simplicityhl::{ResolvedType, TemplateProgramWitness};
 
-    use super::{WitnessStruct, convert_contract_name_to_struct_name};
-
-    #[test]
-    fn struct_names_preserve_a_leading_identifier_underscore() {
-        assert_eq!(convert_contract_name_to_struct_name("_9_lives"), "_9Lives");
-    }
+    use super::WitnessStruct;
 
     #[test]
     fn schema_is_independent_of_metadata_order() {
@@ -559,7 +602,7 @@ mod tests {
 
         let mut fields = WitnessStruct {
             struct_name: quote::format_ident!("SeededFields"),
-            witness_values: WitnessStruct::generate_witness_fields(iter, &key_constructor).unwrap(),
+            witness_values: WitnessStruct::generate_witness_fields(iter, &key_constructor, "Witness").unwrap(),
         };
 
         let schema = |fields: &WitnessStruct| -> String {
@@ -581,5 +624,30 @@ mod tests {
             ideal_schema.find("\"Z\"").unwrap(),
         );
         assert!(idx_a < idx_m && idx_m < idx_z);
+    }
+
+    #[test]
+    fn witnesses_without_a_field_name_are_rejected() {
+        let key_constructor = quote::format_ident!("witness_from_str");
+
+        for (names, message) in [
+            (vec!["TYPE"], "Witness 'TYPE' becomes the Rust keyword 'type'"),
+            (
+                vec!["Ab", "AB"],
+                "Witness names 'Ab' and 'AB' both become the field 'ab'",
+            ),
+        ] {
+            let metadata: Vec<_> = names
+                .into_iter()
+                .map(|name| (TemplateProgramWitness::witness_from_str(name), ResolvedType::u8()))
+                .collect();
+            let iter = metadata.iter().map(|(name, ty)| (name, ty));
+
+            let error = WitnessStruct::generate_witness_fields(iter, &key_constructor, "Witness")
+                .err()
+                .unwrap();
+
+            assert!(error.to_string().starts_with(message), "{error}");
+        }
     }
 }

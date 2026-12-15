@@ -3,7 +3,7 @@ use std::path::PathBuf;
 #[derive(thiserror::Error, Debug)]
 pub enum CommandError {
     #[error(transparent)]
-    Signer(#[from] smplx_sdk::signer::SignerError),
+    Wallet(#[from] smplx_sdk::wallet::WalletError),
 
     #[error(transparent)]
     Regtest(#[from] smplx_regtest::error::RegtestError),
@@ -85,6 +85,9 @@ pub enum InitError {
 
     #[error("Cannot create package with a non-unicode name: '{0}'")]
     NonUnicodeName(String),
+
+    #[error("'{0}' already exists, and init doesn't overwrite existing files")]
+    FileExists(PathBuf),
 }
 
 #[derive(thiserror::Error, Debug)]
@@ -97,6 +100,9 @@ pub enum CleanError {
 
     #[error("Failed to remove file '{1}': {0}")]
     RemoveFile(std::io::Error, PathBuf),
+
+    #[error("Failed to read the dependency directory '{1}': {0}")]
+    ReadDepsDir(std::io::Error, PathBuf),
 }
 
 #[derive(thiserror::Error, Debug)]
@@ -124,4 +130,10 @@ pub enum InstallError {
 
     #[error("Repository '{0}' has no Simplex.toml in the installed directory")]
     MissingConfig(String),
+
+    #[error("Path dependency '{1}' can't be resolved: {0}")]
+    PathDependency(std::io::Error, PathBuf),
+
+    #[error("Failed to create the dependency directory '{1}': {0}")]
+    DepsDir(std::io::Error, PathBuf),
 }

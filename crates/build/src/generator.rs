@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::io::{BufWriter, Write};
 use std::path::{Component, Path, PathBuf};
@@ -9,24 +9,27 @@ use quote::{format_ident, quote};
 use serde::Serialize;
 
 use simplicityhl::TemplateAst;
-use simplicityhl::UnstableFeatures;
-use simplicityhl::ast::ElementsJetHinter;
 use simplicityhl::resolution::DependencyMap;
 use simplicityhl::resolution::ValidatedDeps;
 use simplicityhl::source::CanonPath;
 use simplicityhl::source::CanonSourceFile;
 
+use smplx_sdk::target::TargetKind;
+
 use crate::contract_id::ContractId;
-use crate::macros::codegen::{
-    construct_program_name, convert_contract_name_to_contract_module, convert_contract_name_to_contract_source_const,
-};
+use crate::macros::codegen::{TargetTokens, WitnessStruct};
+use crate::macros::contract_name::ContractName;
 use crate::macros::parse::SimfContent;
+use crate::resolver::ResolvedDependencies;
 
 use super::error::BuildError;
 
 const METADATA_FILENAME: &str = "metadata.json";
 
-pub struct ArtifactsGenerator {}
+/// Generates the artifacts and Rust bindings of a project's contracts for one target.
+pub struct ArtifactsGenerator {
+    target: TargetKind,
+}
 
 /// A single processed (flattened) `.simf` file with all metadata needed for binding generation.
 ///
@@ -40,7 +43,7 @@ struct SimfArtifact {
     /// Passed directly to `include_simf!` — no path reconstruction needed.
     mirrored_path: PathBuf,
     /// Contract name extracted from the `.simf` source file.
-    contract_name: String,
+    contract_name: ContractName,
 }
 
 #[derive(Default)]
@@ -51,6 +54,7 @@ struct TreeNode {
 
 #[derive(Default, Serialize)]
 struct Metadata {
+    target: TargetKind,
     sources: BTreeMap<String, SourceEntry>,
 }
 
@@ -61,12 +65,19 @@ struct SourceEntry {
 }
 
 impl ArtifactsGenerator {
+    /// Creates a generator that compiles contracts and writes bindings for `target`.
+    #[must_use]
+    pub fn new(target: TargetKind) -> Self {
+        Self { target }
+    }
+
     pub fn generate_artifacts(
+        &self,
         root_dir: &Path,
         out_dir: impl AsRef<Path>,
         base_dir: impl AsRef<Path>,
         simfs: &[impl AsRef<Path>],
-        validated_deps: &ValidatedDeps,
+        dependencies: &ResolvedDependencies,
     ) -> Result<(), BuildError> {
         let out_dir = out_dir.as_ref();
         let base_dir = base_dir.as_ref();
@@ -80,7 +91,10 @@ impl ArtifactsGenerator {
             })?;
 
         let simf_out_dir = out_dir.join(pathdiff);
-        let mut metadata = Metadata::default();
+        let mut metadata = Metadata {
+            target: self.target,
+            ..Metadata::default()
+        };
 
         for simf in simfs {
             Self::check_module_names(simf.as_ref(), base_dir)?;
@@ -88,15 +102,18 @@ impl ArtifactsGenerator {
 
         let artifacts = simfs
             .iter()
-            .map(|s| Self::process_simf(s.as_ref(), base_dir, validated_deps, &simf_out_dir, &mut metadata))
+            .map(|s| self.process_simf(s.as_ref(), base_dir, dependencies, &simf_out_dir, &mut metadata))
             .collect::<Result<Vec<_>, _>>()?;
+
+        let tree = Self::build_tree(artifacts)?;
+        Self::check_unique_modules(&tree, base_dir)?;
+
+        fs::create_dir_all(out_dir)?;
 
         let file = std::fs::File::create(&json_metadata_file)?;
         serde_json::to_writer_pretty(BufWriter::new(file), &metadata)?;
 
-        let tree = Self::build_tree(artifacts)?;
-
-        Self::generate_bindings(root_dir, out_dir, tree)?;
+        self.generate_bindings(root_dir, out_dir, tree)?;
 
         Ok(())
     }
@@ -120,9 +137,10 @@ impl ArtifactsGenerator {
     /// All path and name information needed for downstream stages is captured
     /// here so later steps never need to re-derive anything.
     fn process_simf(
+        &self,
         source: &Path,
         base_dir: &Path,
-        validated_deps: &ValidatedDeps,
+        dependencies: &ResolvedDependencies,
         simf_out_dir: &Path,
         metadata: &mut Metadata,
     ) -> Result<SimfArtifact, BuildError> {
@@ -137,7 +155,7 @@ impl ArtifactsGenerator {
             fs::create_dir_all(parent)?;
         }
 
-        let source_entry = Self::process_content(source, base_dir, validated_deps)?;
+        let source_entry = self.process_content(source, base_dir, dependencies)?;
         fs::write(&mirrored_path, &source_entry.content)?;
 
         let relative_path_str = relative_path.display().to_string();
@@ -156,23 +174,31 @@ impl ArtifactsGenerator {
 
     /// Reads and processes the content of a `.simf` file.
     fn process_content(
+        &self,
         source: &Path,
         project_root: &Path,
-        validated_deps: &ValidatedDeps,
+        dependencies: &ResolvedDependencies,
     ) -> Result<SourceEntry, BuildError> {
         let canon_source = CanonPath::canonicalize(source).map_err(BuildError::PathCanonicalization)?;
         let content = fs::read_to_string(source)?;
         let canon_source_file = CanonSourceFile::new(canon_source, Arc::from(content));
-        let dependency_map = Self::build_dependency_map(validated_deps, project_root)?;
+        let dependency_map = Self::build_dependency_map(&dependencies.remappings, project_root)?;
 
         let template = TemplateAst::new_with_dep(
             canon_source_file.clone(),
             &dependency_map,
-            &UnstableFeatures::all(),
-            Box::new(ElementsJetHinter),
+            &dependencies.unstable_features,
+            self.target.jet_hinter(),
         )
         .map_err(|diags| BuildError::DryRun(diags.to_string()))?;
-        let flattened = TemplateAst::flatten(canon_source_file, &dependency_map, &UnstableFeatures::all())
+
+        let abi_meta = template.generate_abi_meta().map_err(BuildError::DryRun)?;
+        WitnessStruct::check_bindings(&abi_meta).map_err(|err| BuildError::Bindings {
+            path: source.to_path_buf(),
+            message: err.to_string(),
+        })?;
+
+        let flattened = TemplateAst::flatten(canon_source_file, &dependency_map, &dependencies.unstable_features)
             .map_err(|diags| BuildError::Flattening(diags.to_string()))?;
 
         Ok(SourceEntry {
@@ -199,6 +225,28 @@ impl ArtifactsGenerator {
                     path: source.to_path_buf(),
                 });
             }
+        }
+
+        Ok(())
+    }
+
+    /// Checks that no two entries of one directory become the same bindings module, such as
+    /// `my-vault.simf` and `my_vault.simf`. `dir` is the source directory of `tree`.
+    fn check_unique_modules(tree: &TreeNode, dir: &Path) -> Result<(), BuildError> {
+        let mut names = HashSet::new();
+        let file_modules = tree.files.iter().map(|artifact| artifact.contract_name.to_string());
+
+        for name in file_modules.chain(tree.dirs.keys().cloned()) {
+            if !names.insert(name.clone()) {
+                return Err(BuildError::DuplicateModule {
+                    name,
+                    dir: dir.to_path_buf(),
+                });
+            }
+        }
+
+        for (name, subtree) in &tree.dirs {
+            Self::check_unique_modules(subtree, &dir.join(name))?;
         }
 
         Ok(())
@@ -234,18 +282,18 @@ impl ArtifactsGenerator {
     }
 
     /// Recursively generates bindings for every node in the tree.
-    fn generate_bindings(root_dir: &Path, out_dir: &Path, tree: TreeNode) -> Result<(), BuildError> {
+    fn generate_bindings(&self, root_dir: &Path, out_dir: &Path, tree: TreeNode) -> Result<(), BuildError> {
         fs::create_dir_all(out_dir)?;
 
         let mut mod_names = Vec::new();
 
         for artifact in tree.files {
-            let mod_name = Self::generate_simf_binding(root_dir, out_dir, artifact)?;
+            let mod_name = self.generate_simf_binding(root_dir, out_dir, artifact)?;
             mod_names.push(mod_name);
         }
 
         for (dir_name, subtree) in tree.dirs {
-            Self::generate_bindings(root_dir, &out_dir.join(&dir_name), subtree)?;
+            self.generate_bindings(root_dir, &out_dir.join(&dir_name), subtree)?;
             mod_names.push(dir_name);
         }
 
@@ -255,7 +303,12 @@ impl ArtifactsGenerator {
     }
 
     /// Generates a single `.rs` binding file for one simf artifact.
-    fn generate_simf_binding(root_dir: &Path, out_dir: &Path, artifact: SimfArtifact) -> Result<String, BuildError> {
+    fn generate_simf_binding(
+        &self,
+        root_dir: &Path,
+        out_dir: &Path,
+        artifact: SimfArtifact,
+    ) -> Result<String, BuildError> {
         let output_file = out_dir.join(format!("{}.rs", artifact.contract_name));
 
         let mut file = fs::OpenOptions::new()
@@ -271,11 +324,11 @@ impl ArtifactsGenerator {
             }
         })?;
 
-        let code = Self::generate_simf_binding_code(&artifact.contract_name, &pathdiff)?;
+        let code = self.generate_simf_binding_code(&artifact.contract_name, &pathdiff)?;
 
         Self::expand_file(code, &mut file)?;
 
-        Ok(artifact.contract_name)
+        Ok(artifact.contract_name.to_string())
     }
 
     fn generate_mod_rs(out_dir: impl AsRef<Path>, mod_names: &[String]) -> Result<(), BuildError> {
@@ -304,18 +357,27 @@ impl ArtifactsGenerator {
         Ok(())
     }
 
-    fn generate_simf_binding_code(contract_name: &str, target_simf: &Path) -> Result<TokenStream, BuildError> {
-        let program_name = construct_program_name(contract_name);
-        let include_simf_source_const = convert_contract_name_to_contract_source_const(contract_name);
-        let include_simf_module = convert_contract_name_to_contract_module(contract_name);
+    fn generate_simf_binding_code(
+        &self,
+        contract_name: &ContractName,
+        target_simf: &Path,
+    ) -> Result<TokenStream, BuildError> {
+        let program_name = contract_name.program_ident();
+        let include_simf_source_const = contract_name.source_const_ident();
+        let include_simf_module = contract_name.module_ident();
         let target_simf_str = target_simf.to_string_lossy().into_owned();
+        let target_str = self.target.to_string();
+        let TargetTokens {
+            module,
+            network_type,
+            script_type,
+            ..
+        } = TargetTokens::new(self.target);
 
         let code = quote! {
+            use simplex::#module::{#network_type, Program, #script_type};
             use simplex::include_simf;
-            use simplex::program::{Program};
-            use simplex::provider::SimplicityNetwork;
-            use simplex::simplicityhl::elements::Script;
-            use simplex::simplicityhl::elements::secp256k1_zkp::XOnlyPublicKey;
+            use simplex::simplicityhl::simplicity::bitcoin::XOnlyPublicKey;
             use simplex::simplicityhl::Arguments;
 
             #[derive(Clone)]
@@ -366,12 +428,12 @@ impl ArtifactsGenerator {
                 }
 
                 #[must_use]
-                pub fn get_script_pubkey(&self, network: &SimplicityNetwork) -> Script {
+                pub fn get_script_pubkey(&self, network: &#network_type) -> #script_type {
                     self.program.get_script_pubkey(network)
                 }
 
                 #[must_use]
-                pub fn get_script_hash(&self, network: &SimplicityNetwork) -> [u8; 32] {
+                pub fn get_script_hash(&self, network: &#network_type) -> [u8; 32] {
                     self.program.get_script_hash(network)
                 }
 
@@ -398,7 +460,7 @@ impl ArtifactsGenerator {
                 }
             }
 
-            include_simf!(#target_simf_str);
+            include_simf!(#target_simf_str, target = #target_str);
         };
 
         Ok(code)
@@ -421,7 +483,70 @@ impl ArtifactsGenerator {
 
 #[cfg(test)]
 mod tests {
+    use crate::{ArtifactsResolver, CONFIG_FILENAME, DependencyConfig};
+
     use super::*;
+
+    /// An artifact of the source at `relative_path`, named as `simplex build` names contracts.
+    fn artifact(relative_path: &str) -> SimfArtifact {
+        let path = PathBuf::from(relative_path);
+        let name = path.file_prefix().unwrap().to_string_lossy().into_owned();
+
+        SimfArtifact {
+            relative_path: path.clone(),
+            mirrored_path: path,
+            contract_name: ContractName::new(&name).unwrap(),
+        }
+    }
+
+    #[test]
+    fn sources_of_one_module_name_are_rejected() {
+        let base = Path::new("/project/simf");
+
+        for sources in [
+            ["My-Vault.simf", "my_vault.simf"],
+            ["imports.simf", "imports/inner.simf"],
+            ["vaults/vault.simf", "vaults/vault.v2.simf"],
+        ] {
+            let tree = ArtifactsGenerator::build_tree(sources.map(artifact).into()).unwrap();
+
+            assert!(
+                matches!(
+                    ArtifactsGenerator::check_unique_modules(&tree, base),
+                    Err(BuildError::DuplicateModule { .. })
+                ),
+                "{sources:?}"
+            );
+        }
+
+        let tree = ArtifactsGenerator::build_tree(vec![artifact("vault.simf"), artifact("vaults/vault.simf")]).unwrap();
+
+        assert!(ArtifactsGenerator::check_unique_modules(&tree, base).is_ok());
+    }
+
+    #[test]
+    fn package_without_contracts_gets_an_empty_artifacts_module() {
+        let root = std::env::temp_dir().join(format!("smplx-no-contracts-{}", std::process::id()));
+        let out_dir = root.join("src").join("artifacts");
+
+        fs::create_dir_all(root.join("simf")).unwrap();
+        fs::write(root.join(CONFIG_FILENAME), "").unwrap();
+
+        let dependencies =
+            ArtifactsResolver::resolve_dependencies(&root, &DependencyConfig::default(), TargetKind::Elements).unwrap();
+        let result = ArtifactsGenerator::new(TargetKind::Elements).generate_artifacts(
+            &root,
+            &out_dir,
+            root.join("simf"),
+            &[] as &[PathBuf],
+            &dependencies,
+        );
+        let has_mod_rs = out_dir.join("mod.rs").is_file();
+        fs::remove_dir_all(&root).unwrap();
+
+        result.unwrap();
+        assert!(has_mod_rs);
+    }
 
     #[test]
     fn directories_must_be_rust_identifiers() {

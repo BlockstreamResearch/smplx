@@ -1,6 +1,8 @@
 use std::io;
 use std::path::PathBuf;
 
+use smplx_sdk::target::TargetKind;
+
 #[cfg(feature = "full")]
 use globwalk::GlobError;
 
@@ -54,8 +56,11 @@ pub enum TomlEditError {
     #[error("`[dependencies]` in `{CONFIG_FILENAME}` is not a table")]
     MalformedDependenciesTable,
 
-    #[error("malformed dependency spec `{0}` (expected `<source>` or `<alias>=<source>`)")]
+    #[error("malformed dependency `{0}` (expected `<source>` or `<alias>=<source>`)")]
     MalformedDep(String),
+
+    #[error("dependency alias `{0}` must be letters, digits and `_`, not start with a digit, and not be a keyword")]
+    InvalidAlias(String),
 
     #[error("dependency `{0}` already exists")]
     DuplicateAlias(String),
@@ -86,11 +91,17 @@ pub enum BuildError {
     #[error("Invalid generation path: '{0}'")]
     GenerationPath(String),
 
-    #[error("out_dir '{0}' holds the project or its src_dir")]
-    OutDirHoldsSources(PathBuf),
+    #[error("out_dir '{0}' overlaps the project or its src_dir")]
+    OutDirOverlapsSources(PathBuf),
+
+    #[error("Two sources in '{dir}' become the bindings module '{name}', so rename one of them")]
+    DuplicateModule { name: String, dir: PathBuf },
 
     #[error("Directory '{name}' in '{path}' must be a Rust identifier to become a module of the bindings")]
     InvalidModuleName { name: String, path: PathBuf },
+
+    #[error("'{path}' has no Rust bindings: {message}")]
+    Bindings { path: PathBuf, message: String },
 
     #[error("Failed to extract content from path, err: '{0}'")]
     FailedToExtractContent(io::Error),
@@ -138,6 +149,16 @@ pub enum BuildError {
 
     #[error("Invalid git repository URL: '{0}'")]
     InvalidGitUrl(String),
+
+    #[error(
+        "Dependency '{dependency}' doesn't support the project's target `{target}`, only: {}",
+        .supported.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ")
+    )]
+    TargetNotSupported {
+        dependency: String,
+        target: TargetKind,
+        supported: Vec<TargetKind>,
+    },
 
     #[cfg(feature = "full")]
     #[error(transparent)]

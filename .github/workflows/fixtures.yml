@@ -28,7 +28,7 @@ jobs:
       fail-fast: false
       matrix:
         toolchain: [ "1.91.0", "stable" ]
-        build-dir: [ "fixtures" ]
+        build-dir: [ "fixtures/elements", "fixtures/bitcoin", "examples/elements", "examples/bitcoin" ]
         owner_repo: [ "BlockstreamResearch/smplx" ]
 
     steps:
@@ -59,6 +59,14 @@ jobs:
           commit-sha: ${{ steps.commit.outputs.sha }}
           owner-repo: ${{ matrix.owner_repo }}
 
+      # TODO: remove this step and `.github/scripts/fetch-bitcoin-bins` once 0.4.0 is released.
+      # Releases before 0.4.0 lack the Bitcoin node and indexer that `simplexup --commit` takes from the latest release
+      - name: Install the Bitcoin node and indexer
+        if: endsWith(matrix.build-dir, 'bitcoin')
+        shell: bash
+        run: |
+          bash .github/scripts/fetch-bitcoin-bins x86_64-linux-gnu linux "${XDG_CONFIG_HOME:-$HOME}/.simplex/bin"
+
       - name: Generate contract artifacts
         shell: bash
         run: |
@@ -77,7 +85,12 @@ jobs:
           cd ${{ matrix.build-dir }}                     
           simplex test -v
           simplex test -v --fuzz
-          simplex test --no-simplex -v metadata_cmr
+
+      - name: Test without Simplex
+        if: matrix.build-dir == 'fixtures/elements'
+        run: |
+          cd ${{ matrix.build-dir }}
+          simplex test --no-simplex -v --target metadata_cmr
 
   lint-checks:
     runs-on: ubuntu-latest
@@ -86,7 +99,7 @@ jobs:
       contents: read
     strategy:
       matrix:
-        build-dir: [ "fixtures" ]
+        build-dir: [ "fixtures/elements", "fixtures/bitcoin", "examples/elements", "examples/bitcoin" ]
         owner_repo: [ "BlockstreamResearch/smplx" ]
     steps:
       - name: Checkout
