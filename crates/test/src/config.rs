@@ -26,6 +26,8 @@ pub const DEFAULT_BITCOINS: u64 = 5_000;
 pub struct TestConfig {
     /// The project's target, taken from `[project]`.
     pub target: TargetKind,
+    /// The version of the `simplex` CLI that wrote the config. CLIs before 0.4.0 leave it unset.
+    pub simplex_version: Option<String>,
     /// The mnemonic of the default wallet.
     pub mnemonic: String,
     /// The bitcoins the internal regtest sends to the default wallet.
@@ -121,6 +123,7 @@ impl Default for TestConfig {
     fn default() -> Self {
         Self {
             target: TargetKind::default(),
+            simplex_version: None,
             mnemonic: DEFAULT_TEST_MNEMONIC.to_string(),
             bitcoins: DEFAULT_BITCOINS,
             esplora: None,
