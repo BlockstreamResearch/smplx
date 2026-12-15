@@ -87,7 +87,7 @@ pub trait Target: sealed::TargetHooks + Copy + Debug + Default + Send + Sync + '
     const LOCKTIME_SEQUENCE: Self::Sequence;
 
     /// The smallest surplus `Wallet::finalize_strict` accepts, and on Elements the smallest
-    /// blinded change output the wallet creates.
+    /// blinded change output the wallet creates. Zero on Bitcoin.
     const MIN_FEE: u64;
     /// The fee rate, in sats/kvb, that `ProviderTrait::fetch_fee_rate` returns when the provider
     /// doesn't report any estimate: the default minimum relay fee rate of the chain's node. On

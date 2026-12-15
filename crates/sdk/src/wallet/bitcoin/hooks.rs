@@ -208,6 +208,52 @@ mod tests {
     }
 
     #[test]
+    fn finalize_spends_one_utxo_when_its_surplus_pays_the_fee() {
+        let wallet = wallet_with(Some(1.0), |wallet| {
+            vec![coin(wallet, 0, 10_120), coin(wallet, 1, 1_000)]
+        });
+
+        let mut ft = FinalTransaction::new();
+        ft.add_output(PartialOutput::new(wallet.get_address().script_pubkey(), 10_000));
+
+        let (tx, fee) = wallet.finalize(&ft).unwrap();
+
+        assert_eq!(tx.input.len(), 1);
+        assert_eq!(fee, 120);
+    }
+
+    #[test]
+    fn surplus_under_110_pays_a_low_fee_rate() {
+        let wallet = wallet_with(Some(0.5), |wallet| vec![coin(wallet, 0, 10_080)]);
+        let output = PartialOutput::new(wallet.get_address().script_pubkey(), 10_000);
+
+        let mut ft = FinalTransaction::new();
+        ft.add_output(output.clone());
+
+        let (_, strict_fee) = wallet
+            .finalize_strict(&spend(&wallet, 10_080, &[output]), 500.0)
+            .unwrap();
+
+        assert_eq!(wallet.finalize(&ft).unwrap().1, 80);
+        assert_eq!(strict_fee, 80);
+    }
+
+    #[test]
+    fn finalize_adds_a_utxo_when_the_transaction_is_too_small() {
+        let wallet = wallet_with(Some(1.0), |wallet| {
+            vec![coin(wallet, 0, 100_000), coin(wallet, 1, 50_000)]
+        });
+
+        let mut ft = FinalTransaction::new();
+        ft.add_output(PartialOutput::new(ScriptBuf::new_op_return([]), 99_700));
+
+        let (tx, _) = wallet.finalize(&ft).unwrap();
+
+        assert_eq!(tx.input.len(), 2);
+        assert_eq!(tx.output.len(), 2);
+    }
+
+    #[test]
     fn finalize_without_estimates_pays_the_minimum_relay_rate() {
         let wallet = wallet_with(None, |wallet| vec![coin(wallet, 0, 200_000)]);
 

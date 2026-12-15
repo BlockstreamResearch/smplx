@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::{cell::RefCell, fmt::Write};
 
-use simplicityhl::ast::ElementsJetHinter;
+use simplicityhl::ast::JetHinter;
 use simplicityhl::debug::DebugSymbols;
 use simplicityhl::simplicity::bitcoin::Weight;
 use simplicityhl::simplicity::node::{Node, Redeem};
@@ -50,15 +50,17 @@ pub struct ProgramLogger {
 impl ProgramLogger {
     /// Mirrors [`DefaultTracker::with_log_level`] with buffered sinks instead of stderr.
     /// Clears any previously buffered `input_index` logs before configuring the tracker.
+    /// `jet_hinter` names the jets of the program's target.
     #[must_use]
     pub fn make_tracker(
         input_index: usize,
         debug_symbols: &DebugSymbols,
+        jet_hinter: Box<dyn JetHinter>,
         log_level: TrackerLogLevel,
     ) -> DefaultTracker<'_> {
         Self::clear_program_logs(input_index);
 
-        let tracker = DefaultTracker::build(debug_symbols, Box::new(ElementsJetHinter));
+        let tracker = DefaultTracker::build(debug_symbols, jet_hinter);
 
         let tracker = if log_level >= TrackerLogLevel::Debug {
             tracker.with_debug_sink(move |label, value| {

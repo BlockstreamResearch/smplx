@@ -33,6 +33,12 @@ impl<'a, T: FuzzTarget> DrawContext<'a, T> {
         self.transaction
     }
 
+    /// The outputs the mutations target.
+    #[must_use]
+    pub fn targeted_outputs(&self) -> Vec<usize> {
+        self.mutator.targeted_outputs(self.transaction, self.map)
+    }
+
     /// The targeted outputs with something to pay.
     #[must_use]
     pub fn funded_outputs(&self) -> Vec<usize> {

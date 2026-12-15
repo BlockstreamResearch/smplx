@@ -19,11 +19,12 @@
 - Moved `constants::MIN_FEE` to `Target::MIN_FEE`, and removed `constants::DUST_THRESHOLD` and the `LIQUID_*_ASSET_STR` constants.
 - Replaced `EsploraProvider::confirmation_attempts` with `confirmation_timeout`: 15 minutes on Bitcoin signet and 90 seconds on Liquid.
 - Made `Signer::sign_input` reject inputs whose sighash type isn't `SIGHASH_ALL`.
+- Made `ProgramLogger::make_tracker` take the jet hinter of the program's target.
 
 ### test
 
 - Renamed `get_default_signer`, `create_signer`, and `random_signer` to `get_default_wallet`, `create_wallet`, and `random_wallet`.
-- Made a test fail with a clear error when its `TestContext` target differs from the project's.
+- Made `NetworkUtils::mine_until_height` wait up to 10 seconds for Esplora.
 - Documented `smplx-test`, `smplx-macros` and `smplx-std`.
 
 ### fuzz
@@ -66,7 +67,6 @@
 - Moved the classes into the `elements` and `bitcoin` namespaces, and renamed `Signer` to `Wallet`.
 - Removed `setInputLocktimeHeight` and `setInputLocktimeTime`.
 - Made the `Wallet` constructor and the locktime setters throw errors instead of panicking.
-- Made `Program.abi` reject jets that the target doesn't have.
 
 ### simplexup
 

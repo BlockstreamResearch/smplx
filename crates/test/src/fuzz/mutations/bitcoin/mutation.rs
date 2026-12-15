@@ -60,8 +60,11 @@ impl BitcoinMutation {
                 let Some(output) = transaction.outputs_mut().get_mut(to) else {
                     return false;
                 };
+                let Some(gained) = output.amount.checked_add(amount) else {
+                    return false;
+                };
 
-                output.amount += amount;
+                output.amount = gained;
             }
             Self::AddInput { amount } => {
                 let utxo = Utxo::new(
@@ -92,10 +95,10 @@ impl BitcoinMutation {
         Some(Self::TransferToFee { from, amount })
     }
 
-    /// Draws a transfer of part of the fee to a funded targeted output.
+    /// Draws a transfer of part of the fee to a targeted output, which may hold 0 sats.
     pub(super) fn draw_transfer_from_fee(context: &DrawContext<'_, Bitcoin>, rng: &mut TestRng) -> Option<Self> {
         let fee = context.transaction().fee().unwrap_or(0);
-        let outputs = context.funded_outputs();
+        let outputs = context.targeted_outputs();
 
         if fee == 0 || outputs.is_empty() {
             return None;
@@ -158,5 +161,23 @@ mod tests {
         }
 
         assert_eq!(kinds, HashSet::from(["transfer to fee", "transfer from fee"]));
+    }
+
+    #[test]
+    fn zero_sat_output_gets_the_fee() {
+        let mut transaction = FinalTransaction::new();
+
+        transaction.add_input(
+            PartialInput::new(Utxo::new(OutPoint::null(), ScriptBuf::new(), 1000)),
+            None,
+        );
+        transaction.add_output(PartialOutput::new(ScriptBuf::new(), 0));
+
+        let mutator = Mutator::new(Mutations::none().amounts().everywhere(), &transaction, &[]).unwrap();
+        let mut rng = TestRng::deterministic_rng(RngAlgorithm::ChaCha);
+        let (mutations, mutated) = mutator.generate(&mut rng);
+
+        assert_eq!(mutations[0].kind(), "transfer from fee");
+        assert!(mutated.outputs()[0].amount > 0);
     }
 }

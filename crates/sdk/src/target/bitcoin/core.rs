@@ -22,7 +22,7 @@ impl Target for Bitcoin {
     const ZERO_LOCKTIME: LockTime = LockTime::ZERO;
     const FINAL_SEQUENCE: Sequence = Sequence::MAX;
     const LOCKTIME_SEQUENCE: Sequence = Sequence::ENABLE_LOCKTIME_NO_RBF;
-    const MIN_FEE: u64 = 110;
+    const MIN_FEE: u64 = 0;
     const DEFAULT_FEE_RATE: f32 = 1000.0;
 
     type Network = BitcoinNetwork;

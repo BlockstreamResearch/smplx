@@ -95,10 +95,17 @@ impl<T: FuzzTarget> Mutator<T> {
         (mutations, transaction)
     }
 
-    /// Targeted outputs with something to pay.
-    pub(super) fn funded_outputs(&self, transaction: &FinalTransaction<T>, map: &UtxoMap) -> Vec<usize> {
+    /// Outputs the mutations target.
+    pub(super) fn targeted_outputs(&self, transaction: &FinalTransaction<T>, map: &UtxoMap) -> Vec<usize> {
         (0..transaction.n_outputs())
             .filter(|position| self.targets_output(*position, map))
+            .collect()
+    }
+
+    /// Targeted outputs with something to pay.
+    pub(super) fn funded_outputs(&self, transaction: &FinalTransaction<T>, map: &UtxoMap) -> Vec<usize> {
+        self.targeted_outputs(transaction, map)
+            .into_iter()
             .filter(|position| transaction.outputs()[*position].amount() > 0)
             .collect()
     }

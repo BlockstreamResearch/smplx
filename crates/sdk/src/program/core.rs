@@ -462,8 +462,12 @@ impl<T: Target> Program<T> {
 
         // The signer runs a program several times; output is buffered
         // so only the last run's logs are emitted to stderr.
-        let mut tracker =
-            ProgramLogger::make_tracker(input_index, satisfied.debug_symbols(), GlobalConfig::get_log_level());
+        let mut tracker = ProgramLogger::make_tracker(
+            input_index,
+            satisfied.debug_symbols(),
+            T::jet_hinter(),
+            GlobalConfig::get_log_level(),
+        );
 
         let pruned = satisfied.redeem().prune_with_tracker(env, &mut tracker)?;
 

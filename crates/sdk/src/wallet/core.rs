@@ -196,8 +196,9 @@ impl<T: Target> Wallet<T> {
     /// - `WalletError::ConfidentialInputWithoutBlindedOutput` if `tx` spends a confidential input,
     ///   has an explicit change target, and doesn't have any blinded output.
     /// - `WalletError::Unbalanced` if, on Elements, an asset other than the policy asset doesn't balance.
-    /// - `WalletError::NoOutputs` or `WalletError::TransactionTooSmall` if, on Bitcoin, the completed
-    ///   transaction has no outputs or is under 65 bytes without witnesses.
+    /// - `WalletError::NoOutputs` if, on Bitcoin, the completed transaction has no outputs, or
+    ///   `WalletError::TransactionTooSmall` if it is under 65 bytes without witnesses after
+    ///   adding every UTXO.
     /// - `WalletError::InvalidFeeRate` if the provider's fee rate isn't a finite, non-negative number.
     /// - `WalletError::Provider` or `WalletError::ProviderUnavailable` for provider failures.
     /// - The errors of [`FinalTransaction::calculate_fee_delta`] and [`Wallet::sign_tx`], including
@@ -532,7 +533,8 @@ impl<T: Target> Wallet<T> {
         wallet_utxos.sort_by_key(|(amount, _)| std::cmp::Reverse(*amount));
 
         let mut fee_tx = tx.clone();
-        let mut curr_fee = T::MIN_FEE;
+        // Any fee at a positive rate is at least 1 sat.
+        let mut curr_fee: u64 = 1;
 
         // Each input added after an estimate makes the transaction heavier, so
         // the next estimate also accounts for the fee of those inputs.
@@ -557,8 +559,10 @@ impl<T: Target> Wallet<T> {
             if i128::from(policy_amount_delta) >= i128::from(required_fee) {
                 inputs_since_estimate = 0;
 
-                if let Some(result) = try_estimate(&fee_tx, policy_amount_delta, &mut curr_fee)? {
-                    return Ok(result);
+                match try_estimate(&fee_tx, policy_amount_delta, &mut curr_fee) {
+                    Ok(Some(result)) => return Ok(result),
+                    Ok(None) | Err(WalletError::TransactionTooSmall(_)) => {}
+                    Err(err) => return Err(err),
                 }
             }
 
