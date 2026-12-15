@@ -7,6 +7,7 @@ use smplx_sdk::wallet::Wallet as SdkWallet;
 use wasm_bindgen::prelude::*;
 
 use crate::draft_transaction::GenericDraftTransaction;
+use crate::prepared_transaction::GenericPreparedTransaction;
 
 /// A wallet on target `T`, behind the `Wallet` class of each target.
 pub(crate) struct GenericWallet<T: Target> {
@@ -63,6 +64,37 @@ impl<T: Target> GenericWallet<T> {
     ) -> Result<(T::Transaction, u64), JsError> {
         self.wallet
             .finalize_strict_fee(&dt.transaction, fee_rate)
+            .map_err(|e| JsError::new(&format!("Could not finalize the transaction: {e}")))
+    }
+
+    pub(crate) fn prepare_strict(
+        &self,
+        dt: &GenericDraftTransaction<T>,
+        fee_rate: f32,
+    ) -> Result<GenericPreparedTransaction<T>, JsError> {
+        self.wallet
+            .prepare_strict(&dt.transaction, fee_rate)
+            .map(GenericPreparedTransaction::new)
+            .map_err(|e| JsError::new(&format!("Could not prepare the transaction: {e}")))
+    }
+
+    pub(crate) fn prepare_strict_fee(
+        &self,
+        dt: &GenericDraftTransaction<T>,
+        fee_rate: f32,
+    ) -> Result<GenericPreparedTransaction<T>, JsError> {
+        self.wallet
+            .prepare_strict_fee(&dt.transaction, fee_rate)
+            .map(GenericPreparedTransaction::new)
+            .map_err(|e| JsError::new(&format!("Could not prepare the transaction: {e}")))
+    }
+
+    pub(crate) fn finalize_prepared(
+        &self,
+        prepared: &GenericPreparedTransaction<T>,
+    ) -> Result<(T::Transaction, u64), JsError> {
+        self.wallet
+            .finalize_prepared(&prepared.prepared)
             .map_err(|e| JsError::new(&format!("Could not finalize the transaction: {e}")))
     }
 

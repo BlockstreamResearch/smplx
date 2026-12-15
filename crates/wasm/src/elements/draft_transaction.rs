@@ -85,6 +85,19 @@ impl DraftTransaction {
         self.inner.set_unused_witnesses(input_index, &names)
     }
 
+    /// Leaves the witness of program input `input_index` for the caller to set after
+    /// `Wallet.prepareStrict` or `Wallet.prepareStrictFee`, with a final witness stack of at most
+    /// `max_stack_bytes`. The bound covers the serialized stack with its item count and length
+    /// prefixes. Fee estimates don't run the program. They count its witness stack as
+    /// `max_stack_bytes`.
+    ///
+    /// # Errors
+    /// Returns an error if input `input_index` isn't a program input.
+    #[wasm_bindgen(js_name = setExternalWitness)]
+    pub fn set_external_witness(&mut self, input_index: usize, max_stack_bytes: usize) -> Result<(), JsError> {
+        self.inner.set_external_witness(input_index, max_stack_bytes)
+    }
+
     /// Sets where this transaction's change should go.
     ///
     /// Left unset, change returns to the wallet's own derived address.
@@ -655,9 +668,14 @@ mod tests {
 
     use wasm_bindgen::JsError;
 
+    use simplicityhl::simplicity::hashes::sha256;
+
     use crate::elements::{IssuanceDetails, Program, Wallet};
 
     use super::DraftTransaction;
+
+    const MNEMONIC: &str =
+        "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 
     const TRIVIAL: &str = "fn main() { }";
 
@@ -1189,5 +1207,82 @@ mod tests {
         assert_eq!(sequence_of(0), Some(Sequence::from_consensus(25_920)));
         assert_eq!(sequence_of(1), None);
         assert_eq!(dt.inner.transaction.sequence(), Sequence::from_consensus(1));
+    }
+
+    /// The witness `DIGEST` must be `sha256(sig_all_hash())`, which only the caller can set.
+    const SIGHASH_DIGEST: &str = r"
+        fn main() {
+            let ctx: Ctx8 = jet::sha_256_ctx_8_init();
+            let ctx: Ctx8 = jet::sha_256_ctx_8_add_32(ctx, jet::sig_all_hash());
+
+            assert!(jet::eq_256(witness::DIGEST, jet::sha_256_ctx_8_finalize(ctx)));
+        }
+    ";
+
+    /// The witness that sets `DIGEST` to the sha256 of `sighash_all_hex`.
+    fn digest_witness(sighash_all_hex: &str) -> String {
+        let digest = sha256::Hash::hash(&hex::decode(sighash_all_hex).unwrap()).to_byte_array();
+
+        format!(
+            r#"{{"DIGEST": {{"value": "0x{}", "type": "u256"}}}}"#,
+            hex::encode(digest)
+        )
+    }
+
+    /// A draft spending 50,000 sats locked by `SIGHASH_DIGEST`, with an external witness, paying
+    /// 49,000 back to the program.
+    fn digest_spend() -> DraftTransaction {
+        let network = "liquidtestnet";
+        let policy = ElementsNetwork::LiquidTestnet.policy_asset();
+        let script_hex = Program::new(SIGHASH_DIGEST, None, None, None)
+            .and_then(|program| program.script_pubkey(network))
+            .unwrap();
+        let spent = TxOut {
+            asset: Asset::Explicit(policy),
+            value: Value::Explicit(50_000),
+            script_pubkey: Script::from(hex::decode(&script_hex).unwrap()),
+            ..TxOut::default()
+        };
+        let mut dt = DraftTransaction::new();
+
+        dt.add_program_input(
+            ON_CHAIN[0].0,
+            0,
+            &hex::encode(simplicityhl::elements::encode::serialize(&spent)),
+            SIGHASH_DIGEST,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        dt.add_output(&script_hex, 49_000, &policy.to_string(), None, None, None)
+            .unwrap();
+        dt.set_external_witness(0, 1_000).unwrap();
+
+        dt
+    }
+
+    #[test]
+    fn external_witness_is_set_after_prepare() {
+        let dt = digest_spend();
+        let wallet = Wallet::new(MNEMONIC, "liquidtestnet").unwrap();
+        let mut prepared = wallet.prepare_strict_fee(&dt, 1000.0).unwrap();
+        let external_inputs = prepared.external_inputs();
+
+        assert_eq!(external_inputs.len(), 1);
+        assert_eq!(external_inputs[0].index(), 0);
+
+        prepared
+            .set_witness(0, &digest_witness(&external_inputs[0].sighash_all()))
+            .unwrap();
+
+        let signed = wallet.finalize_prepared(&prepared).unwrap();
+
+        assert_eq!(signed.fee_sats(), 1_000);
+        assert_eq!(prepared.fee(), 1_000);
     }
 }

@@ -10,6 +10,7 @@ use crate::wallet::GenericWallet;
 
 use super::draft_transaction::DraftTransaction;
 use super::network::network_from_str;
+use super::prepared_transaction::PreparedTransaction;
 
 /// A wallet that understands how to work with Simplicity on Bitcoin.
 #[wasm_bindgen(js_namespace = bitcoin)]
@@ -92,6 +93,46 @@ impl Wallet {
     #[wasm_bindgen(js_name = finalizeStrictFee)]
     pub fn finalize_strict_fee(&self, dt: &DraftTransaction, fee_rate: f32) -> Result<SignedTransaction, JsError> {
         let (transaction, fee_sats) = self.inner.finalize_strict_fee(&dt.inner, fee_rate)?;
+
+        Ok(Self::signed(&transaction, fee_sats))
+    }
+
+    /// Completes an assembled transaction as `finalizeStrict` does and prepares it for the caller
+    /// to set each external witness: signs the native inputs and finalizes every other program
+    /// input.
+    ///
+    /// # Errors
+    /// Returns the errors of `finalizeStrict`, except those of the external programs.
+    #[wasm_bindgen(js_name = prepareStrict)]
+    pub fn prepare_strict(&self, dt: &DraftTransaction, fee_rate: f32) -> Result<PreparedTransaction, JsError> {
+        Ok(PreparedTransaction {
+            inner: self.inner.prepare_strict(&dt.inner, fee_rate)?,
+        })
+    }
+
+    /// Completes an assembled transaction as `finalizeStrictFee` does and prepares it for the
+    /// caller to set each external witness, as `prepareStrict` does.
+    ///
+    /// # Errors
+    /// Returns the errors of `finalizeStrictFee`, except those of the external programs.
+    #[wasm_bindgen(js_name = prepareStrictFee)]
+    pub fn prepare_strict_fee(&self, dt: &DraftTransaction, fee_rate: f32) -> Result<PreparedTransaction, JsError> {
+        Ok(PreparedTransaction {
+            inner: self.inner.prepare_strict_fee(&dt.inner, fee_rate)?,
+        })
+    }
+
+    /// Finalizes a prepared transaction once every external witness is set. Puts the wallet's
+    /// Schnorr signature into each external witness that has a `programSignature`, then runs each
+    /// external program. Leaves `prepared` as it was, so a failed call can be retried after
+    /// another `setWitness`.
+    ///
+    /// # Errors
+    /// Returns an error if an external witness was never set, a program rejects its witness, or a
+    /// final witness stack is above its bound.
+    #[wasm_bindgen(js_name = finalizePrepared)]
+    pub fn finalize_prepared(&self, prepared: &PreparedTransaction) -> Result<SignedTransaction, JsError> {
+        let (transaction, fee_sats) = self.inner.finalize_prepared(&prepared.inner)?;
 
         Ok(Self::signed(&transaction, fee_sats))
     }

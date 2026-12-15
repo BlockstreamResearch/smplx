@@ -10,8 +10,8 @@ use simplicityhl::{ResolvedType, TemplateProgramWitness, Value, WitnessNameToVal
 use smplx_sdk::signer::Signer;
 use smplx_sdk::target::Target;
 use smplx_sdk::transaction::{
-    DraftTransaction, LockTimeTrait, NativeSignature, PartialInputTrait, ProgramInput, ProgramSignature, ScriptTrait,
-    SequenceTrait,
+    DraftTransaction, ExternalWitness, LockTimeTrait, NativeSignature, PartialInputTrait, ProgramInput,
+    ProgramSignature, ScriptTrait, SequenceTrait,
 };
 
 use wasm_bindgen::prelude::*;
@@ -95,6 +95,19 @@ impl<T: Target> GenericDraftTransaction<T> {
         }
 
         program_input.witness = WitnessValues::from_map(values);
+
+        Ok(())
+    }
+
+    pub(crate) fn set_external_witness(&mut self, input_index: usize, max_stack_bytes: usize) -> Result<(), JsError> {
+        let program_input = self
+            .transaction
+            .inputs_mut()
+            .get_mut(input_index)
+            .and_then(|input| input.program_input.as_mut())
+            .ok_or_else(|| JsError::new(&format!("Input {input_index} is not a program input.")))?;
+
+        program_input.external_witness = Some(ExternalWitness::new(max_stack_bytes));
 
         Ok(())
     }
@@ -191,14 +204,20 @@ impl<T: Target> GenericDraftTransaction<T> {
         extra_leaves_json: Option<&str>,
         include_debug_symbols: Option<bool>,
     ) -> Result<ProgramInput<T>, JsError> {
-        let witness = match witness_json {
-            Some(json) if !json.trim().is_empty() => serde_json::from_str::<WitnessValues>(json)
-                .map_err(|e| JsError::new(&format!("Invalid witness values: {e}")))?,
-            _ => WitnessValues::default(),
-        };
+        let witness = Self::witness_values(witness_json)?;
         let program = GenericProgram::<T>::new(source, arguments_json, extra_leaves_json, include_debug_symbols)?;
 
         Ok(ProgramInput::new(Box::new(program.program), witness))
+    }
+
+    /// The witness values in `witness_json`, in `SimplicityHL` `.wit` shape. `None` or a blank
+    /// string means none.
+    pub(crate) fn witness_values(witness_json: Option<&str>) -> Result<WitnessValues, JsError> {
+        match witness_json {
+            Some(json) if !json.trim().is_empty() => serde_json::from_str::<WitnessValues>(json)
+                .map_err(|e| JsError::new(&format!("Invalid witness values: {e}"))),
+            _ => Ok(WitnessValues::default()),
+        }
     }
 
     /// Which signature a program input needs: a witness name like `SIGNATURE`, or a witness path
