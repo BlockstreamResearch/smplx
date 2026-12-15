@@ -162,7 +162,7 @@ impl<T: Target> Wallet<T> {
         Ok(self.get_provider()?.broadcast_transaction(&tx)?)
     }
 
-    /// Completes `tx` with [`Wallet::finalize`] and broadcasts it through the provider.
+    /// Completes `dt` with [`Wallet::finalize`] and broadcasts it through the provider.
     ///
     /// Returns only the receipt. To learn the fee, call [`Wallet::finalize`] and broadcast with
     /// [`ProviderTrait::broadcast_transaction`].
@@ -171,18 +171,18 @@ impl<T: Target> Wallet<T> {
     /// Returns the errors of [`Wallet::finalize`], and `WalletError::Provider` if the broadcast
     /// fails. A node's rejection arrives as `WalletError::Provider(ProviderError::BroadcastRejected)`.
     #[cfg(feature = "provider")]
-    pub fn broadcast(&self, tx: &DraftTransaction<T>) -> Result<TxReceipt<'_, T>, WalletError> {
-        let (tx, _fee) = self.finalize(tx)?;
+    pub fn broadcast(&self, dt: &DraftTransaction<T>) -> Result<TxReceipt<'_, T>, WalletError> {
+        let (tx, _fee) = self.finalize(dt)?;
 
         Ok(self.get_provider()?.broadcast_transaction(&tx)?)
     }
 
-    /// Completes `tx` with wallet inputs, a change output and a fee output, and signs it, without
+    /// Completes `dt` with wallet inputs, a change output and a fee output, and signs it, without
     /// broadcasting. Returns the transaction and its fee.
     ///
-    /// Fetches the fee rate for a one-block target. If the inputs already in `tx` don't cover the
-    /// outputs and the fee, adds the wallet's policy-asset UTXOs as native inputs after `tx`'s own,
-    /// largest first, until they do. Skips UTXOs that `tx` already spends. If `tx` has an explicit
+    /// Fetches the fee rate for a one-block target. If the inputs already in `dt` don't cover the
+    /// outputs and the fee, adds the wallet's policy-asset UTXOs as native inputs after `dt`'s own,
+    /// largest first, until they do. Skips UTXOs that `dt` already spends. If `dt` has an explicit
     /// change target and no blinded output, adds only explicit UTXOs. See
     /// [Fees and change](Wallet#fees-and-change).
     ///
@@ -190,10 +190,10 @@ impl<T: Target> Wallet<T> {
     /// - `WalletError::NotEnoughFunds` if the wallet runs out before the fee is covered.
     /// - `WalletError::PartialInput` if an input is confidential and has no unblinding secrets, or
     ///   its secrets don't open the output it spends.
-    /// - `WalletError::DraftTransaction` with `DraftTransactionError::DuplicateInput` if `tx` spends
+    /// - `WalletError::DraftTransaction` with `DraftTransactionError::DuplicateInput` if `dt` spends
     ///   an outpoint twice, or with the errors of [`DraftTransaction::extract_blinded_pset`] if its
     ///   outputs can't be blinded.
-    /// - `WalletError::ConfidentialInputWithoutBlindedOutput` if `tx` spends a confidential input,
+    /// - `WalletError::ConfidentialInputWithoutBlindedOutput` if `dt` spends a confidential input,
     ///   has an explicit change target, and doesn't have any blinded output.
     /// - `WalletError::Unbalanced` if, on Elements, an asset other than the policy asset doesn't balance.
     /// - `WalletError::NoOutputs` if, on Bitcoin, the completed transaction has no outputs, or
@@ -204,23 +204,23 @@ impl<T: Target> Wallet<T> {
     /// - The errors of [`DraftTransaction::calculate_fee_delta`] and [`Wallet::sign_tx`], including
     ///   `ProgramError::ProgramExecution` if a program rejects the spend.
     #[cfg(feature = "provider")]
-    pub fn finalize(&self, tx: &DraftTransaction<T>) -> Result<(T::Transaction, u64), WalletError> {
+    pub fn finalize(&self, dt: &DraftTransaction<T>) -> Result<(T::Transaction, u64), WalletError> {
         let _logs = ProgramLogger::flush_on_drop();
-        let (tx, fee) = self.complete(tx)?;
+        let (dt, fee) = self.complete(dt)?;
 
-        Ok((T::extract_tx(&self.sign_tx(&tx)?)?, fee))
+        Ok((T::extract_tx(&self.sign_tx(&dt)?)?, fee))
     }
 
-    /// The fee [`Wallet::finalize`] would pay for `tx`. Completes `tx` the same way, without
+    /// The fee [`Wallet::finalize`] would pay for `dt`. Completes `dt` the same way, without
     /// signing.
     ///
     /// # Errors
     /// Returns the errors of [`Wallet::finalize`], except those of signing.
     #[cfg(feature = "provider")]
-    pub fn estimate(&self, tx: &DraftTransaction<T>) -> Result<u64, WalletError> {
+    pub fn estimate(&self, dt: &DraftTransaction<T>) -> Result<u64, WalletError> {
         let _logs = ProgramLogger::flush_on_drop();
 
-        Ok(self.complete(tx)?.1)
+        Ok(self.complete(dt)?.1)
     }
 
     /// Finalizes a transaction using only the inputs it already has, paying `fee_rate` sats/kvb.
@@ -249,29 +249,29 @@ impl<T: Target> Wallet<T> {
     /// - The errors of [`DraftTransaction::calculate_fee_delta`] and [`Wallet::sign_tx`].
     pub fn finalize_strict(
         &self,
-        tx: &DraftTransaction<T>,
+        dt: &DraftTransaction<T>,
         fee_rate: f32,
     ) -> Result<(T::Transaction, u64), WalletError> {
         let _logs = ProgramLogger::flush_on_drop();
-        let completion = self.complete_strict(tx, fee_rate)?;
-        let policy_amount_delta = tx.calculate_fee_delta(self.get_network())?;
+        let completion = self.complete_strict(dt, fee_rate)?;
+        let policy_amount_delta = dt.calculate_fee_delta(self.get_network())?;
 
         if policy_amount_delta < T::MIN_FEE.cast_signed() {
             return Err(WalletError::DustAmount(policy_amount_delta));
         }
 
         match completion {
-            Completion::Success(tx, fee) => Ok((T::extract_tx(&self.sign_tx(&tx)?)?, fee)),
+            Completion::Success(dt, fee) => Ok((T::extract_tx(&self.sign_tx(&dt)?)?, fee)),
             Completion::Failure(required_fee) => {
                 Err(WalletError::NotEnoughFeeAmount(policy_amount_delta, required_fee))
             }
         }
     }
 
-    /// The fee [`Wallet::finalize_strict`] would pay for `tx` at `fee_rate` sats/kvb. Completes `tx`
+    /// The fee [`Wallet::finalize_strict`] would pay for `dt` at `fee_rate` sats/kvb. Completes `dt`
     /// the same way, without signing.
     ///
-    /// Returns the fee even if `tx`'s inputs can't cover the fee. If the change is blinded and
+    /// Returns the fee even if `dt`'s inputs can't cover the fee. If the change is blinded and
     /// can't be dropped, and the surplus is too small for the change, this returns the fee plus
     /// [`Target::MIN_FEE`] instead: the smallest surplus that pays both the fee and the change.
     ///
@@ -280,10 +280,10 @@ impl<T: Target> Wallet<T> {
     /// `ConfidentialInputWithoutBlindedOutput`, `Unbalanced`, `NoOutputs` or `TransactionTooSmall`
     /// as [`Wallet::finalize_strict`] does, and `ProgramError::ProgramExecution` if a program
     /// rejects the spend.
-    pub fn estimate_strict(&self, tx: &DraftTransaction<T>, fee_rate: f32) -> Result<u64, WalletError> {
+    pub fn estimate_strict(&self, dt: &DraftTransaction<T>, fee_rate: f32) -> Result<u64, WalletError> {
         let _logs = ProgramLogger::flush_on_drop();
 
-        Ok(match self.complete_strict(tx, fee_rate)? {
+        Ok(match self.complete_strict(dt, fee_rate)? {
             Completion::Success(_, fee) | Completion::Failure(fee) => fee,
         })
     }
@@ -296,38 +296,38 @@ impl<T: Target> Wallet<T> {
     ///
     /// # Errors
     /// - `WalletError::NotEnoughFeeAmount` if the surplus is below the fee at `fee_rate`.
-    /// - `WalletError::SingleBlindedOutput` if `tx` spends no confidential input and blinds
+    /// - `WalletError::SingleBlindedOutput` if `dt` spends no confidential input and blinds
     ///   exactly one output, whose amount and asset anyone could then compute.
     /// - `WalletError::InvalidFeeRate`, `PartialInput`, `DraftTransaction`,
     ///   `ConfidentialInputWithoutBlindedOutput`, `Unbalanced`, `NoOutputs` or `TransactionTooSmall`
     ///   as [`Wallet::finalize_strict`] does, and the errors of [`Wallet::sign_tx`].
     pub fn finalize_strict_fee(
         &self,
-        tx: &DraftTransaction<T>,
+        dt: &DraftTransaction<T>,
         fee_rate: f32,
     ) -> Result<(T::Transaction, u64), WalletError> {
         let _logs = ProgramLogger::flush_on_drop();
-        let (fee_tx, fee) = Self::complete_strict_fee(tx, self.get_network(), fee_rate)?;
-        let policy_amount_delta = tx.calculate_fee_delta(self.get_network())?;
+        let (fee_dt, fee) = Self::complete_strict_fee(dt, self.get_network(), fee_rate)?;
+        let policy_amount_delta = dt.calculate_fee_delta(self.get_network())?;
 
         if i128::from(policy_amount_delta) < i128::from(fee) {
             return Err(WalletError::NotEnoughFeeAmount(policy_amount_delta, fee));
         }
 
-        if !fee_tx.is_balanced()? {
+        if !fee_dt.is_balanced()? {
             return Err(WalletError::Unbalanced);
         }
 
         Ok((
-            T::extract_tx(&self.sign_tx(&fee_tx)?)?,
+            T::extract_tx(&self.sign_tx(&fee_dt)?)?,
             policy_amount_delta.cast_unsigned(),
         ))
     }
 
-    /// The fee [`Wallet::finalize_strict_fee`] needs `tx` on `network` to pay at `fee_rate`
-    /// sats/kvb. Completes `tx` the same way, without signing, and needs no key.
+    /// The fee [`Wallet::finalize_strict_fee`] needs `dt` on `network` to pay at `fee_rate`
+    /// sats/kvb. Completes `dt` the same way, without signing, and needs no key.
     ///
-    /// Returns the fee even if `tx`'s surplus can't cover the fee. Signatures are measured as
+    /// Returns the fee even if `dt`'s surplus can't cover the fee. Signatures are measured as
     /// placeholders of the largest size the signer makes, so the fee is never below the one the
     /// signed transaction needs.
     ///
@@ -338,19 +338,19 @@ impl<T: Target> Wallet<T> {
     /// [`Wallet::finalize_strict`] does, and `ProgramError::ProgramExecution` if a program rejects
     /// the spend.
     pub fn estimate_strict_fee(
-        tx: &DraftTransaction<T>,
+        dt: &DraftTransaction<T>,
         network: &T::Network,
         fee_rate: f32,
     ) -> Result<u64, WalletError> {
         let _logs = ProgramLogger::flush_on_drop();
 
-        Ok(Self::complete_strict_fee(tx, network, fee_rate)?.1)
+        Ok(Self::complete_strict_fee(dt, network, fee_rate)?.1)
     }
 
     /// Signs exactly the transaction it is given, blinding the transaction on Elements, and
     /// finalizes every program input.
     ///
-    /// Doesn't add any input, change output or fee output, and doesn't check that `tx` balances.
+    /// Doesn't add any input, change output or fee output, and doesn't check that `dt` balances.
     /// The node rejects a transaction that doesn't balance, including its fee output. Runs
     /// [`Wallet::sign_witnesses`], then executes each program input with its signed witness and
     /// sets the input's final witness. Call `extract_tx()` on the result for the transaction.
@@ -358,10 +358,10 @@ impl<T: Target> Wallet<T> {
     /// # Errors
     /// Returns `ProgramError::ProgramExecution` with the input's index if a program rejects the
     /// spend, and the errors of [`Wallet::sign_witnesses`].
-    pub fn sign_tx(&self, tx: &DraftTransaction<T>) -> Result<T::Pst, WalletError> {
-        let (mut pst, signed_witnesses) = self.sign_witnesses(tx)?;
+    pub fn sign_tx(&self, dt: &DraftTransaction<T>) -> Result<T::Pst, WalletError> {
+        let (mut pst, signed_witnesses) = self.sign_witnesses(dt)?;
 
-        for (index, input) in tx.inputs().iter().enumerate() {
+        for (index, input) in dt.inputs().iter().enumerate() {
             let Some(program_input) = &input.program_input else {
                 continue;
             };
@@ -369,7 +369,7 @@ impl<T: Target> Wallet<T> {
             let pruned_witness = program_input
                 .program
                 .finalize(&pst, &signed_witnesses[&index], index, self.get_network())
-                .map_err(|source| ProgramError::program_execution(tx, index, source))?;
+                .map_err(|source| ProgramError::program_execution(dt, index, source))?;
 
             T::set_final_witness(&mut pst, index, pruned_witness);
         }
@@ -383,7 +383,7 @@ impl<T: Target> Wallet<T> {
     ///
     /// Returns the PST, with the native inputs finalized, and each program input's witness with
     /// its signature inserted, by input index. Blinding draws a new ephemeral key for every blinded
-    /// output, so when `tx` has blinded outputs, every call produces a different `sighash_all`.
+    /// output, so when `dt` has blinded outputs, every call produces a different `sighash_all`.
     ///
     /// Running a program input with [`ProgramTrait::finalize`](crate::program::ProgramTrait::finalize) on the result is a dry run: it
     /// checks the program with its real signature without finalizing anything.
@@ -394,12 +394,12 @@ impl<T: Target> Wallet<T> {
     /// `WalletError` if signing or injecting a signature into a program witness fails.
     pub fn sign_witnesses(
         &self,
-        tx: &DraftTransaction<T>,
+        dt: &DraftTransaction<T>,
     ) -> Result<(T::Pst, HashMap<usize, WitnessValues>), WalletError> {
-        tx.check_inputs()?;
+        dt.check_inputs()?;
 
-        let mut pst = tx.extract_pst()?;
-        let inputs = tx.inputs();
+        let mut pst = dt.extract_pst()?;
+        let inputs = dt.inputs();
         let mut signed_witnesses = HashMap::new();
         let mut native_inputs = Vec::new();
 
@@ -510,17 +510,17 @@ impl<T: Target> Wallet<T> {
         Ok(utxos)
     }
 
-    /// `tx` with wallet inputs, a change output and a fee output added, and its fee.
+    /// `dt` with wallet inputs, a change output and a fee output added, and its fee.
     #[cfg(feature = "provider")]
-    fn complete(&self, tx: &DraftTransaction<T>) -> Result<(DraftTransaction<T>, u64), WalletError> {
-        tx.check_inputs()?;
-        tx.check_unique_inputs()?;
+    fn complete(&self, dt: &DraftTransaction<T>) -> Result<(DraftTransaction<T>, u64), WalletError> {
+        dt.check_inputs()?;
+        dt.check_unique_inputs()?;
 
         let fee_rate = self.get_provider()?.fetch_fee_rate(1)?;
         Self::check_fee_rate(fee_rate)?;
 
-        let mut wallet_utxos = T::funding_utxos(self, tx)?;
-        let mut spent: HashSet<T::OutPoint> = tx.inputs().iter().map(|input| input.partial_input.outpoint()).collect();
+        let mut wallet_utxos = T::funding_utxos(self, dt)?;
+        let mut spent: HashSet<T::OutPoint> = dt.inputs().iter().map(|input| input.partial_input.outpoint()).collect();
 
         // Skips the outpoints the transaction spends already and the ones the provider lists twice
         wallet_utxos.retain(|utxo| spent.insert(utxo.outpoint()));
@@ -532,7 +532,7 @@ impl<T: Target> Wallet<T> {
             .collect::<Result<Vec<_>, _>>()?;
         wallet_utxos.sort_by_key(|(amount, _)| std::cmp::Reverse(*amount));
 
-        let mut fee_tx = tx.clone();
+        let mut fee_dt = dt.clone();
         // Any fee at a positive rate is at least 1 sat.
         let mut curr_fee: u64 = 1;
 
@@ -541,10 +541,10 @@ impl<T: Target> Wallet<T> {
         let input_fee = DraftTransaction::<T>::calculate_fee(T::native_input_weight(), fee_rate);
         let mut inputs_since_estimate: u64 = 0;
 
-        let try_estimate = |fee_tx: &DraftTransaction<T>, policy_amount_delta: i64, curr_fee: &mut u64| match self
-            .complete_tx(fee_tx.clone(), fee_rate, policy_amount_delta.cast_unsigned())
+        let try_estimate = |fee_dt: &DraftTransaction<T>, policy_amount_delta: i64, curr_fee: &mut u64| match self
+            .complete_tx(fee_dt.clone(), fee_rate, policy_amount_delta.cast_unsigned())
         {
-            Ok(Completion::Success(tx, fee)) => Ok(Some((tx, fee))),
+            Ok(Completion::Success(dt, fee)) => Ok(Some((dt, fee))),
             Ok(Completion::Failure(required_fee)) => {
                 *curr_fee = required_fee;
                 Ok(None)
@@ -553,13 +553,13 @@ impl<T: Target> Wallet<T> {
         };
 
         for (_, utxo) in wallet_utxos {
-            let policy_amount_delta = fee_tx.calculate_fee_delta(self.get_network())?;
+            let policy_amount_delta = fee_dt.calculate_fee_delta(self.get_network())?;
             let required_fee = curr_fee.saturating_add(inputs_since_estimate.saturating_mul(input_fee));
 
             if i128::from(policy_amount_delta) >= i128::from(required_fee) {
                 inputs_since_estimate = 0;
 
-                match try_estimate(&fee_tx, policy_amount_delta, &mut curr_fee) {
+                match try_estimate(&fee_dt, policy_amount_delta, &mut curr_fee) {
                     Ok(Some(result)) => return Ok(result),
                     Ok(None) | Err(WalletError::TransactionTooSmall(_)) => {}
                     Err(err) => return Err(err),
@@ -568,18 +568,18 @@ impl<T: Target> Wallet<T> {
 
             // IMPORTANT: must be added to the end of the transaction.
             // Otherwise, the logging of execution traces will be broken
-            fee_tx.add_input(utxo.into_input(), Some(NativeSignature::Ecdsa));
+            fee_dt.add_input(utxo.into_input(), Some(NativeSignature::Ecdsa));
             inputs_since_estimate += 1;
         }
 
         // One last estimate for the UTXOs added since the previous one. No UTXO is left to add,
         // so skip the margin for their fees and let the estimate decide
-        let policy_amount_delta = fee_tx.calculate_fee_delta(self.get_network())?;
+        let policy_amount_delta = fee_dt.calculate_fee_delta(self.get_network())?;
 
         if i128::from(policy_amount_delta) >= i128::from(curr_fee) {
             inputs_since_estimate = 0;
 
-            if let Some(result) = try_estimate(&fee_tx, policy_amount_delta, &mut curr_fee)? {
+            if let Some(result) = try_estimate(&fee_dt, policy_amount_delta, &mut curr_fee)? {
                 return Ok(result);
             }
         }
@@ -589,109 +589,109 @@ impl<T: Target> Wallet<T> {
         ))
     }
 
-    /// `tx` with a change output and a fee output added at `fee_rate`, or the fee it needs when the
+    /// `dt` with a change output and a fee output added at `fee_rate`, or the fee it needs when the
     /// surplus is too small.
-    fn complete_strict(&self, tx: &DraftTransaction<T>, fee_rate: f32) -> Result<Completion<T>, WalletError> {
-        tx.check_inputs()?;
-        tx.check_unique_inputs()?;
+    fn complete_strict(&self, dt: &DraftTransaction<T>, fee_rate: f32) -> Result<Completion<T>, WalletError> {
+        dt.check_inputs()?;
+        dt.check_unique_inputs()?;
         Self::check_fee_rate(fee_rate)?;
 
-        let available_delta = tx.calculate_fee_delta(self.get_network())?.max(0).cast_unsigned();
+        let available_delta = dt.calculate_fee_delta(self.get_network())?.max(0).cast_unsigned();
 
-        self.complete_tx(tx.clone(), fee_rate, available_delta)
+        self.complete_tx(dt.clone(), fee_rate, available_delta)
     }
 
-    /// `tx` with a fee output paying its whole surplus, and the fee that surplus must cover at
+    /// `dt` with a fee output paying its whole surplus, and the fee that surplus must cover at
     /// `fee_rate`.
     fn complete_strict_fee(
-        tx: &DraftTransaction<T>,
+        dt: &DraftTransaction<T>,
         network: &T::Network,
         fee_rate: f32,
     ) -> Result<(DraftTransaction<T>, u64), WalletError> {
-        tx.check_inputs()?;
-        tx.check_unique_inputs()?;
+        dt.check_inputs()?;
+        dt.check_unique_inputs()?;
         Self::check_fee_rate(fee_rate)?;
-        T::check_strict_fee(tx)?;
+        T::check_strict_fee(dt)?;
 
-        let surplus = tx.calculate_fee_delta(network)?.max(0).cast_unsigned();
-        let mut fee_tx = tx.clone();
+        let surplus = dt.calculate_fee_delta(network)?.max(0).cast_unsigned();
+        let mut fee_dt = dt.clone();
 
-        fee_tx.add_fee_output(surplus, network);
-        T::check_completed(&fee_tx)?;
+        fee_dt.add_fee_output(surplus, network);
+        T::check_completed(&fee_dt)?;
 
-        let fee = Self::measure_fee(&fee_tx, network, fee_rate)?;
+        let fee = Self::measure_fee(&fee_dt, network, fee_rate)?;
 
-        Ok((fee_tx, fee))
+        Ok((fee_dt, fee))
     }
 
-    /// Appends the change and fee outputs to `fee_tx`, priced at `fee_rate`, without signing.
+    /// Appends the change and fee outputs to `fee_dt`, priced at `fee_rate`, without signing.
     fn complete_tx(
         &self,
-        mut fee_tx: DraftTransaction<T>,
+        mut fee_dt: DraftTransaction<T>,
         fee_rate: f32,
         available_delta: u64,
     ) -> Result<Completion<T>, WalletError> {
-        let change_output = T::change_output(self, &fee_tx)?;
-        let change_index = fee_tx.n_outputs();
+        let change_output = T::change_output(self, &fee_dt)?;
+        let change_index = fee_dt.n_outputs();
 
-        fee_tx.add_output(change_output);
-        fee_tx.add_fee_output(PLACEHOLDER_FEE, self.get_network());
+        fee_dt.add_output(change_output);
+        fee_dt.add_fee_output(PLACEHOLDER_FEE, self.get_network());
 
-        let fee = Self::measure_fee(&fee_tx, self.get_network(), fee_rate)?;
-        let change_minimum = T::change_minimum(&fee_tx.outputs()[change_index]);
+        let fee = Self::measure_fee(&fee_dt, self.get_network(), fee_rate)?;
+        let change_minimum = T::change_minimum(&fee_dt.outputs()[change_index]);
 
         if available_delta
             .checked_sub(fee)
             .is_some_and(|change| change >= change_minimum)
         {
             // We have enough funds to cover the change UTXO
-            *fee_tx.outputs_mut()[change_index].amount_mut() = available_delta - fee;
-            fee_tx.set_fee(fee);
+            *fee_dt.outputs_mut()[change_index].amount_mut() = available_delta - fee;
+            fee_dt.set_fee(fee);
 
-            if !fee_tx.is_balanced()? {
+            if !fee_dt.is_balanced()? {
                 return Err(WalletError::Unbalanced);
             }
 
-            T::check_completed(&fee_tx)?;
+            T::check_completed(&fee_dt)?;
 
-            return Ok(Completion::Success(fee_tx, fee));
+            return Ok(Completion::Success(fee_dt, fee));
         }
 
-        if T::change_needed(&fee_tx, change_index) {
+        if T::change_needed(&fee_dt, change_index) {
             return Ok(Completion::Failure(fee.saturating_add(change_minimum)));
         }
 
         // Not enough funds for the change, so estimate without a change output.
-        fee_tx.remove_output(change_index);
+        fee_dt.remove_output(change_index);
 
-        let fee = Self::measure_fee(&fee_tx, self.get_network(), fee_rate)?;
+        let fee = Self::measure_fee(&fee_dt, self.get_network(), fee_rate)?;
 
         if available_delta < fee {
             return Ok(Completion::Failure(fee));
         }
 
-        fee_tx.set_fee(available_delta);
+        fee_dt.set_fee(available_delta);
 
-        if !fee_tx.is_balanced()? {
+        if !fee_dt.is_balanced()? {
             return Err(WalletError::Unbalanced);
         }
 
-        T::check_completed(&fee_tx)?;
+        T::check_completed(&fee_dt)?;
 
         // The whole delta is the fee, without the change
-        Ok(Completion::Success(fee_tx, available_delta))
+        Ok(Completion::Success(fee_dt, available_delta))
     }
 
-    /// The fee for the weight of `tx` at `fee_rate` sats/kvb, measured with placeholder signatures
+    /// The fee for the weight of `dt` at `fee_rate` sats/kvb, measured with placeholder signatures
     /// of the largest size the signer makes: 64 bytes for Schnorr, and 71 for low-R ECDSA with its
     /// sighash byte.
     ///
     /// Every program input runs with its signature checks passing, so a placeholder prunes the
     /// program as the real signature does.
-    fn measure_fee(tx: &DraftTransaction<T>, network: &T::Network, fee_rate: f32) -> Result<u64, WalletError> {
-        let mut pst = tx.extract_pst()?;
+    fn measure_fee(dt: &DraftTransaction<T>, network: &T::Network, fee_rate: f32) -> Result<u64, WalletError> {
+        let mut pst = dt.extract_pst()?;
 
-        for (index, input) in tx.inputs().iter().enumerate() {
+        for (index, input) in dt.inputs().iter().enumerate() {
             let stack = if let Some(program_input) = &input.program_input {
                 let witness = match &input.required_sig {
                     RequiredSignature::Program(signature) => {
@@ -703,7 +703,7 @@ impl<T: Target> Wallet<T> {
                 program_input
                     .program
                     .finalize_unverified(&pst, &witness, index, network)
-                    .map_err(|source| ProgramError::program_execution(tx, index, source))?
+                    .map_err(|source| ProgramError::program_execution(dt, index, source))?
             } else if matches!(input.required_sig, RequiredSignature::NativeEcdsa) {
                 vec![vec![0; MAX_ECDSA_SIGNATURE_BYTES], vec![0; COMPRESSED_KEY_BYTES]]
             } else {

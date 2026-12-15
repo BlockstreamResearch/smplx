@@ -7,16 +7,16 @@
 //! [`ProgramSignature`].
 //!
 //! ```ignore
-//! let mut tx = DraftTransaction::new();
+//! let mut dt = DraftTransaction::new();
 //!
-//! tx.add_program_input(
+//! dt.add_program_input(
 //!     PartialInput::new(utxo),
 //!     ProgramInput::new(Box::new(program), witness),
 //!     Some(ProgramSignature::new("SIGNATURE")),
 //! );
-//! tx.add_output(PartialOutput::new(script, 40_000, network.policy_asset()));
+//! dt.add_output(PartialOutput::new(script, 40_000, network.policy_asset()));
 //!
-//! let receipt = wallet.broadcast(&tx)?;
+//! let receipt = wallet.broadcast(&dt)?;
 //! ```
 //!
 //! The wallet adds a change output unless the change is too small to keep, and on Elements the

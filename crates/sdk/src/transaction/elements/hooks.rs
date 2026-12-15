@@ -9,26 +9,26 @@ use crate::transaction::{DraftTransaction, DraftTransactionError, PartialInputEr
 use super::{PartialInput, PartialOutput};
 
 impl TransactionHooks for Elements {
-    fn is_balanced(tx: &DraftTransaction<Elements>) -> Result<bool, DraftTransactionError> {
-        tx.balances_every_asset()
+    fn is_balanced(dt: &DraftTransaction<Elements>) -> Result<bool, DraftTransactionError> {
+        dt.balances_every_asset()
     }
 
-    fn check_inputs(tx: &DraftTransaction<Elements>) -> Result<(), PartialInputError> {
-        tx.check_inputs_assets_and_amounts()
+    fn check_inputs(dt: &DraftTransaction<Elements>) -> Result<(), PartialInputError> {
+        dt.check_inputs_assets_and_amounts()
     }
 
-    fn add_fee_output(tx: &mut DraftTransaction<Elements>, amount: u64, network: &ElementsNetwork) {
-        tx.add_output(PartialOutput::new(Script::new(), amount, network.policy_asset()));
+    fn add_fee_output(dt: &mut DraftTransaction<Elements>, amount: u64, network: &ElementsNetwork) {
+        dt.add_output(PartialOutput::new(Script::new(), amount, network.policy_asset()));
     }
 
-    fn set_fee(tx: &mut DraftTransaction<Elements>, fee: u64) {
-        if let Some(fee_output) = tx.outputs.last_mut() {
+    fn set_fee(dt: &mut DraftTransaction<Elements>, fee: u64) {
+        if let Some(fee_output) = dt.outputs.last_mut() {
             fee_output.amount = fee;
         }
     }
 
-    fn extract_pst(tx: &DraftTransaction<Elements>) -> Result<PartiallySignedTransaction, DraftTransactionError> {
-        tx.extract_blinded_pset()
+    fn extract_pst(dt: &DraftTransaction<Elements>) -> Result<PartiallySignedTransaction, DraftTransactionError> {
+        dt.extract_blinded_pset()
     }
 
     fn set_final_witness(pst: &mut PartiallySignedTransaction, input_index: usize, stack: Vec<Vec<u8>>) {

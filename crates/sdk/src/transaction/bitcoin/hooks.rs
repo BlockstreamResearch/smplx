@@ -8,27 +8,27 @@ use crate::transaction::{DraftTransaction, DraftTransactionError, PartialInputEr
 use super::{PartialInput, PartialOutput};
 
 impl TransactionHooks for Bitcoin {
-    fn is_balanced(tx: &DraftTransaction<Bitcoin>) -> Result<bool, DraftTransactionError> {
-        let inputs: u128 = tx
+    fn is_balanced(dt: &DraftTransaction<Bitcoin>) -> Result<bool, DraftTransactionError> {
+        let inputs: u128 = dt
             .inputs
             .iter()
             .map(|input| u128::from(input.partial_input.amount()))
             .sum();
-        let outputs: u128 = tx.outputs.iter().map(|output| u128::from(output.amount)).sum();
+        let outputs: u128 = dt.outputs.iter().map(|output| u128::from(output.amount)).sum();
 
         Ok(outputs <= inputs)
     }
 
-    fn check_inputs(_tx: &DraftTransaction<Bitcoin>) -> Result<(), PartialInputError> {
+    fn check_inputs(_dt: &DraftTransaction<Bitcoin>) -> Result<(), PartialInputError> {
         Ok(())
     }
 
-    fn add_fee_output(_tx: &mut DraftTransaction<Bitcoin>, _amount: u64, _network: &BitcoinNetwork) {}
+    fn add_fee_output(_dt: &mut DraftTransaction<Bitcoin>, _amount: u64, _network: &BitcoinNetwork) {}
 
-    fn set_fee(_tx: &mut DraftTransaction<Bitcoin>, _fee: u64) {}
+    fn set_fee(_dt: &mut DraftTransaction<Bitcoin>, _fee: u64) {}
 
-    fn extract_pst(tx: &DraftTransaction<Bitcoin>) -> Result<Psbt, DraftTransactionError> {
-        Ok(tx.extract_psbt())
+    fn extract_pst(dt: &DraftTransaction<Bitcoin>) -> Result<Psbt, DraftTransactionError> {
+        Ok(dt.extract_psbt())
     }
 
     fn set_final_witness(pst: &mut Psbt, input_index: usize, stack: Vec<Vec<u8>>) {

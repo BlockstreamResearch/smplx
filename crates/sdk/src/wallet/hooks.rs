@@ -16,23 +16,23 @@ pub trait WalletHooks {
     where
         Self: Target;
 
-    /// The wallet's UTXOs that can pay the fee of `tx`.
+    /// The wallet's UTXOs that can pay the fee of `dt`.
     ///
     /// # Errors
     /// Returns a `WalletError` if querying the provider fails.
     #[cfg(feature = "provider")]
-    fn funding_utxos(wallet: &Wallet<Self>, tx: &DraftTransaction<Self>) -> Result<Vec<Self::Utxo>, WalletError>
+    fn funding_utxos(wallet: &Wallet<Self>, dt: &DraftTransaction<Self>) -> Result<Vec<Self::Utxo>, WalletError>
     where
         Self: Target;
 
     /// The weight of a native input with its signature, as counted in the fee weight.
     fn native_input_weight() -> usize;
 
-    /// The change output of `tx`, paying a placeholder amount.
+    /// The change output of `dt`, paying a placeholder amount.
     ///
     /// # Errors
-    /// Returns a `WalletError` if no change output can balance `tx`.
-    fn change_output(wallet: &Wallet<Self>, tx: &DraftTransaction<Self>) -> Result<Self::PartialOutput, WalletError>
+    /// Returns a `WalletError` if no change output can balance `dt`.
+    fn change_output(wallet: &Wallet<Self>, dt: &DraftTransaction<Self>) -> Result<Self::PartialOutput, WalletError>
     where
         Self: Target;
 
@@ -42,23 +42,23 @@ pub trait WalletHooks {
         Self: Target;
 
     /// Whether the change output at `change_index` must stay even when it is too small.
-    fn change_needed(tx: &DraftTransaction<Self>, change_index: usize) -> bool
+    fn change_needed(dt: &DraftTransaction<Self>, change_index: usize) -> bool
     where
         Self: Target;
 
-    /// Checks that `tx` can pay its whole surplus as the fee, with no change output.
+    /// Checks that `dt` can pay its whole surplus as the fee, with no change output.
     ///
     /// # Errors
-    /// Returns a `WalletError` if `tx` needs a change output.
-    fn check_strict_fee(tx: &DraftTransaction<Self>) -> Result<(), WalletError>
+    /// Returns a `WalletError` if `dt` needs a change output.
+    fn check_strict_fee(dt: &DraftTransaction<Self>) -> Result<(), WalletError>
     where
         Self: Target;
 
-    /// Checks that nodes accept the shape of the completed `tx`.
+    /// Checks that nodes accept the shape of the completed `dt`.
     ///
     /// # Errors
-    /// Returns a `WalletError` if `tx` has no outputs or is too small to relay.
-    fn check_completed(tx: &DraftTransaction<Self>) -> Result<(), WalletError>
+    /// Returns a `WalletError` if `dt` has no outputs or is too small to relay.
+    fn check_completed(dt: &DraftTransaction<Self>) -> Result<(), WalletError>
     where
         Self: Target;
 }

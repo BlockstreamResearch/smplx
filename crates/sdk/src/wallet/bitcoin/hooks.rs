@@ -21,7 +21,7 @@ impl WalletHooks for Bitcoin {
 
     /// Every UTXO can pay the fee: Bitcoin has no other assets and no confidential outputs.
     #[cfg(feature = "provider")]
-    fn funding_utxos(wallet: &Wallet<Bitcoin>, _tx: &DraftTransaction) -> Result<Vec<Utxo>, WalletError> {
+    fn funding_utxos(wallet: &Wallet<Bitcoin>, _dt: &DraftTransaction) -> Result<Vec<Utxo>, WalletError> {
         Self::fetch_utxos(wallet)
     }
 
@@ -29,8 +29,8 @@ impl WalletHooks for Bitcoin {
         NATIVE_INPUT_WEIGHT
     }
 
-    fn change_output(wallet: &Wallet<Bitcoin>, tx: &DraftTransaction) -> Result<PartialOutput, WalletError> {
-        let script_pubkey = match tx.change() {
+    fn change_output(wallet: &Wallet<Bitcoin>, dt: &DraftTransaction) -> Result<PartialOutput, WalletError> {
+        let script_pubkey = match dt.change() {
             Some(change) => change.script_pubkey.clone(),
             None => wallet.get_address().script_pubkey(),
         };
@@ -44,16 +44,16 @@ impl WalletHooks for Bitcoin {
     }
 
     /// Keeps change that would be the only output.
-    fn change_needed(_tx: &DraftTransaction, change_index: usize) -> bool {
+    fn change_needed(_dt: &DraftTransaction, change_index: usize) -> bool {
         change_index == 0
     }
 
-    fn check_strict_fee(_tx: &DraftTransaction) -> Result<(), WalletError> {
+    fn check_strict_fee(_dt: &DraftTransaction) -> Result<(), WalletError> {
         Ok(())
     }
 
-    fn check_completed(tx: &DraftTransaction) -> Result<(), WalletError> {
-        let unsigned_tx = tx.extract_psbt().unsigned_tx;
+    fn check_completed(dt: &DraftTransaction) -> Result<(), WalletError> {
+        let unsigned_tx = dt.extract_psbt().unsigned_tx;
 
         if unsigned_tx.output.is_empty() {
             return Err(WalletError::NoOutputs);

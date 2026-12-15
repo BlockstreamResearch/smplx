@@ -120,16 +120,16 @@ pub enum ProgramError {
 }
 
 impl ProgramError {
-    /// Input `input_index` of `tx` failing to run, with the locktime and sequence it ran with.
-    pub(crate) fn program_execution<T: Target>(tx: &DraftTransaction<T>, input_index: usize, source: Self) -> Self {
-        let sequence = tx.inputs()[input_index]
+    /// Input `input_index` of `dt` failing to run, with the locktime and sequence it ran with.
+    pub(crate) fn program_execution<T: Target>(dt: &DraftTransaction<T>, input_index: usize, source: Self) -> Self {
+        let sequence = dt.inputs()[input_index]
             .partial_input
             .sequence()
-            .unwrap_or_else(|| tx.sequence());
+            .unwrap_or_else(|| dt.sequence());
 
         Self::ProgramExecution {
             input_index,
-            locktime: tx.locktime().to_consensus_u32(),
+            locktime: dt.locktime().to_consensus_u32(),
             sequence: sequence.to_consensus_u32(),
             source: Box::new(source),
         }

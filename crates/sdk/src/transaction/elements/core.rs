@@ -998,15 +998,15 @@ mod tests {
         let entropy = [0x42; 32];
         let token = AssetId::reissuance_token_from_entropy(AssetEntropy::from_byte_array(entropy), false);
 
-        let mut tx = DraftTransaction::new();
-        tx.add_issuance_input(
+        let mut dt = DraftTransaction::new();
+        dt.add_issuance_input(
             PartialInput::new(explicit_utxo(1, 0, 1, token)),
             IssuanceInput::new_reissuance(5_000, entropy),
             None,
         );
 
         assert!(matches!(
-            tx.extract_pset(),
+            dt.extract_pset(),
             Err(DraftTransactionError::UnblindedReissuanceToken { input_index: 0 })
         ));
     }
@@ -1015,14 +1015,14 @@ mod tests {
     fn token_only_issuance_is_allowed_and_empty_issuance_is_rejected() {
         let policy = dummy_asset_id(0xAA);
         let issuance = |issuance_amount, inflation_amount| {
-            let mut tx = DraftTransaction::new();
-            tx.add_issuance_input(
+            let mut dt = DraftTransaction::new();
+            dt.add_issuance_input(
                 PartialInput::new(explicit_utxo(1, 0, 1000, policy)),
                 IssuanceInput::new_issuance(issuance_amount, inflation_amount, [0x42; 32]),
                 None,
             );
 
-            tx.extract_pset()
+            dt.extract_pset()
         };
 
         let (pst, _) = issuance(0, 1).unwrap();
@@ -1059,10 +1059,10 @@ mod tests {
             secrets: Some(expected_secrets),
         });
 
-        let mut tx = DraftTransaction::new();
-        tx.add_issuance_input(input, IssuanceInput::new_reissuance(5_000, entropy), None);
+        let mut dt = DraftTransaction::new();
+        dt.add_issuance_input(input, IssuanceInput::new_reissuance(5_000, entropy), None);
 
-        let (pst, secrets) = tx.extract_pset().unwrap();
+        let (pst, secrets) = dt.extract_pset().unwrap();
 
         assert_eq!(secrets.get(&0), Some(&expected_secrets));
         assert_eq!(pst.inputs()[0].issuance_value_amount, Some(5_000));
