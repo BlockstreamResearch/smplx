@@ -150,9 +150,9 @@ use simplex::bitcoin::{DraftTransaction, TestContext};
 #[simplex::test]
 fn spends_a_contract(context: TestContext) -> anyhow::Result<()> {
     let wallet = context.get_default_wallet();
-    let transaction = DraftTransaction::new();
+    let dt = DraftTransaction::new();
 
-    wallet.broadcast(&transaction)?.wait()?;
+    wallet.broadcast(&dt)?.wait()?;
 
     Ok(())
 }

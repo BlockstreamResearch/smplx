@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.4.1]
+
+- Added external witnesses: program inputs whose witness the caller sets after the wallet completes the transaction, such as a hash-based signature over `sighash_all`.
+
+### sdk
+
+- Renamed `FinalTransaction`, `FinalInput` and `FinalTransactionError` to `DraftTransaction`, `DraftInput` and `DraftTransactionError`, and `WalletError::FinalTransaction` to `WalletError::DraftTransaction`.
+- Added `ProgramInput::with_external_witness(max_stack_bytes)`. Fee estimates don't run the program and count its witness stack as `max_stack_bytes`.
+- Added `Wallet::prepare`, `prepare_strict` and `prepare_strict_fee`, which return a `PreparedTransaction` with the `sighash_all` of each external input, and `Wallet::finalize_prepared`, which signs and finalizes the transaction once `PreparedTransaction::set_witness` has set every external witness.
+- Made the `finalize*` methods and `sign_tx` fail with `WalletError::MissingExternalWitness` on an external input.
+
+### test
+
+- Made `TestContext::new` fail with `TestError::OutdatedCli` when an older `simplex` CLI wrote the test config.
+
+### wasm
+
+- Renamed `TransactionBuilder` to `DraftTransaction`.
+- Added `DraftTransaction.setExternalWitness`, `Wallet.prepareStrict`, `prepareStrictFee` and `finalizePrepared`, and the `PreparedTransaction` and `ExternalInput` classes.
+
 ## [0.4.0]
 
 - Added Bitcoin support: `[project] target = "bitcoin"` switches building, testing, fuzzing, regtest and the SDK to Bitcoin, with `BitcoinRegtest` and `BitcoinSignet` networks.
