@@ -1755,6 +1755,7 @@ dependencies = [
  "proptest",
  "quote",
  "rand 0.10.3",
+ "semver",
  "serde",
  "simplicityhl",
  "smplx-regtest",

@@ -4,6 +4,8 @@ use std::str::FromStr;
 
 use proptest::test_runner::{Config as ProptestConfig, FileFailurePersistence, RngSeed};
 
+use semver::Version;
+
 use electrsd::bitcoind::bitcoincore_rpc::Auth;
 
 use simplicityhl::WitnessValues;
@@ -91,13 +93,15 @@ pub struct TestContext<Mode: ContextMode> {
 }
 
 impl<T: Target> TestContext<InitMode<T>> {
-    /// Reads the config at `config_path`.
+    /// Reads the config that `simplex test` wrote at `config_path`.
     ///
     /// # Errors
-    /// Returns a [`TestError`] when the config can't be read, or as [`TestContext::from_config`]
-    /// does.
+    /// Returns a [`TestError`] when the config can't be read, [`TestError::OutdatedCli`] when an
+    /// older `simplex` wrote the config.
     pub fn new(config_path: PathBuf) -> Result<Self, TestError> {
         let config = TestConfig::from_file(&config_path)?;
+
+        Self::check_simplex_version(config.simplex_version.as_deref())?;
 
         Self::from_config(config)
     }
@@ -120,6 +124,24 @@ impl<T: Target> TestContext<InitMode<T>> {
         Ok(Self {
             config,
             mode: InitMode { target: PhantomData },
+        })
+    }
+
+    /// An older CLI may leave out settings this crate reads, such as the target.
+    fn check_simplex_version(cli: Option<&str>) -> Result<(), TestError> {
+        let test = env!("CARGO_PKG_VERSION");
+        let test_version = Version::parse(test).expect("the crate version is semver");
+
+        if cli
+            .and_then(|cli| Version::parse(cli).ok())
+            .is_some_and(|cli| cli >= test_version)
+        {
+            return Ok(());
+        }
+
+        Err(TestError::OutdatedCli {
+            cli: cli.map(str::to_string),
+            test,
         })
     }
 }
@@ -514,14 +536,18 @@ mod tests {
 
     #[test]
     fn invalid_network_returns_error() {
-        let config = r#"
+        let config = format!(
+            r#"
+            simplex_version = "{}"
             mnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
             bitcoins = 10000
 
             [esplora]
             url = "http://localhost:3000"
             network = "InvalidNetwork"
-        "#;
+        "#,
+            env!("CARGO_PKG_VERSION")
+        );
 
         let path = std::env::temp_dir().join("smplx_test_invalid_network.toml");
         fs::write(&path, config).unwrap();
@@ -579,5 +605,23 @@ mod tests {
             ),
             "expected TargetMismatch, got: {e}"
         );
+    }
+
+    #[test]
+    fn config_of_an_older_cli_is_rejected() {
+        let path = std::env::temp_dir().join(format!("smplx_test_cli_version_{}.toml", std::process::id()));
+        let load = |config: &str| {
+            fs::write(&path, config).unwrap();
+            TestContext::<InitMode<Elements>>::new(path.clone())
+        };
+
+        let without_version = load("bitcoins = 10000");
+        let older = load(r#"simplex_version = "0.3.1""#);
+        let current = load(&format!(r#"simplex_version = "{}""#, env!("CARGO_PKG_VERSION")));
+        fs::remove_file(&path).unwrap();
+
+        assert!(matches!(without_version, Err(TestError::OutdatedCli { cli: None, .. })));
+        assert!(matches!(older, Err(TestError::OutdatedCli { cli: Some(ref cli), .. }) if cli == "0.3.1"));
+        assert!(current.is_ok());
     }
 }

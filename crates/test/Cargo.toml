@@ -19,6 +19,7 @@ simplicityhl = { workspace = true }
 electrsd = { workspace = true }
 serde = { workspace = true }
 toml = { workspace = true }
+semver = { workspace = true }
 rand = { workspace = true }
 
 syn = { version = "3.0.8", default-features = false, features = ["proc-macro", "full", "parsing", "derive", "clone-impls", "extra-traits", "printing"] }
