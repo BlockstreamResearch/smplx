@@ -80,7 +80,9 @@ const SIGHASH_ALL: u8 = 0x01;
 /// has none. The wallet measures the weight with placeholder signatures, sets the fee for that
 /// weight, pays the rest of the policy-asset surplus as change, and signs. Measuring runs every
 /// program input with its signature checks passing, so a placeholder prunes a program as the real
-/// signature does. `finalize_strict_fee` appends only a fee output, which pays the whole surplus.
+/// signature does. A program with an [`ExternalWitness`](crate::transaction::ExternalWitness)
+/// doesn't run. Its witness stack counts as `max_stack_bytes`. `finalize_strict_fee` appends only
+/// a fee output, which pays the whole surplus.
 ///
 /// Change below [`Target::MIN_FEE`] (blinded) or the dust limit (explicit) is dropped, and the whole
 /// surplus becomes the fee. The dust limit is 22 sats on Elements and the limit of the change script
@@ -328,8 +330,8 @@ impl<T: Target> Wallet<T> {
     /// sats/kvb. Completes `dt` the same way, without signing, and needs no key.
     ///
     /// Returns the fee even if `dt`'s surplus can't cover the fee. Signatures are measured as
-    /// placeholders of the largest size the signer makes, so the fee is never below the one the
-    /// signed transaction needs.
+    /// placeholders of the largest size the signer makes, and external witnesses at their bounds,
+    /// so the fee is never below the one the signed transaction needs.
     ///
     /// # Errors
     /// Returns `WalletError::SingleBlindedOutput` as [`Wallet::finalize_strict_fee`] does,
@@ -687,23 +689,34 @@ impl<T: Target> Wallet<T> {
     /// sighash byte.
     ///
     /// Every program input runs with its signature checks passing, so a placeholder prunes the
-    /// program as the real signature does.
+    /// program as the real signature does. A program with an external witness doesn't run. Its
+    /// witness stack counts as `max_stack_bytes`.
     fn measure_fee(dt: &DraftTransaction<T>, network: &T::Network, fee_rate: f32) -> Result<u64, WalletError> {
         let mut pst = dt.extract_pst()?;
 
         for (index, input) in dt.inputs().iter().enumerate() {
             let stack = if let Some(program_input) = &input.program_input {
-                let witness = match &input.required_sig {
-                    RequiredSignature::Program(signature) => {
-                        program_input.signed_witness(signature, [0; SCHNORR_SIGNATURE_BYTES])?
-                    }
-                    _ => program_input.witness.shallow_clone(),
-                };
+                if let Some(external_witness) = program_input.external_witness {
+                    // The caller's witness doesn't exist yet, so only check that the program spends the input
+                    program_input
+                        .program
+                        .get_env(&pst, index, network)
+                        .map_err(|source| ProgramError::program_execution(dt, index, source))?;
 
-                program_input
-                    .program
-                    .finalize_unverified(&pst, &witness, index, network)
-                    .map_err(|source| ProgramError::program_execution(dt, index, source))?
+                    external_witness.placeholder_stack()
+                } else {
+                    let witness = match &input.required_sig {
+                        RequiredSignature::Program(signature) => {
+                            program_input.signed_witness(signature, [0; SCHNORR_SIGNATURE_BYTES])?
+                        }
+                        _ => program_input.witness.shallow_clone(),
+                    };
+
+                    program_input
+                        .program
+                        .finalize_unverified(&pst, &witness, index, network)
+                        .map_err(|source| ProgramError::program_execution(dt, index, source))?
+                }
             } else if matches!(input.required_sig, RequiredSignature::NativeEcdsa) {
                 vec![vec![0; MAX_ECDSA_SIGNATURE_BYTES], vec![0; COMPRESSED_KEY_BYTES]]
             } else {

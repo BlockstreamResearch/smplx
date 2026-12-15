@@ -29,6 +29,8 @@ pub mod core;
 pub(crate) mod elements;
 /// Errors for transaction accounting and UTXO data access.
 pub mod error;
+/// A program input's witness that the caller sets once every `sighash_all` is final.
+pub mod external_witness;
 pub(crate) mod hooks;
 /// The program and witness of an input that spends a Simplicity program's output.
 pub mod program_input;
@@ -42,6 +44,7 @@ mod witness_injector;
 
 pub use core::{DraftInput, DraftTransaction};
 pub use error::{DraftTransactionError, PartialInputError, UtxoError, WitnessWrappingError};
+pub use external_witness::ExternalWitness;
 pub use program_input::ProgramInput;
 pub use required_signature::{NativeSignature, ProgramSignature, RequiredSignature, SigMessage};
 pub use traits::{

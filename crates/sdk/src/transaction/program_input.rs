@@ -9,6 +9,7 @@ use crate::program::ProgramTrait;
 use crate::target::Target;
 
 use super::error::{ProgramInputError, WitnessWrappingError};
+use super::external_witness::ExternalWitness;
 use super::required_signature::ProgramSignature;
 use super::witness_injector::WitnessInjector;
 
@@ -21,12 +22,15 @@ pub struct ProgramInput<T: Target> {
     /// The witness. A field that a [`ProgramSignature`] names holds a
     /// placeholder, which the wallet replaces with the signature.
     pub witness: WitnessValues,
+    /// Set when the caller completes the witness once every `sighash_all` is final.
+    pub external_witness: Option<ExternalWitness>,
 }
 
 impl<T: Target> Debug for ProgramInput<T> {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ProgramInput")
             .field("witness", &self.witness)
+            .field("external_witness", &self.external_witness)
             .finish_non_exhaustive()
     }
 }
@@ -38,7 +42,19 @@ impl<T: Target> ProgramInput<T> {
         Self {
             program,
             witness: witness.into(),
+            external_witness: None,
         }
+    }
+
+    /// Leaves the witness for the caller to complete once every `sighash_all` is final,
+    /// with a final stack of at most `max_stack_bytes`, as [`ExternalWitness::new`] describes.
+    ///
+    /// Fee estimates don't run the program. They count its witness stack as `max_stack_bytes`.
+    #[must_use]
+    pub fn with_external_witness(mut self, max_stack_bytes: usize) -> Self {
+        self.external_witness = Some(ExternalWitness::new(max_stack_bytes));
+
+        self
     }
 
     /// The witness with `signature` put where `program_signature` says.

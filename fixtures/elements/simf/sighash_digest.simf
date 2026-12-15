@@ -1,0 +1,12 @@
+/// sha256(sig_all_hash). A hash check that no placeholder witness passes,
+/// so the fee estimates can't run this program before the caller signs.
+fn digest() -> u256 {
+    let ctx: Ctx8 = jet::sha_256_ctx_8_init();
+    let ctx: Ctx8 = jet::sha_256_ctx_8_add_32(ctx, jet::sig_all_hash());
+
+    jet::sha_256_ctx_8_finalize(ctx)
+}
+
+fn main() {
+    assert!(jet::eq_256(witness::DIGEST, digest()));
+}
