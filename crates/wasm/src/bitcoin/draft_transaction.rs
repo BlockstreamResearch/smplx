@@ -8,25 +8,25 @@ use smplx_sdk::target::Bitcoin;
 
 use wasm_bindgen::prelude::*;
 
-use crate::transaction_builder::GenericTransactionBuilder;
+use crate::draft_transaction::GenericDraftTransaction;
 
 /// A transaction on Bitcoin under construction.
 ///
 /// Inputs are expected as an outpoint plus the raw `TxOut` they spend.
 /// Coin selection is the caller's responsibility.
 #[wasm_bindgen(js_namespace = bitcoin)]
-pub struct TransactionBuilder {
-    pub(crate) inner: GenericTransactionBuilder<Bitcoin>,
+pub struct DraftTransaction {
+    pub(crate) inner: GenericDraftTransaction<Bitcoin>,
 }
 
 #[wasm_bindgen(js_namespace = bitcoin)]
-impl TransactionBuilder {
+impl DraftTransaction {
     /// Starts an empty transaction.
     #[wasm_bindgen(constructor)]
     #[must_use]
     pub fn new() -> Self {
         Self {
-            inner: GenericTransactionBuilder::new(),
+            inner: GenericDraftTransaction::new(),
         }
     }
 
@@ -88,7 +88,7 @@ impl TransactionBuilder {
     /// Returns an error if the script cannot be parsed.
     #[wasm_bindgen(js_name = addChange)]
     pub fn add_change(&mut self, script_pubkey_hex: &str) -> Result<(), JsError> {
-        let script = GenericTransactionBuilder::<Bitcoin>::script(script_pubkey_hex, "change script")?;
+        let script = GenericDraftTransaction::<Bitcoin>::script(script_pubkey_hex, "change script")?;
 
         self.inner.transaction.add_change(ChangeOutput::new(script));
 
@@ -186,7 +186,7 @@ impl TransactionBuilder {
             return Err(JsError::new("output amount must not exceed 21 million bitcoins"));
         }
 
-        let script = GenericTransactionBuilder::<Bitcoin>::script(script_pubkey_hex, "script")?;
+        let script = GenericDraftTransaction::<Bitcoin>::script(script_pubkey_hex, "script")?;
 
         self.inner
             .transaction
@@ -231,7 +231,7 @@ impl TransactionBuilder {
     }
 }
 
-impl Default for TransactionBuilder {
+impl Default for DraftTransaction {
     fn default() -> Self {
         Self::new()
     }
@@ -244,7 +244,7 @@ mod tests {
 
     use crate::bitcoin::{Program, Wallet};
 
-    use super::TransactionBuilder;
+    use super::DraftTransaction;
 
     const MNEMONIC: &str =
         "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
@@ -264,9 +264,9 @@ mod tests {
     const COLD: &str =
         r#"{"PATH": {"value": "Left(())", "type": "Either<(), ()>"}, "A": {"value": "0", "type": "u32"}}"#;
 
-    /// A builder spending 50,000 sats locked by `COLD_OR_HOT` on the cold branch, paying 49,000
+    /// A draft spending 50,000 sats locked by `COLD_OR_HOT` on the cold branch, paying 49,000
     /// back to the program.
-    fn cold_spend() -> TransactionBuilder {
+    fn cold_spend() -> DraftTransaction {
         let script_hex = Program::new(COLD_OR_HOT, None, None, None)
             .and_then(|program| program.script_pubkey("regtest"))
             .unwrap();
@@ -275,26 +275,25 @@ mod tests {
             script_pubkey: ScriptBuf::from_bytes(hex::decode(&script_hex).unwrap()),
         };
 
-        let mut builder = TransactionBuilder::new();
+        let mut dt = DraftTransaction::new();
 
-        builder
-            .add_program_input(
-                TXID,
-                0,
-                &hex::encode(encode::serialize(&spent)),
-                COLD_OR_HOT,
-                None,
-                Some(COLD.to_string()),
-                None,
-                None,
-                None,
-                None,
-            )
-            .unwrap();
-        builder.add_output(&script_hex, 49_000).unwrap();
-        builder.set_unused_witnesses(0, vec!["B".to_string()]).unwrap();
+        dt.add_program_input(
+            TXID,
+            0,
+            &hex::encode(encode::serialize(&spent)),
+            COLD_OR_HOT,
+            None,
+            Some(COLD.to_string()),
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        dt.add_output(&script_hex, 49_000).unwrap();
+        dt.set_unused_witnesses(0, vec!["B".to_string()]).unwrap();
 
-        builder
+        dt
     }
 
     #[test]
@@ -307,10 +306,10 @@ mod tests {
 
     #[test]
     fn program_input_finalizes_into_a_signed_transaction() {
-        let builder = cold_spend();
+        let dt = cold_spend();
         let wallet = Wallet::new(MNEMONIC, "regtest").unwrap();
 
-        let signed = wallet.finalize_strict_fee(&builder, 1000.0).unwrap();
+        let signed = wallet.finalize_strict_fee(&dt, 1000.0).unwrap();
         let transaction: Transaction = encode::deserialize(&hex::decode(signed.hex()).unwrap()).unwrap();
 
         assert_eq!(signed.fee_sats(), 1_000);

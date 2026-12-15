@@ -1,17 +1,17 @@
 use crate::target::Target;
 
-use super::core::FinalTransaction;
-use super::error::{FinalTransactionError, PartialInputError};
+use super::core::DraftTransaction;
+use super::error::{DraftTransactionError, PartialInputError};
 
 /// Where transactions differ between targets: the balance rule, the input check, the fee output
 /// and the PST.
 #[doc(hidden)]
 pub trait TransactionHooks {
-    /// Whether `tx` balances, as [`FinalTransaction::is_balanced`] describes.
+    /// Whether `tx` balances, as [`DraftTransaction::is_balanced`] describes.
     ///
     /// # Errors
-    /// Returns a `FinalTransactionError` if an input's amount is unknown.
-    fn is_balanced(tx: &FinalTransaction<Self>) -> Result<bool, FinalTransactionError>
+    /// Returns a `DraftTransactionError` if an input's amount is unknown.
+    fn is_balanced(tx: &DraftTransaction<Self>) -> Result<bool, DraftTransactionError>
     where
         Self: Target;
 
@@ -19,25 +19,25 @@ pub trait TransactionHooks {
     ///
     /// # Errors
     /// Returns a `PartialInputError` for the first input that fails.
-    fn check_inputs(tx: &FinalTransaction<Self>) -> Result<(), PartialInputError>
+    fn check_inputs(tx: &DraftTransaction<Self>) -> Result<(), PartialInputError>
     where
         Self: Target;
 
     /// Appends the fee output of `tx`, paying `amount` on `network`, on targets that have one.
-    fn add_fee_output(tx: &mut FinalTransaction<Self>, amount: u64, network: &Self::Network)
+    fn add_fee_output(tx: &mut DraftTransaction<Self>, amount: u64, network: &Self::Network)
     where
         Self: Target;
 
     /// Sets the amount of the fee output of `tx`, on targets that have one.
-    fn set_fee(tx: &mut FinalTransaction<Self>, fee: u64)
+    fn set_fee(tx: &mut DraftTransaction<Self>, fee: u64)
     where
         Self: Target;
 
     /// The unsigned PST of `tx`, blinded on Elements.
     ///
     /// # Errors
-    /// Returns a `FinalTransactionError` if `tx` can't be converted.
-    fn extract_pst(tx: &FinalTransaction<Self>) -> Result<Self::Pst, FinalTransactionError>
+    /// Returns a `DraftTransactionError` if `tx` can't be converted.
+    fn extract_pst(tx: &DraftTransaction<Self>) -> Result<Self::Pst, DraftTransactionError>
     where
         Self: Target;
 
@@ -49,8 +49,8 @@ pub trait TransactionHooks {
     /// The transaction of a finalized `pst`.
     ///
     /// # Errors
-    /// Returns a `FinalTransactionError` if the transaction can't be extracted.
-    fn extract_tx(pst: &Self::Pst) -> Result<Self::Transaction, FinalTransactionError>
+    /// Returns a `DraftTransactionError` if the transaction can't be extracted.
+    fn extract_tx(pst: &Self::Pst) -> Result<Self::Transaction, DraftTransactionError>
     where
         Self: Target;
 

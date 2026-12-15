@@ -1,7 +1,7 @@
 use simplicityhl::num::U256;
 
 use smplx_sdk::target::Target;
-use smplx_sdk::transaction::{FinalTransaction, PartialInputTrait, PartialOutputTrait};
+use smplx_sdk::transaction::{DraftTransaction, PartialInputTrait, PartialOutputTrait};
 use smplx_sdk::utils::hash_script;
 
 /// What guided generation draws from the scenario's transaction.
@@ -14,7 +14,7 @@ pub(crate) struct FuzzTransactionSchema {
 }
 
 impl FuzzTransactionSchema {
-    pub(crate) fn of<T: Target>(transaction: &FinalTransaction<T>) -> Self {
+    pub(crate) fn of<T: Target>(transaction: &DraftTransaction<T>) -> Self {
         let inputs = transaction.inputs().iter().map(|input| {
             let input = &input.partial_input;
 

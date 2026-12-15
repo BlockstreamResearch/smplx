@@ -19,7 +19,7 @@ pub struct PartialInput {
     /// The output being spent.
     pub witness_utxo: TxOut,
     /// This input's sequence. `None` takes the transaction's,
-    /// [`FinalTransaction::sequence`](crate::transaction::FinalTransaction::sequence).
+    /// [`DraftTransaction::sequence`](crate::transaction::DraftTransaction::sequence).
     pub sequence: Option<Sequence>,
     /// The unblinded asset, amount and blinding factors of a confidential output.
     ///
@@ -140,7 +140,7 @@ impl PartialInput {
     ///
     /// An unset sequence becomes `Sequence::MAX`. The transaction-wide sequence and the locktime
     /// aren't applied here;
-    /// [`FinalTransaction::extract_pset`](crate::transaction::FinalTransaction::extract_pset) applies them.
+    /// [`DraftTransaction::extract_pset`](crate::transaction::DraftTransaction::extract_pset) applies them.
     #[must_use]
     pub fn to_input(&self) -> Input {
         Input {

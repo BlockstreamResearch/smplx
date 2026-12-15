@@ -10,7 +10,7 @@ use simplicityhl::{ResolvedType, TemplateProgramWitness, Value, WitnessNameToVal
 use smplx_sdk::signer::Signer;
 use smplx_sdk::target::Target;
 use smplx_sdk::transaction::{
-    FinalTransaction, LockTimeTrait, NativeSignature, PartialInputTrait, ProgramInput, ProgramSignature, ScriptTrait,
+    DraftTransaction, LockTimeTrait, NativeSignature, PartialInputTrait, ProgramInput, ProgramSignature, ScriptTrait,
     SequenceTrait,
 };
 
@@ -18,16 +18,16 @@ use wasm_bindgen::prelude::*;
 
 use crate::program::GenericProgram;
 
-/// A transaction on target `T` under construction, behind the `TransactionBuilder` class of each
+/// A transaction on target `T` under construction, behind the `DraftTransaction` class of each
 /// target.
-pub(crate) struct GenericTransactionBuilder<T: Target> {
-    pub(crate) transaction: FinalTransaction<T>,
+pub(crate) struct GenericDraftTransaction<T: Target> {
+    pub(crate) transaction: DraftTransaction<T>,
 }
 
-impl<T: Target> GenericTransactionBuilder<T> {
+impl<T: Target> GenericDraftTransaction<T> {
     pub(crate) fn new() -> Self {
         Self {
-            transaction: FinalTransaction::new(),
+            transaction: DraftTransaction::new(),
         }
     }
 
@@ -241,19 +241,19 @@ impl<T: Target> GenericTransactionBuilder<T> {
 mod tests {
     use smplx_sdk::target::Elements;
 
-    use super::GenericTransactionBuilder;
+    use super::GenericDraftTransaction;
 
     #[test]
     fn relative_path_is_parsed() {
         assert_eq!(
-            GenericTransactionBuilder::<Elements>::relative_path("0/7")
+            GenericDraftTransaction::<Elements>::relative_path("0/7")
                 .expect("a path")
                 .to_string(),
             "0/7"
         );
         for path in ["not a path", "", "m", "m/7", "7", "0/7h", "m/84h/1h/0h/0/7"] {
             assert!(
-                GenericTransactionBuilder::<Elements>::relative_path(path).is_err(),
+                GenericDraftTransaction::<Elements>::relative_path(path).is_err(),
                 "{path}"
             );
         }

@@ -1,4 +1,4 @@
-use simplex::elements::{FinalTransaction, OutPoint, PartialInput, ProgramInput, TestContext, UnitMode, Utxo};
+use simplex::elements::{DraftTransaction, OutPoint, PartialInput, ProgramInput, TestContext, UnitMode, Utxo};
 use simplex::simplicityhl::WitnessValues;
 use simplex::transaction::ProgramSignature;
 use simplex::{Outcome, Rejection};
@@ -24,7 +24,7 @@ fn failure_test() -> FailureTestProgram {
     })
 }
 
-fn p2pk_spend(context: &TestContext<UnitMode>, public_key: [u8; 32]) -> FinalTransaction {
+fn p2pk_spend(context: &TestContext<UnitMode>, public_key: [u8; 32]) -> DraftTransaction {
     let program = P2pkProgram::new(P2pkArguments { public_key });
     let network = context.get_network();
     let utxo = Utxo::explicit(
@@ -34,7 +34,7 @@ fn p2pk_spend(context: &TestContext<UnitMode>, public_key: [u8; 32]) -> FinalTra
         network.policy_asset(),
     );
 
-    let mut transaction = FinalTransaction::new();
+    let mut transaction = DraftTransaction::new();
     transaction.add_program_input(
         PartialInput::new(utxo),
         ProgramInput::new(Box::new(program.as_ref().clone()), P2pkWitness::default()),

@@ -1,8 +1,8 @@
+mod draft_transaction;
 mod network;
 mod program;
-mod transaction_builder;
 mod wallet;
 
+pub use draft_transaction::DraftTransaction;
 pub use program::Program;
-pub use transaction_builder::TransactionBuilder;
 pub use wallet::Wallet;

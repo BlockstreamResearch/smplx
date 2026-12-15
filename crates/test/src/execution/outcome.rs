@@ -131,7 +131,7 @@ impl Display for SetupError {
 mod tests {
     use simplicityhl::{Arguments, WitnessValues};
 
-    use smplx_sdk::elements::{ElementsNetwork, FinalTransaction, PartialInput, Program, Utxo};
+    use smplx_sdk::elements::{DraftTransaction, ElementsNetwork, PartialInput, Program, Utxo};
     use smplx_sdk::program::ProgramTrait;
 
     use super::*;
@@ -143,7 +143,7 @@ mod tests {
         let mut utxo = Utxo::default();
         utxo.txout.script_pubkey = program.get_script_pubkey(&network);
 
-        let mut transaction = FinalTransaction::new();
+        let mut transaction = DraftTransaction::new();
         transaction.add_input(PartialInput::new(utxo), None);
 
         let (pst, _) = transaction.extract_pset().unwrap();

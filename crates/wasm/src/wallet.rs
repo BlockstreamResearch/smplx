@@ -6,7 +6,7 @@ use smplx_sdk::wallet::Wallet as SdkWallet;
 
 use wasm_bindgen::prelude::*;
 
-use crate::transaction_builder::GenericTransactionBuilder;
+use crate::draft_transaction::GenericDraftTransaction;
 
 /// A wallet on target `T`, behind the `Wallet` class of each target.
 pub(crate) struct GenericWallet<T: Target> {
@@ -40,42 +40,38 @@ impl<T: Target> GenericWallet<T> {
         hex::encode(self.wallet.get_address().script_pubkey().as_bytes())
     }
 
-    pub(crate) fn estimate_strict(
-        &self,
-        builder: &GenericTransactionBuilder<T>,
-        fee_rate: f32,
-    ) -> Result<u64, JsError> {
+    pub(crate) fn estimate_strict(&self, dt: &GenericDraftTransaction<T>, fee_rate: f32) -> Result<u64, JsError> {
         self.wallet
-            .estimate_strict(&builder.transaction, fee_rate)
+            .estimate_strict(&dt.transaction, fee_rate)
             .map_err(|e| JsError::new(&format!("Could not estimate the transaction fee: {e}")))
     }
 
     pub(crate) fn finalize_strict(
         &self,
-        builder: &GenericTransactionBuilder<T>,
+        dt: &GenericDraftTransaction<T>,
         fee_rate: f32,
     ) -> Result<(T::Transaction, u64), JsError> {
         self.wallet
-            .finalize_strict(&builder.transaction, fee_rate)
+            .finalize_strict(&dt.transaction, fee_rate)
             .map_err(|e| JsError::new(&format!("Could not finalize the transaction: {e}")))
     }
 
     pub(crate) fn finalize_strict_fee(
         &self,
-        builder: &GenericTransactionBuilder<T>,
+        dt: &GenericDraftTransaction<T>,
         fee_rate: f32,
     ) -> Result<(T::Transaction, u64), JsError> {
         self.wallet
-            .finalize_strict_fee(&builder.transaction, fee_rate)
+            .finalize_strict_fee(&dt.transaction, fee_rate)
             .map_err(|e| JsError::new(&format!("Could not finalize the transaction: {e}")))
     }
 
     pub(crate) fn estimate_strict_fee(
-        builder: &GenericTransactionBuilder<T>,
+        dt: &GenericDraftTransaction<T>,
         network: &T::Network,
         fee_rate: f32,
     ) -> Result<u64, JsError> {
-        SdkWallet::estimate_strict_fee(&builder.transaction, network, fee_rate)
+        SdkWallet::estimate_strict_fee(&dt.transaction, network, fee_rate)
             .map_err(|e| JsError::new(&format!("Could not estimate the transaction fee: {e}")))
     }
 }

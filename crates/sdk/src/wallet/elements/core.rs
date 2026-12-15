@@ -113,13 +113,13 @@ mod tests {
     use elements_miniscript::bitcoin::bip32::DerivationPath;
 
     use crate::elements::{
-        ChangeOutput, ElementsNetwork, EsploraProvider, FinalTransaction, PartialInput, PartialOutput, Signer,
+        ChangeOutput, DraftTransaction, ElementsNetwork, EsploraProvider, PartialInput, PartialOutput, Signer,
         TxReceipt, Wallet,
     };
     use crate::program::ProgramTrait;
     use crate::provider::{ProviderError, ProviderTrait};
     use crate::signer::SignerError;
-    use crate::transaction::{FinalTransactionError, NativeSignature, PartialInputError};
+    use crate::transaction::{DraftTransactionError, NativeSignature, PartialInputError};
     use crate::utils::{TEST_MNEMONIC, random_mnemonic};
 
     use simplicityhl::elements::Address;
@@ -259,10 +259,10 @@ mod tests {
 
         input.secrets.as_mut().unwrap().value = 100_001;
 
-        let mut ft = FinalTransaction::new();
+        let mut dt = DraftTransaction::new();
 
-        ft.add_input(input, Some(NativeSignature::Ecdsa));
-        ft.add_output(
+        dt.add_input(input, Some(NativeSignature::Ecdsa));
+        dt.add_output(
             PartialOutput::new(
                 wallet.get_address().script_pubkey(),
                 50_000,
@@ -272,8 +272,8 @@ mod tests {
         );
 
         for result in [
-            wallet.estimate_strict(&ft, 1.0).map(|_| ()),
-            wallet.sign_witnesses(&ft).map(|_| ()),
+            wallet.estimate_strict(&dt, 1.0).map(|_| ()),
+            wallet.sign_witnesses(&dt).map(|_| ()),
         ] {
             assert!(matches!(
                 result,
@@ -285,18 +285,18 @@ mod tests {
     #[test]
     fn explicit_change_target_cannot_balance_a_confidential_input() {
         let wallet = create_wallet();
-        let mut ft = FinalTransaction::new();
+        let mut dt = DraftTransaction::new();
 
-        ft.add_input(confidential_input(&wallet, 100_000), Some(NativeSignature::Ecdsa));
-        ft.add_output(PartialOutput::new(
+        dt.add_input(confidential_input(&wallet, 100_000), Some(NativeSignature::Ecdsa));
+        dt.add_output(PartialOutput::new(
             wallet.get_address().script_pubkey(),
             50_000,
             wallet.get_network().policy_asset(),
         ));
-        ft.add_change(ChangeOutput::new(wallet.get_address().script_pubkey()));
+        dt.add_change(ChangeOutput::new(wallet.get_address().script_pubkey()));
 
         assert!(matches!(
-            wallet.estimate_strict(&ft, 1.0),
+            wallet.estimate_strict(&dt, 1.0),
             Err(WalletError::ConfidentialInputWithoutBlindedOutput)
         ));
     }
@@ -304,10 +304,10 @@ mod tests {
     #[test]
     fn explicit_change_target_is_allowed_with_a_blinded_output() {
         let wallet = create_wallet();
-        let mut ft = FinalTransaction::new();
+        let mut dt = DraftTransaction::new();
 
-        ft.add_input(confidential_input(&wallet, 100_000), Some(NativeSignature::Ecdsa));
-        ft.add_output(
+        dt.add_input(confidential_input(&wallet, 100_000), Some(NativeSignature::Ecdsa));
+        dt.add_output(
             PartialOutput::new(
                 wallet.get_address().script_pubkey(),
                 50_000,
@@ -315,10 +315,10 @@ mod tests {
             )
             .with_blinding_key(wallet.get_blinding_public_key()),
         );
-        ft.add_change(ChangeOutput::new(wallet.get_address().script_pubkey()));
+        dt.add_change(ChangeOutput::new(wallet.get_address().script_pubkey()));
 
         assert!(!matches!(
-            wallet.estimate_strict(&ft, 1.0),
+            wallet.estimate_strict(&dt, 1.0),
             Err(WalletError::ConfidentialInputWithoutBlindedOutput)
         ));
     }
@@ -326,17 +326,17 @@ mod tests {
     #[test]
     fn default_change_target_balances_a_confidential_input() {
         let wallet = create_wallet();
-        let mut ft = FinalTransaction::new();
+        let mut dt = DraftTransaction::new();
 
-        ft.add_input(confidential_input(&wallet, 100_000), Some(NativeSignature::Ecdsa));
-        ft.add_output(PartialOutput::new(
+        dt.add_input(confidential_input(&wallet, 100_000), Some(NativeSignature::Ecdsa));
+        dt.add_output(PartialOutput::new(
             wallet.get_address().script_pubkey(),
             50_000,
             wallet.get_network().policy_asset(),
         ));
 
         assert!(!matches!(
-            wallet.estimate_strict(&ft, 1.0),
+            wallet.estimate_strict(&dt, 1.0),
             Err(WalletError::ConfidentialInputWithoutBlindedOutput)
         ));
     }
@@ -350,22 +350,22 @@ mod tests {
             wallet.get_network().policy_asset(),
         )
         .with_blinding_key(wallet.get_blinding_public_key());
-        let mut ft = FinalTransaction::new();
+        let mut dt = DraftTransaction::new();
 
-        ft.add_input(
+        dt.add_input(
             PartialInput::new(explicit_coin(&wallet, 0, 100_000)),
             Some(NativeSignature::Ecdsa),
         );
-        ft.add_output(blinded.clone());
+        dt.add_output(blinded.clone());
 
         assert!(matches!(
-            Wallet::estimate_strict_fee(&ft, wallet.get_network(), 1.0),
+            Wallet::estimate_strict_fee(&dt, wallet.get_network(), 1.0),
             Err(WalletError::SingleBlindedOutput)
         ));
 
-        ft.add_output(blinded);
+        dt.add_output(blinded);
 
-        assert!(Wallet::estimate_strict_fee(&ft, wallet.get_network(), 1.0).is_ok());
+        assert!(Wallet::estimate_strict_fee(&dt, wallet.get_network(), 1.0).is_ok());
     }
 
     #[test]
@@ -375,8 +375,8 @@ mod tests {
         let wallet = create_wallet();
         let outpoint = OutPoint::new(Txid::from_byte_array([0x03; 32]), 1);
 
-        let mut ft = FinalTransaction::new();
-        ft.add_input(
+        let mut dt = DraftTransaction::new();
+        dt.add_input(
             PartialInput::new(Utxo {
                 outpoint,
                 txout: TxOut::default(),
@@ -386,7 +386,7 @@ mod tests {
         );
 
         assert!(matches!(
-            wallet.sign_witnesses(&ft),
+            wallet.sign_witnesses(&dt),
             Err(WalletError::PartialInput(PartialInputError::UnknownAmount(unknown))) if unknown == outpoint
         ));
     }
@@ -404,9 +404,9 @@ mod tests {
         let wallet = create_wallet();
         let program = Program::new("fn main() { assert!(false); }", Arguments::default());
 
-        let mut ft = FinalTransaction::new();
+        let mut dt = DraftTransaction::new();
         // A native input first, so the program sits at index 1
-        ft.add_input(
+        dt.add_input(
             PartialInput::new(Utxo::explicit(
                 OutPoint::new(Txid::from_byte_array([0x01; 32]), 0),
                 wallet.get_address().script_pubkey(),
@@ -415,7 +415,7 @@ mod tests {
             )),
             Some(NativeSignature::Ecdsa),
         );
-        ft.add_program_input(
+        dt.add_program_input(
             PartialInput::new(Utxo::explicit(
                 OutPoint::new(Txid::from_byte_array([0x02; 32]), 0),
                 program.get_script_pubkey(wallet.get_network()),
@@ -426,7 +426,7 @@ mod tests {
             None,
         );
 
-        let (pst, signed_witnesses) = wallet.sign_witnesses(&ft).unwrap();
+        let (pst, signed_witnesses) = wallet.sign_witnesses(&dt).unwrap();
 
         assert_eq!(signed_witnesses.len(), 1);
         assert!(signed_witnesses.contains_key(&1));
@@ -440,7 +440,7 @@ mod tests {
         ));
 
         assert!(matches!(
-            wallet.sign_tx(&ft),
+            wallet.sign_tx(&dt),
             Err(WalletError::Program(ProgramError::ProgramExecution {
                 input_index: 1,
                 ..
@@ -464,12 +464,12 @@ mod tests {
             secrets: None,
         };
 
-        let mut ft = FinalTransaction::new();
-        ft.add_input(PartialInput::new(funding.clone()), Some(NativeSignature::Ecdsa));
-        ft.add_output(PartialOutput::new(script.clone(), amount_out, network.policy_asset()));
+        let mut dt = DraftTransaction::new();
+        dt.add_input(PartialInput::new(funding.clone()), Some(NativeSignature::Ecdsa));
+        dt.add_output(PartialOutput::new(script.clone(), amount_out, network.policy_asset()));
 
         // The wallet can finalize valid caller-selected inputs successfully.
-        let (funded, _) = wallet.finalize_strict(&ft, fee_rate).unwrap();
+        let (funded, _) = wallet.finalize_strict(&dt, fee_rate).unwrap();
         assert_eq!(funded.input.len(), 1);
         funded.verify_tx_amt_proofs(SECP256K1, &[funding.txout]).unwrap();
 
@@ -488,28 +488,28 @@ mod tests {
             },
             secrets: None,
         };
-        ft.add_input(PartialInput::new(mixed), Some(NativeSignature::Ecdsa));
+        dt.add_input(PartialInput::new(mixed), Some(NativeSignature::Ecdsa));
 
         // Direct accounting reports the unresolved input's position.
         assert_eq!(
-            ft.calculate_fee_delta(&network),
-            Err(FinalTransactionError::MissingInputSecrets { input_index: 1 })
+            dt.calculate_fee_delta(&network),
+            Err(DraftTransactionError::MissingInputSecrets { input_index: 1 })
         );
         assert_eq!(
-            ft.is_balanced(),
-            Err(FinalTransactionError::MissingInputSecrets { input_index: 1 })
+            dt.is_balanced(),
+            Err(DraftTransactionError::MissingInputSecrets { input_index: 1 })
         );
         assert!(matches!(
-            ft.extract_pset(),
-            Err(FinalTransactionError::MissingInputSecrets { input_index: 1 })
+            dt.extract_pset(),
+            Err(DraftTransactionError::MissingInputSecrets { input_index: 1 })
         ));
 
         // Wallet entry points preserve the error identifying the unresolved outpoint.
         for result in [
-            wallet.estimate_strict(&ft, 100.0).map(|_| ()),
-            wallet.finalize_strict(&ft, 100.0).map(|_| ()),
-            wallet.sign_witnesses(&ft).map(|_| ()),
-            wallet.sign_tx(&ft).map(|_| ()),
+            wallet.estimate_strict(&dt, 100.0).map(|_| ()),
+            wallet.finalize_strict(&dt, 100.0).map(|_| ()),
+            wallet.sign_witnesses(&dt).map(|_| ()),
+            wallet.sign_tx(&dt).map(|_| ()),
         ] {
             assert!(matches!(
                 result,
@@ -522,14 +522,14 @@ mod tests {
     fn coin_selection_skips_a_coin_listed_twice() {
         let wallet = wallet_with(|owner| vec![explicit_coin(owner, 0, 100_000), explicit_coin(owner, 0, 100_000)]);
 
-        let mut ft = FinalTransaction::new();
-        ft.add_output(PartialOutput::new(
+        let mut dt = DraftTransaction::new();
+        dt.add_output(PartialOutput::new(
             wallet.get_address().script_pubkey(),
             150_000,
             wallet.get_network().policy_asset(),
         ));
 
-        assert!(matches!(wallet.finalize(&ft), Err(WalletError::NotEnoughFunds(_))));
+        assert!(matches!(wallet.finalize(&dt), Err(WalletError::NotEnoughFunds(_))));
     }
 
     #[test]
@@ -537,15 +537,15 @@ mod tests {
         let wallet = wallet_with(|owner| vec![explicit_coin(owner, 0, 50_000), confidential_coin(owner, 1, 100_000)]);
         let script = wallet.get_address().script_pubkey();
 
-        let mut ft = FinalTransaction::new();
-        ft.add_output(PartialOutput::new(
+        let mut dt = DraftTransaction::new();
+        dt.add_output(PartialOutput::new(
             script.clone(),
             10_000,
             wallet.get_network().policy_asset(),
         ));
-        ft.add_change(ChangeOutput::new(script));
+        dt.add_change(ChangeOutput::new(script));
 
-        let (tx, _) = wallet.finalize(&ft).unwrap();
+        let (tx, _) = wallet.finalize(&dt).unwrap();
 
         assert_eq!(tx.input.len(), 1);
         assert_eq!(tx.input[0].previous_output.vout, 0);
@@ -556,9 +556,9 @@ mod tests {
         let wallet = create_wallet();
         let coin = explicit_coin(&wallet, 0, 100_000);
 
-        let mut ft = FinalTransaction::new();
-        ft.add_input(PartialInput::new(coin.clone()), Some(NativeSignature::Ecdsa));
-        ft.add_output(PartialOutput::new(
+        let mut dt = DraftTransaction::new();
+        dt.add_input(PartialInput::new(coin.clone()), Some(NativeSignature::Ecdsa));
+        dt.add_output(PartialOutput::new(
             wallet.get_address().script_pubkey(),
             10_000,
             wallet.get_network().policy_asset(),
@@ -566,21 +566,21 @@ mod tests {
 
         for fee_rate in [f32::NAN, -1.0, f32::INFINITY] {
             assert!(matches!(
-                wallet.finalize_strict(&ft, fee_rate),
+                wallet.finalize_strict(&dt, fee_rate),
                 Err(WalletError::InvalidFeeRate(_))
             ));
             assert!(matches!(
-                wallet.estimate_strict(&ft, fee_rate),
+                wallet.estimate_strict(&dt, fee_rate),
                 Err(WalletError::InvalidFeeRate(_))
             ));
         }
 
-        ft.add_input(PartialInput::new(coin), Some(NativeSignature::Ecdsa));
+        dt.add_input(PartialInput::new(coin), Some(NativeSignature::Ecdsa));
 
         assert!(matches!(
-            wallet.finalize_strict(&ft, 100.0),
-            Err(WalletError::FinalTransaction(
-                FinalTransactionError::DuplicateInput { .. }
+            wallet.finalize_strict(&dt, 100.0),
+            Err(WalletError::DraftTransaction(
+                DraftTransactionError::DuplicateInput { .. }
             ))
         ));
     }
@@ -592,22 +592,22 @@ mod tests {
         let script = wallet.get_address().script_pubkey();
         let coin = explicit_coin(&wallet, 0, 100_000);
 
-        let mut ft = FinalTransaction::new();
-        ft.add_input(PartialInput::new(coin.clone()), Some(NativeSignature::Ecdsa));
-        ft.add_output(PartialOutput::new(script.clone(), 99_970, policy));
+        let mut dt = DraftTransaction::new();
+        dt.add_input(PartialInput::new(coin.clone()), Some(NativeSignature::Ecdsa));
+        dt.add_output(PartialOutput::new(script.clone(), 99_970, policy));
 
-        let (tx, fee) = wallet.finalize_strict(&ft, 100.0).unwrap();
+        let (tx, fee) = wallet.finalize_strict(&dt, 100.0).unwrap();
 
         assert_eq!(tx.output.len(), 2, "the change is dropped");
         assert_eq!((fee, tx.fee_in(policy)), (30, 30));
 
         // Without change, the inputs minus the fee would reveal the only blinded output
-        let mut ft = FinalTransaction::new();
-        ft.add_input(PartialInput::new(coin), Some(NativeSignature::Ecdsa));
-        ft.add_output(PartialOutput::new(script, 99_970, policy).with_blinding_key(wallet.get_blinding_public_key()));
+        let mut dt = DraftTransaction::new();
+        dt.add_input(PartialInput::new(coin), Some(NativeSignature::Ecdsa));
+        dt.add_output(PartialOutput::new(script, 99_970, policy).with_blinding_key(wallet.get_blinding_public_key()));
 
         assert!(matches!(
-            wallet.finalize_strict(&ft, 100.0),
+            wallet.finalize_strict(&dt, 100.0),
             Err(WalletError::NotEnoughFeeAmount(..))
         ));
     }
@@ -625,18 +625,18 @@ mod tests {
         }
 
         let sign_with = |relative: &str| {
-            let mut ft = FinalTransaction::new();
-            ft.add_input(
+            let mut dt = DraftTransaction::new();
+            dt.add_input(
                 PartialInput::new(explicit_coin(&wallet, 0, 100_000)).with_derivation_path(path(relative)),
                 Some(NativeSignature::Ecdsa),
             );
-            ft.add_output(PartialOutput::new(
+            dt.add_output(PartialOutput::new(
                 Script::new(),
                 100_000,
                 wallet.get_network().policy_asset(),
             ));
 
-            wallet.sign_tx(&ft)
+            wallet.sign_tx(&dt)
         };
 
         assert!(sign_with("0/0").is_ok());

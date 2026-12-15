@@ -144,13 +144,13 @@ Where:
 Simplex supports Elements and Bitcoin, selected with `target = "elements"` or `target = "bitcoin"` in the `[project]` section. Both targets share one API: import the types from `simplex::elements` or `simplex::bitcoin`, without changing the rest of the code:
 
 ```rust
-// On Elements: use simplex::elements::{FinalTransaction, TestContext};
-use simplex::bitcoin::{FinalTransaction, TestContext};
+// On Elements: use simplex::elements::{DraftTransaction, TestContext};
+use simplex::bitcoin::{DraftTransaction, TestContext};
 
 #[simplex::test]
 fn spends_a_contract(context: TestContext) -> anyhow::Result<()> {
     let wallet = context.get_default_wallet();
-    let transaction = FinalTransaction::new();
+    let transaction = DraftTransaction::new();
 
     wallet.broadcast(&transaction)?.wait()?;
 

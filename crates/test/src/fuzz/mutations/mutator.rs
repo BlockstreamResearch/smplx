@@ -2,7 +2,7 @@ use proptest::test_runner::{RngAlgorithm, TestRng};
 
 use rand::RngExt;
 
-use smplx_sdk::transaction::{FinalTransaction, LockTimeTrait, PartialOutputTrait, SequenceTrait};
+use smplx_sdk::transaction::{DraftTransaction, LockTimeTrait, PartialOutputTrait, SequenceTrait};
 
 use crate::execution::SetupError;
 use crate::fuzz::mutations::{DrawContext, Mutation, MutationTrait, Mutations, TargetDraw, UtxoMap};
@@ -16,7 +16,7 @@ const LITERAL_PERCENT: u32 = 20;
 /// Sequences that are final or enable the locktime: `MAX`, `ENABLE_LOCKTIME_NO_RBF`, `ENABLE_RBF_NO_LOCKTIME` and zero.
 const SPECIAL_SEQUENCES: [u32; 4] = [0xffff_ffff, 0xffff_fffe, 0xffff_fffd, 0];
 
-type GenericDraw<T> = fn(&Mutator<T>, &FinalTransaction<T>, &UtxoMap, &mut TestRng) -> Option<Mutation<T>>;
+type GenericDraw<T> = fn(&Mutator<T>, &DraftTransaction<T>, &UtxoMap, &mut TestRng) -> Option<Mutation<T>>;
 
 /// A draw of one mutation kind, which finds nothing only when the kind doesn't apply, whatever the randomness.
 enum Draw<T: FuzzTarget> {
@@ -28,7 +28,7 @@ enum Draw<T: FuzzTarget> {
 #[derive(Clone, Debug)]
 pub(crate) struct Mutator<T: FuzzTarget> {
     mutations: Mutations,
-    transaction: FinalTransaction<T>,
+    transaction: DraftTransaction<T>,
     /// Outputs mutated by default: those programs "lock" and the fee outputs.
     target_outputs: Vec<usize>,
     /// Inputs mutated by default: those programs "spend".
@@ -45,7 +45,7 @@ impl<T: FuzzTarget> Mutator<T> {
     /// can't be extracted, or no enabled mutation is applied.
     pub(crate) fn new(
         mutations: Mutations,
-        transaction: &FinalTransaction<T>,
+        transaction: &DraftTransaction<T>,
         program_scenarios: &[FuzzProgramScenario<T>],
     ) -> Result<Self, SetupError> {
         // An input of unknown amount fails the balance check too
@@ -75,7 +75,7 @@ impl<T: FuzzTarget> Mutator<T> {
     }
 
     /// Draws one to `MUTATIONS_MAX` mutations and the transaction they make.
-    pub(crate) fn generate(&self, rng: &mut TestRng) -> (Vec<Mutation<T>>, FinalTransaction<T>) {
+    pub(crate) fn generate(&self, rng: &mut TestRng) -> (Vec<Mutation<T>>, DraftTransaction<T>) {
         let mut transaction = self.transaction.clone();
         let mut map = UtxoMap::new(&transaction, &[]);
         let mut mutations = Vec::new();
@@ -96,14 +96,14 @@ impl<T: FuzzTarget> Mutator<T> {
     }
 
     /// Outputs the mutations target.
-    pub(super) fn targeted_outputs(&self, transaction: &FinalTransaction<T>, map: &UtxoMap) -> Vec<usize> {
+    pub(super) fn targeted_outputs(&self, transaction: &DraftTransaction<T>, map: &UtxoMap) -> Vec<usize> {
         (0..transaction.n_outputs())
             .filter(|position| self.targets_output(*position, map))
             .collect()
     }
 
     /// Targeted outputs with something to pay.
-    pub(super) fn funded_outputs(&self, transaction: &FinalTransaction<T>, map: &UtxoMap) -> Vec<usize> {
+    pub(super) fn funded_outputs(&self, transaction: &DraftTransaction<T>, map: &UtxoMap) -> Vec<usize> {
         self.targeted_outputs(transaction, map)
             .into_iter()
             .filter(|position| transaction.outputs()[*position].amount() > 0)
@@ -135,7 +135,7 @@ impl<T: FuzzTarget> Mutator<T> {
     }
 
     /// Whether an enabled kind applies to `transaction`, i.e. one of its draws finds a mutation.
-    fn applies(&self, transaction: &FinalTransaction<T>) -> bool {
+    fn applies(&self, transaction: &DraftTransaction<T>) -> bool {
         let map = UtxoMap::new(transaction, &[]);
         let mut rng = TestRng::deterministic_rng(RngAlgorithm::ChaCha);
 
@@ -145,7 +145,7 @@ impl<T: FuzzTarget> Mutator<T> {
     }
 
     /// A mutation of a random enabled kind that applies to `transaction`.
-    fn draw(&self, transaction: &FinalTransaction<T>, map: &UtxoMap, rng: &mut TestRng) -> Option<Mutation<T>> {
+    fn draw(&self, transaction: &DraftTransaction<T>, map: &UtxoMap, rng: &mut TestRng) -> Option<Mutation<T>> {
         let mut draws = self.draws();
 
         while !draws.is_empty() {
@@ -193,7 +193,7 @@ impl<T: FuzzTarget> Mutator<T> {
     fn run(
         &self,
         draw: &Draw<T>,
-        transaction: &FinalTransaction<T>,
+        transaction: &DraftTransaction<T>,
         map: &UtxoMap,
         rng: &mut TestRng,
     ) -> Option<Mutation<T>> {
@@ -205,7 +205,7 @@ impl<T: FuzzTarget> Mutator<T> {
 
     fn draw_transfer(
         &self,
-        transaction: &FinalTransaction<T>,
+        transaction: &DraftTransaction<T>,
         map: &UtxoMap,
         rng: &mut TestRng,
     ) -> Option<Mutation<T>> {
@@ -222,7 +222,7 @@ impl<T: FuzzTarget> Mutator<T> {
     }
 
     /// The template's locktime or a program literal, or +- 1.
-    fn draw_locktime(&self, _: &FinalTransaction<T>, _: &UtxoMap, rng: &mut TestRng) -> Option<Mutation<T>> {
+    fn draw_locktime(&self, _: &DraftTransaction<T>, _: &UtxoMap, rng: &mut TestRng) -> Option<Mutation<T>> {
         let bases: Vec<u32> = std::iter::once(self.locktime)
             .chain(self.literals.iter().filter_map(|literal| u32::try_from(*literal).ok()))
             .collect();
@@ -241,7 +241,7 @@ impl<T: FuzzTarget> Mutator<T> {
     /// A final or locktime-enabling sequence, or a relative height from a program literal, or +- 1.
     fn draw_sequence(
         &self,
-        transaction: &FinalTransaction<T>,
+        transaction: &DraftTransaction<T>,
         map: &UtxoMap,
         rng: &mut TestRng,
     ) -> Option<Mutation<T>> {
@@ -268,7 +268,7 @@ impl<T: FuzzTarget> Mutator<T> {
     /// Takes part of a targeted output for an attacker output.
     fn draw_add_output(
         &self,
-        transaction: &FinalTransaction<T>,
+        transaction: &DraftTransaction<T>,
         map: &UtxoMap,
         rng: &mut TestRng,
     ) -> Option<Mutation<T>> {
@@ -290,7 +290,7 @@ impl<T: FuzzTarget> Mutator<T> {
 
     fn draw_swap_inputs(
         &self,
-        transaction: &FinalTransaction<T>,
+        transaction: &DraftTransaction<T>,
         map: &UtxoMap,
         rng: &mut TestRng,
     ) -> Option<Mutation<T>> {
@@ -305,7 +305,7 @@ impl<T: FuzzTarget> Mutator<T> {
 
     fn draw_swap_outputs(
         &self,
-        transaction: &FinalTransaction<T>,
+        transaction: &DraftTransaction<T>,
         map: &UtxoMap,
         rng: &mut TestRng,
     ) -> Option<Mutation<T>> {
@@ -329,7 +329,7 @@ impl<T: FuzzTarget> Mutator<T> {
     }
 
     /// Target output pairs value can be transferred between, e.g. of the same asset, with a spendable amount.
-    fn transfers(&self, transaction: &FinalTransaction<T>, map: &UtxoMap) -> Vec<(usize, usize)> {
+    fn transfers(&self, transaction: &DraftTransaction<T>, map: &UtxoMap) -> Vec<(usize, usize)> {
         let outputs = transaction.outputs();
 
         (0..outputs.len())
@@ -359,7 +359,7 @@ impl<T: FuzzTarget> Mutator<T> {
 
     /// Outputs a program locks and the fee outputs.
     fn find_target_outputs(
-        transaction: &FinalTransaction<T>,
+        transaction: &DraftTransaction<T>,
         program_scenarios: &[FuzzProgramScenario<T>],
     ) -> Vec<usize> {
         (0..transaction.n_outputs())
@@ -374,7 +374,7 @@ impl<T: FuzzTarget> Mutator<T> {
 
     /// Inputs a program spends.
     fn find_target_inputs(
-        transaction: &FinalTransaction<T>,
+        transaction: &DraftTransaction<T>,
         program_scenarios: &[FuzzProgramScenario<T>],
     ) -> Vec<usize> {
         (0..transaction.n_inputs())
@@ -396,7 +396,7 @@ impl<T: FuzzTarget> Mutator<T> {
     }
 
     /// The template's locktime, checking that the template can be extracted.
-    fn locktime(transaction: &FinalTransaction<T>) -> Result<u32, SetupError> {
+    fn locktime(transaction: &DraftTransaction<T>) -> Result<u32, SetupError> {
         transaction
             .extract_pst()
             .map_err(|error| SetupError::Transaction(error.to_string()))?;
@@ -418,7 +418,7 @@ mod tests {
     use proptest::test_runner::RngAlgorithm;
 
     use smplx_sdk::elements::{
-        ElementsNetwork, FinalTransaction, IssuanceInput, PartialInput, PartialOutput, Signer, Utxo,
+        DraftTransaction, ElementsNetwork, IssuanceInput, PartialInput, PartialOutput, Signer, Utxo,
     };
 
     use crate::config::DEFAULT_TEST_MNEMONIC;
@@ -430,7 +430,7 @@ mod tests {
         let asset = AssetId::default();
         let secrets = TxOutSecrets::new(asset, AssetBlindingFactor::zero(), 10, ValueBlindingFactor::zero());
 
-        let mut transaction = FinalTransaction::new();
+        let mut transaction = DraftTransaction::new();
         transaction.add_input(
             PartialInput::new(Utxo {
                 outpoint: OutPoint::default(),
@@ -451,7 +451,7 @@ mod tests {
         let blinding_key =
             Signer::from_mnemonic(DEFAULT_TEST_MNEMONIC, ElementsNetwork::default_regtest()).get_ecdsa_public_key();
 
-        let mut transaction = FinalTransaction::new();
+        let mut transaction = DraftTransaction::new();
         transaction.add_input(
             PartialInput::new(Utxo::explicit(OutPoint::default(), Script::new(), 1000, asset)),
             None,
@@ -479,7 +479,7 @@ mod tests {
         let asset = AssetId::default();
 
         // Balanced, but an issuance of nothing can't be extracted
-        let mut transaction = FinalTransaction::new();
+        let mut transaction = DraftTransaction::new();
         transaction.add_issuance_input(
             PartialInput::new(Utxo::explicit(OutPoint::default(), Script::new(), 10, asset)),
             IssuanceInput::new_issuance(0, 0, [0; 32]),

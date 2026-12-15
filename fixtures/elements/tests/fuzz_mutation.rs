@@ -1,5 +1,5 @@
 use simplex::elements::{
-    AssetId, FinalTransaction, FuzzCase, FuzzMode, LockTime, Mutation, OutPoint, PartialInput, PartialOutput, Scenario,
+    AssetId, DraftTransaction, FuzzCase, FuzzMode, LockTime, Mutation, OutPoint, PartialInput, PartialOutput, Scenario,
     Script, Sequence, TestContext, Utxo,
 };
 
@@ -17,7 +17,7 @@ use simplex_fixtures::artifacts::vault::VaultProgram;
 fn vault_scenario(fee: u64) -> Scenario {
     let asset = AssetId::from_byte_array([1; 32]);
 
-    let mut transaction = FinalTransaction::new();
+    let mut transaction = DraftTransaction::new();
     transaction.add_input(
         PartialInput::new(Utxo::explicit(OutPoint::default(), Script::new(), 1000, asset)),
         None,
@@ -106,7 +106,7 @@ fn unbalanced_transaction_is_a_setup_error(test_context: TestContext<FuzzMode>) 
 /// The template sets the locktime to 100, and input 0 enforces that locktime.
 #[simplex::fuzz]
 fn timelock_passes_with_a_spec_on_the_lock_height(test_context: TestContext<FuzzMode>) {
-    let mut transaction = FinalTransaction::new();
+    let mut transaction = DraftTransaction::new();
     transaction.add_input(PartialInput::default(), None);
     transaction.set_locktime(LockTime::from_consensus(100));
 
@@ -132,7 +132,7 @@ fn timelock_passes_with_a_spec_on_the_lock_height(test_context: TestContext<Fuzz
 /// Input 0 is the program's and output 0 pays the script it expects.
 #[simplex::fuzz]
 fn paired_output_is_judged_under_layout(test_context: TestContext<FuzzMode>) {
-    let mut transaction = FinalTransaction::new();
+    let mut transaction = DraftTransaction::new();
     transaction.add_input(PartialInput::default(), None);
     transaction.add_output(PartialOutput::new(
         Script::new_op_return(b"next"),
@@ -169,7 +169,7 @@ fn auth_input_requirement_follows_its_utxo(test_context: TestContext<FuzzMode>) 
         AssetId::default(),
     );
 
-    let mut transaction = FinalTransaction::new();
+    let mut transaction = DraftTransaction::new();
     transaction.add_input(PartialInput::default(), None);
     transaction.add_input(PartialInput::new(auth), None);
 
@@ -189,7 +189,7 @@ fn auth_input_requirement_follows_its_utxo(test_context: TestContext<FuzzMode>) 
 /// The transaction enables the locktime, so a final input has to override the transaction's sequence.
 #[simplex::fuzz]
 fn sequence_mutation_reaches_the_signed_transaction(test_context: TestContext<FuzzMode>) {
-    let mut transaction = FinalTransaction::new();
+    let mut transaction = DraftTransaction::new();
     transaction.set_sequence(Sequence::ENABLE_LOCKTIME_NO_RBF);
     transaction.add_input(PartialInput::default(), None);
 

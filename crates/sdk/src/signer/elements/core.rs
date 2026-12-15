@@ -104,7 +104,7 @@ impl Signer<Elements> {
 mod tests {
     use simplicityhl::elements::{LockTime, OutPoint, Txid};
 
-    use crate::elements::{ElementsNetwork, FinalTransaction, PartialInput, PartialOutput, Signer, Utxo};
+    use crate::elements::{DraftTransaction, ElementsNetwork, PartialInput, PartialOutput, Signer, Utxo};
     use crate::utils::TEST_MNEMONIC;
 
     use super::*;
@@ -112,7 +112,7 @@ mod tests {
     /// A PSET spending `vouts` outputs of the signer.
     fn spend(signer: &Signer, vouts: u32) -> PartiallySignedTransaction {
         let network = signer.get_network();
-        let mut ft = FinalTransaction::new();
+        let mut dt = DraftTransaction::new();
 
         for vout in 0..vouts {
             let utxo = Utxo::explicit(
@@ -122,12 +122,12 @@ mod tests {
                 network.policy_asset(),
             );
 
-            ft.add_input(PartialInput::new(utxo), None);
+            dt.add_input(PartialInput::new(utxo), None);
         }
 
-        ft.add_output(PartialOutput::new(Script::new(), 99_000, network.policy_asset()));
+        dt.add_output(PartialOutput::new(Script::new(), 99_000, network.policy_asset()));
 
-        ft.extract_pset().unwrap().0
+        dt.extract_pset().unwrap().0
     }
 
     /// Replaces the spent output of input `index` with a `non_witness_utxo` that has no outputs.

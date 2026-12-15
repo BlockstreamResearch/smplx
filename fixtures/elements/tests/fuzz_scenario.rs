@@ -1,5 +1,5 @@
 use simplex::elements::{
-    AssetId, FinalTransaction, FuzzMode, OutPoint, PartialInput, PartialOutput, ProgramInput, Scenario, TestContext,
+    AssetId, DraftTransaction, FuzzMode, OutPoint, PartialInput, PartialOutput, ProgramInput, Scenario, TestContext,
     Txid, Utxo,
 };
 
@@ -15,8 +15,8 @@ use simplex_fixtures::artifacts::tapleaf_check::TapleafCheckProgram;
 use simplex_fixtures::artifacts::unvault::UnvaultProgram;
 use simplex_fixtures::artifacts::vault::VaultProgram;
 
-fn two_inputs() -> FinalTransaction {
-    let mut transaction = FinalTransaction::new();
+fn two_inputs() -> DraftTransaction {
+    let mut transaction = DraftTransaction::new();
 
     for vout in 0..2 {
         let utxo = Utxo {
@@ -30,8 +30,8 @@ fn two_inputs() -> FinalTransaction {
     transaction
 }
 
-fn one_input_one_output() -> FinalTransaction {
-    let mut transaction = FinalTransaction::new();
+fn one_input_one_output() -> DraftTransaction {
+    let mut transaction = DraftTransaction::new();
     transaction.add_input(PartialInput::default(), None);
     transaction.add_output(PartialOutput::default());
 
@@ -123,7 +123,7 @@ fn program_bound_to_a_fixed_input_passes(test_context: TestContext<FuzzMode>) {
         AssetId::default(),
     );
 
-    let mut transaction = FinalTransaction::new();
+    let mut transaction = DraftTransaction::new();
     transaction.add_input(PartialInput::default(), None);
     transaction.add_program_input(
         PartialInput::new(fixed_utxo),

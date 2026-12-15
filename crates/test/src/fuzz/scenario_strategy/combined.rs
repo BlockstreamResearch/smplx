@@ -5,7 +5,7 @@ use proptest::test_runner::{Reason, TestRng, TestRunner};
 
 use rand::RngExt;
 
-use smplx_sdk::transaction::FinalTransaction;
+use smplx_sdk::transaction::DraftTransaction;
 
 use crate::execution::SetupError;
 use crate::fuzz::common::FixedValueTree;
@@ -35,7 +35,7 @@ impl<T: FuzzTarget> CombinedStrategy<T> {
     /// Returns a [`SetupError`] when `mutations` cannot mutate `transaction`.
     pub(crate) fn new(
         program_scenarios: &[FuzzProgramScenario<T>],
-        transaction: &FinalTransaction<T>,
+        transaction: &DraftTransaction<T>,
         mutations: Option<&Mutations>,
     ) -> Result<Self, SetupError> {
         let mutator = mutations

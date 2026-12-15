@@ -1,5 +1,5 @@
 use smplx_sdk::program::Program;
-use smplx_sdk::transaction::{FinalTransaction, LockTimeTrait, PartialInputTrait, PartialOutputTrait};
+use smplx_sdk::transaction::{DraftTransaction, LockTimeTrait, PartialInputTrait, PartialOutputTrait};
 use smplx_sdk::wallet::Wallet;
 
 use crate::fuzz::mutations::{Mutation, UtxoMap};
@@ -32,7 +32,7 @@ const LOCK_TIME_THRESHOLD: u32 = 500_000_000;
 pub struct FuzzCase<'a, T: FuzzTarget> {
     scenario: &'a Scenario<T>,
     programs: &'a [Program<T>],
-    transaction: &'a FinalTransaction<T>,
+    transaction: &'a DraftTransaction<T>,
     mutations: &'a [Mutation<T>],
     map: UtxoMap,
     wallet: &'a Wallet<T>,
@@ -42,7 +42,7 @@ impl<'a, T: FuzzTarget> FuzzCase<'a, T> {
     pub(crate) fn new(
         scenario: &'a Scenario<T>,
         programs: &'a [Program<T>],
-        transaction: &'a FinalTransaction<T>,
+        transaction: &'a DraftTransaction<T>,
         mutations: &'a [Mutation<T>],
         wallet: &'a Wallet<T>,
     ) -> Self {
@@ -75,7 +75,7 @@ impl<'a, T: FuzzTarget> FuzzCase<'a, T> {
     }
 
     /// The transaction with the mutations applied and every program placed, before signing.
-    pub fn transaction(&self) -> &FinalTransaction<T> {
+    pub fn transaction(&self) -> &DraftTransaction<T> {
         self.transaction
     }
 

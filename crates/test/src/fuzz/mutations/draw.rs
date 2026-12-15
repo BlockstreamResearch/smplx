@@ -1,6 +1,6 @@
 use proptest::test_runner::TestRng;
 
-use smplx_sdk::transaction::{FinalTransaction, PartialOutputTrait};
+use smplx_sdk::transaction::{DraftTransaction, PartialOutputTrait};
 
 use crate::fuzz::target::FuzzTarget;
 
@@ -14,12 +14,12 @@ pub type TargetDraw<T, M> = fn(&DrawContext<'_, T>, &mut TestRng) -> Option<M>;
 #[doc(hidden)]
 pub struct DrawContext<'a, T: FuzzTarget> {
     mutator: &'a Mutator<T>,
-    transaction: &'a FinalTransaction<T>,
+    transaction: &'a DraftTransaction<T>,
     map: &'a UtxoMap,
 }
 
 impl<'a, T: FuzzTarget> DrawContext<'a, T> {
-    pub(crate) fn new(mutator: &'a Mutator<T>, transaction: &'a FinalTransaction<T>, map: &'a UtxoMap) -> Self {
+    pub(crate) fn new(mutator: &'a Mutator<T>, transaction: &'a DraftTransaction<T>, map: &'a UtxoMap) -> Self {
         Self {
             mutator,
             transaction,
@@ -29,7 +29,7 @@ impl<'a, T: FuzzTarget> DrawContext<'a, T> {
 
     /// The transaction being mutated.
     #[must_use]
-    pub fn transaction(&self) -> &FinalTransaction<T> {
+    pub fn transaction(&self) -> &DraftTransaction<T> {
         self.transaction
     }
 

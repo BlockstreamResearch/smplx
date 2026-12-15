@@ -5,7 +5,7 @@ use std::panic::{self, AssertUnwindSafe};
 use simplicityhl::WitnessNameToValueMap;
 
 use smplx_sdk::program::Program;
-use smplx_sdk::transaction::{FinalTransaction, PartialInputTrait, PartialOutputTrait, ProgramInput};
+use smplx_sdk::transaction::{DraftTransaction, PartialInputTrait, PartialOutputTrait, ProgramInput};
 use smplx_sdk::wallet::Wallet;
 
 use crate::execution::SetupError;
@@ -19,7 +19,7 @@ use crate::fuzz::scenario_strategy::{CaseChange, CaseValues, CombinedStrategy};
 use crate::fuzz::target::FuzzTarget;
 
 /// The programs of a built case, its transaction, and the required value it violates, if any.
-type BuiltCase<'a, T> = (Vec<Program<T>>, FinalTransaction<T>, Option<RequiredValue<'a, T>>);
+type BuiltCase<'a, T> = (Vec<Program<T>>, DraftTransaction<T>, Option<RequiredValue<'a, T>>);
 
 /// A transaction and the programs being fuzzed.
 ///
@@ -30,13 +30,13 @@ type BuiltCase<'a, T> = (Vec<Program<T>>, FinalTransaction<T>, Option<RequiredVa
 ///
 /// `Scenario::default()` is a transaction with one default input.
 pub struct Scenario<T: FuzzTarget> {
-    transaction: FinalTransaction<T>,
+    transaction: DraftTransaction<T>,
     program_scenarios: Vec<FuzzProgramScenario<T>>,
 }
 
 impl<T: FuzzTarget> Scenario<T> {
     /// Fuzzes the programs added to `transaction`. Everything they do not override stays as assembled.
-    pub fn new(transaction: FinalTransaction<T>) -> Self {
+    pub fn new(transaction: DraftTransaction<T>) -> Self {
         Self {
             transaction,
             program_scenarios: Vec::new(),
@@ -201,7 +201,7 @@ impl<T: FuzzTarget> Scenario<T> {
     }
 
     /// Each program and the fixed program inputs with their bound values.
-    pub(crate) fn describe(&self, programs: &[Program<T>], transaction: &FinalTransaction<T>, map: &UtxoMap) -> String {
+    pub(crate) fn describe(&self, programs: &[Program<T>], transaction: &DraftTransaction<T>, map: &UtxoMap) -> String {
         self.program_scenarios
             .iter()
             .zip(programs)
@@ -280,7 +280,7 @@ struct CaseBuilder<'a, 's, T: FuzzTarget> {
     change: CaseChange<T>,
     map: UtxoMap,
     programs: Vec<Program<T>>,
-    transaction: FinalTransaction<T>,
+    transaction: DraftTransaction<T>,
 }
 
 impl<'a, 's, T: FuzzTarget> CaseBuilder<'a, 's, T> {
@@ -466,7 +466,7 @@ where
 {
     /// A transaction with one default input.
     fn default() -> Self {
-        let mut transaction = FinalTransaction::new();
+        let mut transaction = DraftTransaction::new();
         transaction.add_input(T::PartialInput::default(), None);
 
         Self::new(transaction)
@@ -484,7 +484,7 @@ mod tests {
     use simplicityhl::value::ValueConstructible;
     use simplicityhl::{Arguments, ResolvedType, TemplateProgramWitness, Value, WitnessValues};
 
-    use smplx_sdk::elements::{Elements, FinalTransaction, PartialInput, PartialOutput, Utxo};
+    use smplx_sdk::elements::{DraftTransaction, Elements, PartialInput, PartialOutput, Utxo};
 
     use crate::fuzz::program_strategy::FuzzProgramStrategy;
     use crate::fuzz::witness_path::WitnessPath;
@@ -517,8 +517,8 @@ mod tests {
         }
     }
 
-    fn two_inputs_one_output() -> FinalTransaction {
-        let mut transaction = FinalTransaction::new();
+    fn two_inputs_one_output() -> DraftTransaction {
+        let mut transaction = DraftTransaction::new();
 
         for vout in 0..2 {
             let utxo = Utxo {
@@ -608,7 +608,7 @@ mod tests {
         let program_scenario = program_scenario("program", &[0], &[]);
         let program = Program::new("fn main() {}", Arguments::default());
 
-        let mut transaction = FinalTransaction::new();
+        let mut transaction = DraftTransaction::new();
         transaction.add_program_input(
             PartialInput::default(),
             ProgramInput::new(Box::new(program), nested_witness(5)),

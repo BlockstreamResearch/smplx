@@ -5,7 +5,7 @@ use simplicityhl::either::Either;
 use simplicityhl::value::ValueInner;
 use simplicityhl::{TemplateProgramWitness, Value, WitnessNameToValueMap, WitnessValues};
 
-use smplx_sdk::transaction::FinalTransaction;
+use smplx_sdk::transaction::DraftTransaction;
 
 use crate::fuzz::mutations::UtxoMap;
 use crate::fuzz::program_scenario::FuzzProgramScenario;
@@ -58,7 +58,7 @@ impl<'a, T: FuzzTarget> Requirements<'a, T> {
     pub(crate) fn violate_one(
         mut self,
         pick: Option<u64>,
-        transaction: &mut FinalTransaction<T>,
+        transaction: &mut DraftTransaction<T>,
         map: &UtxoMap,
     ) -> Option<RequiredValue<'a, T>> {
         let pick = pick.filter(|_| !self.values.is_empty())?;

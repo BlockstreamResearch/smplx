@@ -2,7 +2,7 @@ use crate::program::ProgramError;
 use crate::provider::ProviderError;
 use crate::signer::SignerError;
 use crate::transaction::error::ProgramInputError;
-use crate::transaction::{FinalTransactionError, PartialInputError, UtxoError, WitnessWrappingError};
+use crate::transaction::{DraftTransactionError, PartialInputError, UtxoError, WitnessWrappingError};
 
 /// Errors from a [`Wallet`](super::Wallet).
 ///
@@ -41,7 +41,7 @@ pub enum WalletError {
 
     /// Errors originating from transaction construction or validation.
     #[error(transparent)]
-    FinalTransaction(#[from] FinalTransactionError),
+    DraftTransaction(#[from] DraftTransactionError),
 
     /// Error indicating a provider-backed operation was requested on a wallet built without one.
     #[cfg(feature = "provider")]

@@ -1,4 +1,4 @@
-use smplx_sdk::elements::{Elements, FinalTransaction};
+use smplx_sdk::elements::{DraftTransaction, Elements};
 
 use crate::fuzz::mutations::{MutationTrait, Mutations, TargetDraw};
 
@@ -19,7 +19,7 @@ impl MutationTrait<Elements> for ElementsMutation {
         draws
     }
 
-    fn apply(&self, transaction: &mut FinalTransaction) -> bool {
+    fn apply(&self, transaction: &mut DraftTransaction) -> bool {
         Self::apply(self, transaction)
     }
 

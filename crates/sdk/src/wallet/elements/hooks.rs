@@ -1,6 +1,6 @@
 #[cfg(feature = "provider")]
 use crate::elements::Utxo;
-use crate::elements::{ChangeOutput, FinalTransaction, PartialOutput};
+use crate::elements::{ChangeOutput, DraftTransaction, PartialOutput};
 use crate::target::{Elements, Target};
 use crate::wallet::core::{PLACEHOLDER_FEE, Wallet};
 use crate::wallet::error::WalletError;
@@ -20,7 +20,7 @@ impl WalletHooks for Elements {
     }
 
     #[cfg(feature = "provider")]
-    fn funding_utxos(wallet: &Wallet<Elements>, tx: &FinalTransaction) -> Result<Vec<Utxo>, WalletError> {
+    fn funding_utxos(wallet: &Wallet<Elements>, tx: &DraftTransaction) -> Result<Vec<Utxo>, WalletError> {
         let mut utxos = wallet.get_utxos_asset(wallet.get_network().policy_asset())?;
 
         // An explicit change target can't balance a confidential input unless another output is confidential
@@ -35,7 +35,7 @@ impl WalletHooks for Elements {
         NATIVE_INPUT_WEIGHT
     }
 
-    fn change_output(wallet: &Wallet<Elements>, tx: &FinalTransaction) -> Result<PartialOutput, WalletError> {
+    fn change_output(wallet: &Wallet<Elements>, tx: &DraftTransaction) -> Result<PartialOutput, WalletError> {
         // The caller supplies the change target
         let change = match tx.change() {
             Some(target) => target.clone(),
@@ -70,7 +70,7 @@ impl WalletHooks for Elements {
         }
     }
 
-    fn change_needed(tx: &FinalTransaction, change_index: usize) -> bool {
+    fn change_needed(tx: &DraftTransaction, change_index: usize) -> bool {
         let blinded_without_change = tx
             .outputs()
             .iter()
@@ -89,7 +89,7 @@ impl WalletHooks for Elements {
             }
     }
 
-    fn check_strict_fee(tx: &FinalTransaction) -> Result<(), WalletError> {
+    fn check_strict_fee(tx: &DraftTransaction) -> Result<(), WalletError> {
         let blinded_outputs = tx
             .outputs()
             .iter()
@@ -108,7 +108,7 @@ impl WalletHooks for Elements {
     }
 
     /// Nothing to check, as the fee output keeps a completed transaction from being empty.
-    fn check_completed(_tx: &FinalTransaction) -> Result<(), WalletError> {
+    fn check_completed(_tx: &DraftTransaction) -> Result<(), WalletError> {
         Ok(())
     }
 }

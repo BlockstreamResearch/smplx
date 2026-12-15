@@ -3,7 +3,7 @@ use simplicityhl::simplicity::Cost;
 use simplicityhl::simplicity::bitcoin::Weight;
 
 use crate::target::Target;
-use crate::transaction::{FinalTransaction, LockTimeTrait, PartialInputTrait, SequenceTrait};
+use crate::transaction::{DraftTransaction, LockTimeTrait, PartialInputTrait, SequenceTrait};
 use crate::utils::witness_budget_wu;
 
 /// Errors that can occur when compiling, preparing, and executing Simplicity programs.
@@ -121,7 +121,7 @@ pub enum ProgramError {
 
 impl ProgramError {
     /// Input `input_index` of `tx` failing to run, with the locktime and sequence it ran with.
-    pub(crate) fn program_execution<T: Target>(tx: &FinalTransaction<T>, input_index: usize, source: Self) -> Self {
+    pub(crate) fn program_execution<T: Target>(tx: &DraftTransaction<T>, input_index: usize, source: Self) -> Self {
         let sequence = tx.inputs()[input_index]
             .partial_input
             .sequence()

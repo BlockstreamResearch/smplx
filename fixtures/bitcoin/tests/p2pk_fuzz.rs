@@ -1,5 +1,5 @@
 use simplex::bitcoin::{
-    FinalTransaction, FuzzMode, OutPoint, PartialInput, PartialOutput, ProgramInput, Scenario, ScriptBuf, TestContext,
+    DraftTransaction, FuzzMode, OutPoint, PartialInput, PartialOutput, ProgramInput, Scenario, ScriptBuf, TestContext,
     Utxo,
 };
 use simplex::fuzz::Mutations;
@@ -9,7 +9,7 @@ use simplex_fixtures_bitcoin::artifacts::p2pk::P2pkProgram;
 use simplex_fixtures_bitcoin::artifacts::p2pk::derived_p2pk::{P2pkArguments, P2pkWitness};
 
 fn p2pk_scenario(public_key: [u8; 32]) -> Scenario {
-    let mut transaction = FinalTransaction::new();
+    let mut transaction = DraftTransaction::new();
     transaction.add_program_input(
         PartialInput::new(Utxo::new(OutPoint::null(), ScriptBuf::new(), 10_000)),
         ProgramInput::new(

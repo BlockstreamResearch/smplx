@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use crate::target::Target;
 
-use super::error::{FinalTransactionError, PartialInputError};
+use super::error::{DraftTransactionError, PartialInputError};
 use super::hooks::{PartialInputHooks, PartialOutputHooks};
 use super::program_input::ProgramInput;
 use super::required_signature::{NativeSignature, ProgramSignature, RequiredSignature};
@@ -11,13 +11,13 @@ use super::traits::PartialInputTrait;
 /// Weight units per virtual byte.
 const WITNESS_SCALE_FACTOR: usize = 4;
 
-/// One input of a [`FinalTransaction`]: the output it spends, and optionally the program that
+/// One input of a [`DraftTransaction`]: the output it spends, and optionally the program that
 /// locks that output and an asset issuance, together with the signature the wallet adds.
 ///
-/// [`FinalTransaction::inputs`] returns these. All fields are public, so they can be changed
-/// through [`FinalTransaction::inputs_mut`].
+/// [`DraftTransaction::inputs`] returns these. All fields are public, so they can be changed
+/// through [`DraftTransaction::inputs_mut`].
 #[derive(Clone, Debug)]
-pub struct FinalInput<T: Target> {
+pub struct DraftInput<T: Target> {
     /// The output this input spends.
     pub partial_input: T::PartialInput,
     /// The program that locks the spent output and its witness, for a program input.
@@ -28,7 +28,7 @@ pub struct FinalInput<T: Target> {
     pub required_sig: RequiredSignature,
 }
 
-impl<T: Target> FinalInput<T> {
+impl<T: Target> DraftInput<T> {
     /// Creates an input without a program or an issuance.
     #[must_use]
     pub fn new(partial_input: T::PartialInput, required_sig: RequiredSignature) -> Self {
@@ -52,7 +52,7 @@ impl<T: Target> FinalInput<T> {
 /// A transaction under construction: inputs, outputs, an optional change target, and the
 /// transaction-wide sequence and locktime.
 ///
-/// Build one with [`FinalTransaction::new`] and the `add_*` methods, then hand it to a
+/// Build one with [`DraftTransaction::new`] and the `add_*` methods, then hand it to a
 /// [`Wallet`](crate::wallet::Wallet). The wallet can add its own inputs to pay the fee, appends a
 /// change output unless the change is too small to keep, then signs and runs every program input.
 /// On Elements it also appends a fee output after the change and blinds the transaction. On
@@ -62,21 +62,21 @@ impl<T: Target> FinalInput<T> {
 /// On Elements the policy-asset amounts are what pay the fee. Every other asset must already
 /// balance: add an output for every non-policy asset the inputs bring.
 #[derive(Clone, Debug)]
-pub struct FinalTransaction<T: Target> {
-    pub(super) inputs: Vec<FinalInput<T>>,
+pub struct DraftTransaction<T: Target> {
+    pub(super) inputs: Vec<DraftInput<T>>,
     pub(super) outputs: Vec<T::PartialOutput>,
     pub(super) change: Option<T::ChangeOutput>,
     pub(super) sequence: Option<T::Sequence>,
     pub(super) locktime: T::LockTime,
 }
 
-impl<T: Target> Default for FinalTransaction<T> {
+impl<T: Target> Default for DraftTransaction<T> {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl<T: Target> FinalTransaction<T> {
+impl<T: Target> DraftTransaction<T> {
     /// Creates an empty transaction with no change target, no transaction-wide sequence, and a
     /// zero locktime.
     #[must_use]
@@ -98,7 +98,7 @@ impl<T: Target> FinalTransaction<T> {
 
     /// The sequence of the inputs that don't set their own.
     ///
-    /// This is the value given to [`FinalTransaction::set_sequence`]. Without one, it is
+    /// This is the value given to [`DraftTransaction::set_sequence`]. Without one, it is
     /// `Sequence::ENABLE_LOCKTIME_NO_RBF` under a non-zero locktime, so that the locktime is
     /// enforced, and `Sequence::MAX` otherwise.
     #[must_use]
@@ -112,14 +112,14 @@ impl<T: Target> FinalTransaction<T> {
 
     /// Sets the transaction's locktime.
     ///
-    /// A non-zero locktime also makes [`FinalTransaction::sequence`] default to
+    /// A non-zero locktime also makes [`DraftTransaction::sequence`] default to
     /// `Sequence::ENABLE_LOCKTIME_NO_RBF`, because nodes ignore the locktime of a transaction whose
     /// inputs all have the final sequence.
     pub fn set_locktime(&mut self, locktime: T::LockTime) {
         self.locktime = locktime;
     }
 
-    /// The transaction's locktime, as given to [`FinalTransaction::set_locktime`].
+    /// The transaction's locktime, as given to [`DraftTransaction::set_locktime`].
     #[must_use]
     pub fn locktime(&self) -> T::LockTime {
         self.locktime
@@ -146,7 +146,7 @@ impl<T: Target> FinalTransaction<T> {
     /// the input's derivation path. With `None`, the wallet leaves it unsigned, for its owner to
     /// sign.
     pub fn add_input(&mut self, partial_input: T::PartialInput, signature: Option<NativeSignature>) {
-        self.inputs.push(FinalInput::new(partial_input, signature.into()));
+        self.inputs.push(DraftInput::new(partial_input, signature.into()));
     }
 
     /// Adds an input that spends an output locked by a Simplicity program.
@@ -162,11 +162,11 @@ impl<T: Target> FinalTransaction<T> {
         signature: Option<ProgramSignature>,
     ) {
         self.inputs
-            .push(FinalInput::new(partial_input, signature.into()).with_program(program_input));
+            .push(DraftInput::new(partial_input, signature.into()).with_program(program_input));
     }
 
     /// Removes the input at `index`, `None` when there is none.
-    pub fn remove_input(&mut self, index: usize) -> Option<FinalInput<T>> {
+    pub fn remove_input(&mut self, index: usize) -> Option<DraftInput<T>> {
         (index < self.inputs.len()).then(|| self.inputs.remove(index))
     }
 
@@ -180,13 +180,13 @@ impl<T: Target> FinalTransaction<T> {
         (index < self.outputs.len()).then(|| self.outputs.remove(index))
     }
 
-    /// The change target set with [`FinalTransaction::add_change`], if any.
+    /// The change target set with [`DraftTransaction::add_change`], if any.
     #[must_use]
     pub fn change(&self) -> Option<&T::ChangeOutput> {
         self.change.as_ref()
     }
 
-    /// The change target set with [`FinalTransaction::add_change`], if any, for changing the target
+    /// The change target set with [`DraftTransaction::add_change`], if any, for changing the target
     /// in place.
     #[must_use]
     pub fn change_mut(&mut self) -> Option<&mut T::ChangeOutput> {
@@ -195,12 +195,12 @@ impl<T: Target> FinalTransaction<T> {
 
     /// The inputs, in the order they were added.
     #[must_use]
-    pub fn inputs(&self) -> &[FinalInput<T>] {
+    pub fn inputs(&self) -> &[DraftInput<T>] {
         &self.inputs
     }
 
     /// The inputs, for changing them in place.
-    pub fn inputs_mut(&mut self) -> &mut [FinalInput<T>] {
+    pub fn inputs_mut(&mut self) -> &mut [DraftInput<T>] {
         &mut self.inputs
     }
 
@@ -234,17 +234,17 @@ impl<T: Target> FinalTransaction<T> {
     /// Bitcoin every amount counts.
     ///
     /// # Errors
-    /// Returns [`FinalTransactionError::MissingInputSecrets`] if an input's asset or
+    /// Returns [`DraftTransactionError::MissingInputSecrets`] if an input's asset or
     /// amount is unknown and no unblinding secrets are available.
-    /// Returns [`FinalTransactionError::AmountOverflow`] if the delta doesn't fit `i64`.
-    pub fn calculate_fee_delta(&self, network: &T::Network) -> Result<i64, FinalTransactionError> {
+    /// Returns [`DraftTransactionError::AmountOverflow`] if the delta doesn't fit `i64`.
+    pub fn calculate_fee_delta(&self, network: &T::Network) -> Result<i64, DraftTransactionError> {
         let mut delta: i128 = 0;
 
         for (input_index, input) in self.inputs.iter().enumerate() {
             let amount = input
                 .partial_input
                 .fee_amount(network)
-                .ok_or(FinalTransactionError::MissingInputSecrets { input_index })?;
+                .ok_or(DraftTransactionError::MissingInputSecrets { input_index })?;
 
             delta += i128::from(amount);
         }
@@ -253,7 +253,7 @@ impl<T: Target> FinalTransaction<T> {
             delta -= i128::from(output.fee_amount(network));
         }
 
-        i64::try_from(delta).map_err(|_| FinalTransactionError::AmountOverflow)
+        i64::try_from(delta).map_err(|_| DraftTransactionError::AmountOverflow)
     }
 
     /// Whether the inputs pay for the outputs.
@@ -267,18 +267,18 @@ impl<T: Target> FinalTransaction<T> {
     /// On Bitcoin, the outputs must not exceed the inputs. The rest is the fee.
     ///
     /// # Errors
-    /// Returns [`FinalTransactionError::MissingInputSecrets`] if an input's asset or
+    /// Returns [`DraftTransactionError::MissingInputSecrets`] if an input's asset or
     /// amount is unknown and no unblinding secrets are available.
-    pub fn is_balanced(&self) -> Result<bool, FinalTransactionError> {
+    pub fn is_balanced(&self) -> Result<bool, DraftTransactionError> {
         T::is_balanced(self)
     }
 
     /// Checks that no two inputs spend the same outpoint.
     ///
     /// # Errors
-    /// Returns [`FinalTransactionError::DuplicateInput`] with the index of the first input that
+    /// Returns [`DraftTransactionError::DuplicateInput`] with the index of the first input that
     /// spends an outpoint an earlier input spends.
-    pub fn check_unique_inputs(&self) -> Result<(), FinalTransactionError> {
+    pub fn check_unique_inputs(&self) -> Result<(), DraftTransactionError> {
         let mut seen = HashSet::new();
 
         match self
@@ -286,7 +286,7 @@ impl<T: Target> FinalTransaction<T> {
             .iter()
             .position(|input| !seen.insert(input.partial_input.outpoint()))
         {
-            Some(input_index) => Err(FinalTransactionError::DuplicateInput { input_index }),
+            Some(input_index) => Err(DraftTransactionError::DuplicateInput { input_index }),
             None => Ok(()),
         }
     }
@@ -294,8 +294,8 @@ impl<T: Target> FinalTransaction<T> {
     /// The unsigned PST, blinded on Elements.
     ///
     /// # Errors
-    /// Returns a [`FinalTransactionError`] when the transaction can't be extracted.
-    pub fn extract_pst(&self) -> Result<T::Pst, FinalTransactionError> {
+    /// Returns a [`DraftTransactionError`] when the transaction can't be extracted.
+    pub fn extract_pst(&self) -> Result<T::Pst, DraftTransactionError> {
         T::extract_pst(self)
     }
 

@@ -4,30 +4,30 @@ use simplicityhl::elements::{Script, Transaction, Witness};
 use crate::provider::elements::ElementsNetwork;
 use crate::target::Elements;
 use crate::transaction::hooks::{PartialInputHooks, PartialOutputHooks, TransactionHooks};
-use crate::transaction::{FinalTransaction, FinalTransactionError, PartialInputError};
+use crate::transaction::{DraftTransaction, DraftTransactionError, PartialInputError};
 
 use super::{PartialInput, PartialOutput};
 
 impl TransactionHooks for Elements {
-    fn is_balanced(tx: &FinalTransaction<Elements>) -> Result<bool, FinalTransactionError> {
+    fn is_balanced(tx: &DraftTransaction<Elements>) -> Result<bool, DraftTransactionError> {
         tx.balances_every_asset()
     }
 
-    fn check_inputs(tx: &FinalTransaction<Elements>) -> Result<(), PartialInputError> {
+    fn check_inputs(tx: &DraftTransaction<Elements>) -> Result<(), PartialInputError> {
         tx.check_inputs_assets_and_amounts()
     }
 
-    fn add_fee_output(tx: &mut FinalTransaction<Elements>, amount: u64, network: &ElementsNetwork) {
+    fn add_fee_output(tx: &mut DraftTransaction<Elements>, amount: u64, network: &ElementsNetwork) {
         tx.add_output(PartialOutput::new(Script::new(), amount, network.policy_asset()));
     }
 
-    fn set_fee(tx: &mut FinalTransaction<Elements>, fee: u64) {
+    fn set_fee(tx: &mut DraftTransaction<Elements>, fee: u64) {
         if let Some(fee_output) = tx.outputs.last_mut() {
             fee_output.amount = fee;
         }
     }
 
-    fn extract_pst(tx: &FinalTransaction<Elements>) -> Result<PartiallySignedTransaction, FinalTransactionError> {
+    fn extract_pst(tx: &DraftTransaction<Elements>) -> Result<PartiallySignedTransaction, DraftTransactionError> {
         tx.extract_blinded_pset()
     }
 
@@ -35,7 +35,7 @@ impl TransactionHooks for Elements {
         pst.inputs_mut()[input_index].final_script_witness = Some(Witness::from(stack));
     }
 
-    fn extract_tx(pst: &PartiallySignedTransaction) -> Result<Transaction, FinalTransactionError> {
+    fn extract_tx(pst: &PartiallySignedTransaction) -> Result<Transaction, DraftTransactionError> {
         Ok(pst.extract_tx()?)
     }
 

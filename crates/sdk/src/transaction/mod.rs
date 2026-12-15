@@ -1,13 +1,13 @@
 //! Building transactions for the [`Wallet`](crate::wallet::Wallet) to complete.
 //!
-//! A [`FinalTransaction`] holds inputs and outputs. Each input spends a UTXO through a partial
+//! A [`DraftTransaction`] holds inputs and outputs. Each input spends a UTXO through a partial
 //! input, such as the Elements [`PartialInput`](crate::elements::PartialInput). An input that
 //! spends a Simplicity program's output also carries a [`ProgramInput`] with the program and its
 //! witness. The signature the wallet adds to each input is a [`NativeSignature`] or a
 //! [`ProgramSignature`].
 //!
 //! ```ignore
-//! let mut tx = FinalTransaction::new();
+//! let mut tx = DraftTransaction::new();
 //!
 //! tx.add_program_input(
 //!     PartialInput::new(utxo),
@@ -40,8 +40,8 @@ pub mod traits;
 pub mod tx_receipt;
 mod witness_injector;
 
-pub use core::{FinalInput, FinalTransaction};
-pub use error::{FinalTransactionError, PartialInputError, UtxoError, WitnessWrappingError};
+pub use core::{DraftInput, DraftTransaction};
+pub use error::{DraftTransactionError, PartialInputError, UtxoError, WitnessWrappingError};
 pub use program_input::ProgramInput;
 pub use required_signature::{NativeSignature, ProgramSignature, RequiredSignature, SigMessage};
 pub use traits::{

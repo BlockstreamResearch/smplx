@@ -1,4 +1,4 @@
-use simplex::elements::{FinalTransaction, PartialInput, ProgramInput, Script, TestContext};
+use simplex::elements::{DraftTransaction, PartialInput, ProgramInput, Script, TestContext};
 
 use simplex_fixtures::artifacts::dummy_panic::DummyPanicProgram;
 use simplex_fixtures::artifacts::dummy_panic::derived_dummy_panic::{DummyPanicArguments, DummyPanicWitness};
@@ -26,15 +26,15 @@ fn failing_program_reports_its_error(context: TestContext) -> anyhow::Result<()>
 
     let utxos = provider.fetch_scripthash_utxos(&script)?;
 
-    let mut ft = FinalTransaction::new();
+    let mut dt = DraftTransaction::new();
 
-    ft.add_program_input(
+    dt.add_program_input(
         PartialInput::new(utxos[0].clone()),
         ProgramInput::new(Box::new(dummy.as_ref().clone()), DummyPanicWitness::default()),
         None,
     );
 
-    let result = wallet.broadcast(&ft);
+    let result = wallet.broadcast(&dt);
 
     assert!(result.is_err(), "expected assert!(false) program to fail execution");
     println!("{}", result.err().unwrap());

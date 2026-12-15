@@ -1,4 +1,4 @@
-use simplex::elements::{FinalTransaction, PartialInput, ProgramInput, TestContext};
+use simplex::elements::{DraftTransaction, PartialInput, ProgramInput, TestContext};
 
 use simplex_fixtures::artifacts::tapleaf_check::TapleafCheckProgram;
 use simplex_fixtures::artifacts::tapleaf_check::derived_tapleaf_check::{TapleafCheckArguments, TapleafCheckWitness};
@@ -16,19 +16,19 @@ fn program_tapleaf_test(context: TestContext) -> anyhow::Result<()> {
 
     let tapleaf_check_utxo = provider.fetch_scripthash_utxos(&tapleaf_check_script)?[0].clone();
 
-    let mut ft = FinalTransaction::new();
+    let mut dt = DraftTransaction::new();
 
     let witness = TapleafCheckWitness {
         program_tapleaf_hash: tapleaf_check.get_tapleaf_hash(),
     };
 
-    ft.add_program_input(
+    dt.add_program_input(
         PartialInput::new(tapleaf_check_utxo),
         ProgramInput::new(Box::new(tapleaf_check.as_ref().clone()), witness),
         None,
     );
 
-    let tx_receipt = wallet.broadcast(&ft)?;
+    let tx_receipt = wallet.broadcast(&dt)?;
     tx_receipt.wait()?;
 
     Ok(())

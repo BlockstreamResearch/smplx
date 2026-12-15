@@ -1,4 +1,4 @@
-use simplex::elements::{FinalTransaction, PartialInput, ProgramInput, Script, TestContext};
+use simplex::elements::{DraftTransaction, PartialInput, ProgramInput, Script, TestContext};
 
 use simplex_fixtures::artifacts::imports::multidep::MultidepProgram;
 use simplex_fixtures::artifacts::imports::multidep::derived_multidep::{MultidepArguments, MultidepWitness};
@@ -31,17 +31,17 @@ fn spend_p2pk(context: &TestContext) -> anyhow::Result<()> {
 
     let utxos = provider.fetch_scripthash_utxos(&script)?;
 
-    let mut ft = FinalTransaction::new();
+    let mut dt = DraftTransaction::new();
 
     let witness = MultidepWitness { tx1: 15 };
 
-    ft.add_program_input(
+    dt.add_program_input(
         PartialInput::new(utxos[0].clone()),
         ProgramInput::new(Box::new(program.as_ref().clone()), witness),
         None,
     );
 
-    let tx_receipt = wallet.broadcast(&ft)?;
+    let tx_receipt = wallet.broadcast(&dt)?;
     println!("Broadcast: {}", tx_receipt);
 
     Ok(())

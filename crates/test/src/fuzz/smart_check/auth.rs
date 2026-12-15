@@ -6,7 +6,7 @@ use simplicityhl::value::ValueConstructible;
 use simplicityhl::{Value, WitnessNameToValueMap, WitnessValues};
 
 use smplx_sdk::target::Target;
-use smplx_sdk::transaction::{FinalTransaction, RequiredSignature, SigMessage};
+use smplx_sdk::transaction::{DraftTransaction, RequiredSignature, SigMessage};
 use smplx_sdk::wallet::Wallet;
 
 use crate::execution::SetupError;
@@ -16,7 +16,7 @@ use crate::execution::SignedTransaction;
 pub(crate) struct AuthCheck<'a, T: Target> {
     wallet: &'a Wallet<T>,
     attacker: &'a Wallet<T>,
-    transaction: &'a FinalTransaction<T>,
+    transaction: &'a DraftTransaction<T>,
     signed_inputs: Vec<(usize, &'a str)>,
 }
 
@@ -25,7 +25,7 @@ impl<'a, T: Target> AuthCheck<'a, T> {
     pub(crate) fn new(
         wallet: &'a Wallet<T>,
         attacker: &'a Wallet<T>,
-        transaction: &'a FinalTransaction<T>,
+        transaction: &'a DraftTransaction<T>,
     ) -> Option<Self> {
         let signed_inputs: Vec<(usize, &str)> = transaction
             .inputs()
@@ -73,7 +73,7 @@ impl<'a, T: Target> AuthCheck<'a, T> {
     }
 
     /// The attacker also swaps any key the contract reads from the witness.
-    fn with_attacker_key(&self) -> FinalTransaction<T> {
+    fn with_attacker_key(&self) -> DraftTransaction<T> {
         let own_key = Self::key_value(self.wallet);
         let attacker_key = Self::key_value(self.attacker);
 
@@ -105,7 +105,7 @@ impl<'a, T: Target> AuthCheck<'a, T> {
     }
 
     /// Each signed input signs what it would sign for a transaction with a different sighash.
-    fn replayed(&self) -> FinalTransaction<T> {
+    fn replayed(&self) -> DraftTransaction<T> {
         let mut transaction = self.transaction.clone();
 
         for &(index, _) in &self.signed_inputs {
@@ -126,7 +126,7 @@ impl<'a, T: Target> AuthCheck<'a, T> {
         transaction
     }
 
-    fn accepted_inputs(&self, wallet: &Wallet<T>, transaction: &FinalTransaction<T>) -> Result<Vec<usize>, SetupError> {
+    fn accepted_inputs(&self, wallet: &Wallet<T>, transaction: &DraftTransaction<T>) -> Result<Vec<usize>, SetupError> {
         let signed = SignedTransaction::new(wallet, transaction)?;
         let mut accepted = Vec::new();
 
@@ -188,7 +188,7 @@ mod tests {
             let mut utxo = Utxo::default();
             utxo.txout.script_pubkey = program.get_script_pubkey(wallet.get_network());
 
-            let mut transaction = FinalTransaction::new();
+            let mut transaction = DraftTransaction::new();
             transaction.add_program_input(
                 PartialInput::new(utxo),
                 ProgramInput::new(Box::new(program), witness),

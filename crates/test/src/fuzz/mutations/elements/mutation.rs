@@ -6,7 +6,7 @@ use rand::RngExt;
 
 use simplicityhl::elements::{AssetId, OutPoint, Script, Txid};
 
-use smplx_sdk::elements::{Elements, FinalTransaction, PartialInput, PartialOutput, Utxo};
+use smplx_sdk::elements::{DraftTransaction, Elements, PartialInput, PartialOutput, Utxo};
 
 use crate::fuzz::mutations::DrawContext;
 use crate::fuzz::target::FuzzTarget;
@@ -35,7 +35,7 @@ pub enum ElementsMutation {
 
 impl ElementsMutation {
     /// Applies the mutation. Returns `false` when it doesn't fit `transaction`.
-    pub(super) fn apply(&self, transaction: &mut FinalTransaction) -> bool {
+    pub(super) fn apply(&self, transaction: &mut DraftTransaction) -> bool {
         match *self {
             Self::SwapAsset { output, asset } => {
                 let Some(swapped) = transaction.outputs().get(output) else {
@@ -87,7 +87,7 @@ impl ElementsMutation {
 
     /// Appends an attacker input of `amount` of `input_asset` and an attacker output of `amount` of `output_asset`.
     fn add_attacker_utxos(
-        transaction: &mut FinalTransaction,
+        transaction: &mut DraftTransaction,
         input_asset: AssetId,
         output_asset: AssetId,
         amount: u64,
@@ -104,7 +104,7 @@ impl ElementsMutation {
     }
 
     /// An asset of the transaction other than `except`, or a fresh one.
-    fn draw_asset(transaction: &FinalTransaction, except: Option<AssetId>, rng: &mut TestRng) -> AssetId {
+    fn draw_asset(transaction: &DraftTransaction, except: Option<AssetId>, rng: &mut TestRng) -> AssetId {
         let others: Vec<AssetId> = Self::assets(transaction)
             .into_iter()
             .filter(|asset| Some(*asset) != except)
@@ -117,7 +117,7 @@ impl ElementsMutation {
         }
     }
 
-    fn assets(transaction: &FinalTransaction) -> Vec<AssetId> {
+    fn assets(transaction: &DraftTransaction) -> Vec<AssetId> {
         let inputs = transaction
             .inputs()
             .iter()

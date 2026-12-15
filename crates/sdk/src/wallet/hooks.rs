@@ -1,5 +1,5 @@
 use crate::target::Target;
-use crate::transaction::FinalTransaction;
+use crate::transaction::DraftTransaction;
 
 use super::core::Wallet;
 use super::error::WalletError;
@@ -21,7 +21,7 @@ pub trait WalletHooks {
     /// # Errors
     /// Returns a `WalletError` if querying the provider fails.
     #[cfg(feature = "provider")]
-    fn funding_utxos(wallet: &Wallet<Self>, tx: &FinalTransaction<Self>) -> Result<Vec<Self::Utxo>, WalletError>
+    fn funding_utxos(wallet: &Wallet<Self>, tx: &DraftTransaction<Self>) -> Result<Vec<Self::Utxo>, WalletError>
     where
         Self: Target;
 
@@ -32,7 +32,7 @@ pub trait WalletHooks {
     ///
     /// # Errors
     /// Returns a `WalletError` if no change output can balance `tx`.
-    fn change_output(wallet: &Wallet<Self>, tx: &FinalTransaction<Self>) -> Result<Self::PartialOutput, WalletError>
+    fn change_output(wallet: &Wallet<Self>, tx: &DraftTransaction<Self>) -> Result<Self::PartialOutput, WalletError>
     where
         Self: Target;
 
@@ -42,7 +42,7 @@ pub trait WalletHooks {
         Self: Target;
 
     /// Whether the change output at `change_index` must stay even when it is too small.
-    fn change_needed(tx: &FinalTransaction<Self>, change_index: usize) -> bool
+    fn change_needed(tx: &DraftTransaction<Self>, change_index: usize) -> bool
     where
         Self: Target;
 
@@ -50,7 +50,7 @@ pub trait WalletHooks {
     ///
     /// # Errors
     /// Returns a `WalletError` if `tx` needs a change output.
-    fn check_strict_fee(tx: &FinalTransaction<Self>) -> Result<(), WalletError>
+    fn check_strict_fee(tx: &DraftTransaction<Self>) -> Result<(), WalletError>
     where
         Self: Target;
 
@@ -58,7 +58,7 @@ pub trait WalletHooks {
     ///
     /// # Errors
     /// Returns a `WalletError` if `tx` has no outputs or is too small to relay.
-    fn check_completed(tx: &FinalTransaction<Self>) -> Result<(), WalletError>
+    fn check_completed(tx: &DraftTransaction<Self>) -> Result<(), WalletError>
     where
         Self: Target;
 }

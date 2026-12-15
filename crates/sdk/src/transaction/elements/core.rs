@@ -12,13 +12,13 @@ use simplicityhl::elements::{
 
 use crate::target::Elements;
 use crate::transaction::{
-    FinalInput, FinalTransaction, FinalTransactionError, NativeSignature, PartialInputError, ProgramInput,
+    DraftInput, DraftTransaction, DraftTransactionError, NativeSignature, PartialInputError, ProgramInput,
     ProgramSignature,
 };
 
 use super::{IssuanceDetails, IssuanceInput, PartialInput};
 
-impl FinalInput<Elements> {
+impl DraftInput<Elements> {
     /// Sets the asset this input issues or reissues.
     #[must_use]
     pub fn with_issuance(mut self, issuance_input: IssuanceInput) -> Self {
@@ -48,7 +48,7 @@ impl FinalInput<Elements> {
     /// Converts this input, with its issuance, into a PSET input.
     ///
     /// An unset sequence becomes `Sequence::MAX`. The transaction-wide sequence and the locktime
-    /// aren't applied here: [`FinalTransaction::extract_pset`] applies them and checks the issuance,
+    /// aren't applied here: [`DraftTransaction::extract_pset`] applies them and checks the issuance,
     /// so prefer `extract_pset`.
     ///
     /// # Panics
@@ -82,7 +82,7 @@ impl FinalInput<Elements> {
         pst_input
     }
 
-    fn check_issuance(&self, input_index: usize) -> Result<(), FinalTransactionError> {
+    fn check_issuance(&self, input_index: usize) -> Result<(), DraftTransactionError> {
         match &self.issuance_input {
             Some(
                 IssuanceInput::Issuance {
@@ -91,22 +91,22 @@ impl FinalInput<Elements> {
                     ..
                 }
                 | IssuanceInput::Reissuance { issuance_amount: 0, .. },
-            ) => Err(FinalTransactionError::EmptyIssuance { input_index }),
+            ) => Err(DraftTransactionError::EmptyIssuance { input_index }),
             Some(IssuanceInput::Reissuance { .. })
                 if self
                     .partial_input
                     .secrets
                     .is_none_or(|secrets| secrets.asset_bf == AssetBlindingFactor::zero()) =>
             {
-                Err(FinalTransactionError::UnblindedReissuanceToken { input_index })
+                Err(DraftTransactionError::UnblindedReissuanceToken { input_index })
             }
             _ => Ok(()),
         }
     }
 }
 
-impl FinalTransaction<Elements> {
-    /// Adds a native input, as [`FinalTransaction::add_input`] does, that also issues or reissues
+impl DraftTransaction<Elements> {
+    /// Adds a native input, as [`DraftTransaction::add_input`] does, that also issues or reissues
     /// an asset.
     ///
     /// Returns the IDs of the issued asset and its reissuance token, and the asset entropy that a
@@ -120,12 +120,12 @@ impl FinalTransaction<Elements> {
         let details = issuance_input.details(&partial_input.outpoint);
 
         self.inputs
-            .push(FinalInput::new(partial_input, signature.into()).with_issuance(issuance_input));
+            .push(DraftInput::new(partial_input, signature.into()).with_issuance(issuance_input));
 
         details
     }
 
-    /// Adds a program input, as [`FinalTransaction::add_program_input`] does, that also issues or
+    /// Adds a program input, as [`DraftTransaction::add_program_input`] does, that also issues or
     /// reissues an asset.
     ///
     /// Returns the IDs of the issued asset and its reissuance token, and the asset entropy that a
@@ -140,7 +140,7 @@ impl FinalTransaction<Elements> {
         let details = issuance_input.details(&partial_input.outpoint);
 
         self.inputs.push(
-            FinalInput::new(partial_input, signature.into())
+            DraftInput::new(partial_input, signature.into())
                 .with_program(program_input)
                 .with_issuance(issuance_input),
         );
@@ -180,25 +180,25 @@ impl FinalTransaction<Elements> {
     /// Checks that the wallet can blind the outputs with the factors they choose.
     ///
     /// # Errors
-    /// - [`FinalTransactionError::ChosenFactorOnExplicitOutput`] if an output without a blinding
+    /// - [`DraftTransactionError::ChosenFactorOnExplicitOutput`] if an output without a blinding
     ///   key chooses a factor.
-    /// - [`FinalTransactionError::SurjectionWithoutShift`] if an output chooses the asset
+    /// - [`DraftTransactionError::SurjectionWithoutShift`] if an output chooses the asset
     ///   blinding factor of an input or an issuance of the same asset.
-    /// - [`FinalTransactionError::NoFreeValueFactor`] if every blinded output chooses its value
+    /// - [`DraftTransactionError::NoFreeValueFactor`] if every blinded output chooses its value
     ///   blinding factor.
-    pub fn check_blinding_factors(&self) -> Result<(), FinalTransactionError> {
+    pub fn check_blinding_factors(&self) -> Result<(), DraftTransactionError> {
         for (output_index, output) in self.outputs.iter().enumerate() {
             let chooses = output.asset_blinding_factor.is_some() || output.value_blinding_factor.is_some();
 
             if chooses && output.blinding_key.is_none() {
-                return Err(FinalTransactionError::ChosenFactorOnExplicitOutput { output_index });
+                return Err(DraftTransactionError::ChosenFactorOnExplicitOutput { output_index });
             }
 
             if output
                 .asset_blinding_factor
                 .is_some_and(|asset_bf| self.has_input_with_asset_blinding_factor(output.asset, asset_bf))
             {
-                return Err(FinalTransactionError::SurjectionWithoutShift { output_index });
+                return Err(DraftTransactionError::SurjectionWithoutShift { output_index });
             }
         }
 
@@ -208,7 +208,7 @@ impl FinalTransaction<Elements> {
             .any(|output| output.blinding_key.is_some() && output.value_blinding_factor.is_none());
 
         if self.needs_blinding() && !free {
-            return Err(FinalTransactionError::NoFreeValueFactor);
+            return Err(DraftTransactionError::NoFreeValueFactor);
         }
 
         Ok(())
@@ -217,22 +217,22 @@ impl FinalTransaction<Elements> {
     /// Converts the transaction into an unsigned PSET, and returns it with each input's secrets,
     /// by input index.
     ///
-    /// The PSET takes [`FinalTransaction::locktime`], and each input without its own sequence gets
-    /// [`FinalTransaction::sequence`]. An explicit input gets secrets with zero blinding
+    /// The PSET takes [`DraftTransaction::locktime`], and each input without its own sequence gets
+    /// [`DraftTransaction::sequence`]. An explicit input gets secrets with zero blinding
     /// factors, so that blinding can balance against the explicit amount. Outputs are converted
     /// as they are: this doesn't add any change or fee output.
     ///
     /// This is where code that signs outside the [`Wallet`](crate::wallet::Wallet) takes over.
     ///
     /// # Errors
-    /// Returns [`FinalTransactionError::MissingInputSecrets`] if an input's asset or
+    /// Returns [`DraftTransactionError::MissingInputSecrets`] if an input's asset or
     /// amount is unknown and no unblinding secrets are available.
     ///
-    /// Returns [`FinalTransactionError::EmptyIssuance`] if an issuance input doesn't issue anything, and
-    /// [`FinalTransactionError::UnblindedReissuanceToken`] if a reissuance spends a token that isn't blinded.
+    /// Returns [`DraftTransactionError::EmptyIssuance`] if an issuance input doesn't issue anything, and
+    /// [`DraftTransactionError::UnblindedReissuanceToken`] if a reissuance spends a token that isn't blinded.
     pub fn extract_pset(
         &self,
-    ) -> Result<(PartiallySignedTransaction, HashMap<usize, TxOutSecrets>), FinalTransactionError> {
+    ) -> Result<(PartiallySignedTransaction, HashMap<usize, TxOutSecrets>), DraftTransactionError> {
         let mut input_secrets = HashMap::new();
         let mut pst = PartiallySignedTransaction::new_v2();
         let sequence = self.sequence();
@@ -243,18 +243,18 @@ impl FinalTransaction<Elements> {
         }
 
         for (i, input) in self.inputs.iter().enumerate() {
-            let mut final_input = input.clone();
+            let mut draft_input = input.clone();
 
             // An input that sets no sequence takes the transaction's
-            final_input.partial_input.sequence.get_or_insert(sequence);
+            draft_input.partial_input.sequence.get_or_insert(sequence);
 
-            let secrets = if let Some(secrets) = final_input.partial_input.secrets {
+            let secrets = if let Some(secrets) = draft_input.partial_input.secrets {
                 secrets
             } else {
-                let (asset, value) = final_input
+                let (asset, value) = draft_input
                     .partial_input
                     .asset_and_amount()
-                    .ok_or(FinalTransactionError::MissingInputSecrets { input_index: i })?;
+                    .ok_or(DraftTransactionError::MissingInputSecrets { input_index: i })?;
 
                 TxOutSecrets {
                     asset,
@@ -264,10 +264,10 @@ impl FinalTransaction<Elements> {
                 }
             };
 
-            final_input.check_issuance(i)?;
+            draft_input.check_issuance(i)?;
 
             input_secrets.insert(i, secrets);
-            pst.add_input(final_input.to_input());
+            pst.add_input(draft_input.to_input());
         }
 
         self.outputs.iter().for_each(|el| {
@@ -277,7 +277,7 @@ impl FinalTransaction<Elements> {
         Ok((pst, input_secrets))
     }
 
-    /// Converts the transaction into a PSET, as [`FinalTransaction::extract_pset`] does, and blinds
+    /// Converts the transaction into a PSET, as [`DraftTransaction::extract_pset`] does, and blinds
     /// every output that has a blinding key.
     ///
     /// Each blinded output uses the blinding factors it chooses and random ones for the rest. The
@@ -285,10 +285,10 @@ impl FinalTransaction<Elements> {
     /// balances the transaction.
     ///
     /// # Errors
-    /// Returns the errors of [`FinalTransaction::extract_pset`] and
-    /// [`FinalTransaction::check_blinding_factors`], and [`FinalTransactionError::Blinding`] if a
+    /// Returns the errors of [`DraftTransaction::extract_pset`] and
+    /// [`DraftTransaction::check_blinding_factors`], and [`DraftTransactionError::Blinding`] if a
     /// commitment or a proof can't be made.
-    pub fn extract_blinded_pset(&self) -> Result<PartiallySignedTransaction, FinalTransactionError> {
+    pub fn extract_blinded_pset(&self) -> Result<PartiallySignedTransaction, DraftTransactionError> {
         self.check_blinding_factors()?;
 
         let (mut pst, input_secrets) = self.extract_pset()?;
@@ -349,13 +349,13 @@ impl FinalTransaction<Elements> {
 
     /// Whether for every asset the outputs take what the inputs and issuances bring in.
     /// A zero-amount `OP_RETURN` output takes nothing.
-    pub(super) fn balances_every_asset(&self) -> Result<bool, FinalTransactionError> {
+    pub(super) fn balances_every_asset(&self) -> Result<bool, DraftTransactionError> {
         let mut transfers: HashMap<AssetId, i128> = HashMap::new();
 
         for (input_index, input) in self.inputs.iter().enumerate() {
             let (asset, amount) = input
                 .get_asset_and_amount()
-                .ok_or(FinalTransactionError::MissingInputSecrets { input_index })?;
+                .ok_or(DraftTransactionError::MissingInputSecrets { input_index })?;
 
             let transfer_entry = transfers.entry(asset).or_insert(0);
             *transfer_entry += i128::from(amount);
@@ -477,7 +477,7 @@ impl FinalTransaction<Elements> {
 mod tests {
     use simplicityhl::elements::{AssetEntropy, LockTime, OutPoint, Script, Sequence, TxOut, Txid};
 
-    use crate::elements::{ElementsNetwork, FinalTransaction, PartialInput, PartialOutput, Utxo};
+    use crate::elements::{DraftTransaction, ElementsNetwork, PartialInput, PartialOutput, Utxo};
 
     use super::*;
 
@@ -520,14 +520,14 @@ mod tests {
         let value_bf = ValueBlindingFactor::from_slice(&[0x01; 32]).unwrap();
         let blinded = || PartialOutput::new(Script::new(), 1000, policy).with_blinding_key(dummy_blinding_key());
         let check = |outputs: Vec<PartialOutput>| {
-            let mut ft = FinalTransaction::new();
+            let mut dt = DraftTransaction::new();
 
-            ft.add_input(PartialInput::new(explicit_utxo(0x01, 0, 5000, policy)), None);
+            dt.add_input(PartialInput::new(explicit_utxo(0x01, 0, 5000, policy)), None);
             for output in outputs {
-                ft.add_output(output);
+                dt.add_output(output);
             }
 
-            ft.check_blinding_factors()
+            dt.check_blinding_factors()
         };
 
         assert_eq!(
@@ -543,7 +543,7 @@ mod tests {
             check(vec![
                 PartialOutput::new(Script::new(), 1000, policy).with_value_blinding_factor(value_bf)
             ]),
-            Err(FinalTransactionError::ChosenFactorOnExplicitOutput { output_index: 0 })
+            Err(DraftTransactionError::ChosenFactorOnExplicitOutput { output_index: 0 })
         );
         // The explicit input carries the asset with a zero factor
         assert_eq!(
@@ -551,56 +551,56 @@ mod tests {
                 blinded(),
                 blinded().with_asset_blinding_factor(AssetBlindingFactor::zero()),
             ]),
-            Err(FinalTransactionError::SurjectionWithoutShift { output_index: 1 })
+            Err(DraftTransactionError::SurjectionWithoutShift { output_index: 1 })
         );
         assert_eq!(
             check(vec![blinded().with_value_blinding_factor(value_bf)]),
-            Err(FinalTransactionError::NoFreeValueFactor)
+            Err(DraftTransactionError::NoFreeValueFactor)
         );
     }
 
     #[test]
     fn explicit_input_is_not_confidential() {
         let policy = dummy_asset_id(0xAA);
-        let mut ft = FinalTransaction::new();
+        let mut dt = DraftTransaction::new();
 
-        ft.add_input(PartialInput::new(explicit_utxo(0x01, 0, 5000, policy)), None);
+        dt.add_input(PartialInput::new(explicit_utxo(0x01, 0, 5000, policy)), None);
 
-        assert!(!ft.has_confidential_input());
+        assert!(!dt.has_confidential_input());
     }
 
     #[test]
     fn input_with_secrets_is_confidential() {
         let policy = dummy_asset_id(0xAA);
-        let mut ft = FinalTransaction::new();
+        let mut dt = DraftTransaction::new();
 
-        ft.add_input(PartialInput::new(confidential_utxo(0x01, 0, policy, 5000)), None);
+        dt.add_input(PartialInput::new(confidential_utxo(0x01, 0, policy, 5000)), None);
 
-        assert!(ft.has_confidential_input());
+        assert!(dt.has_confidential_input());
     }
 
     #[test]
     fn explicit_output_needs_no_blinding() {
         let policy = dummy_asset_id(0xAA);
-        let mut ft = FinalTransaction::new();
+        let mut dt = DraftTransaction::new();
 
-        ft.add_input(PartialInput::new(confidential_utxo(0x01, 0, policy, 5000)), None);
-        ft.add_output(PartialOutput::new(Script::new(), 4000, policy));
+        dt.add_input(PartialInput::new(confidential_utxo(0x01, 0, policy, 5000)), None);
+        dt.add_output(PartialOutput::new(Script::new(), 4000, policy));
 
-        assert!(ft.has_confidential_input());
-        assert!(!ft.needs_blinding());
+        assert!(dt.has_confidential_input());
+        assert!(!dt.needs_blinding());
     }
 
     #[test]
     fn output_with_blinding_key_needs_blinding() {
         let policy = dummy_asset_id(0xAA);
-        let mut ft = FinalTransaction::new();
+        let mut dt = DraftTransaction::new();
 
-        ft.add_input(PartialInput::new(confidential_utxo(0x01, 0, policy, 5000)), None);
-        ft.add_output(PartialOutput::new(Script::new(), 4000, policy).with_blinding_key(dummy_blinding_key()));
+        dt.add_input(PartialInput::new(confidential_utxo(0x01, 0, policy, 5000)), None);
+        dt.add_output(PartialOutput::new(Script::new(), 4000, policy).with_blinding_key(dummy_blinding_key()));
 
-        assert!(ft.has_confidential_input());
-        assert!(ft.needs_blinding());
+        assert!(dt.has_confidential_input());
+        assert!(dt.needs_blinding());
     }
 
     // Build the expected PST by hand and compare `extract_pset` with the result
@@ -612,9 +612,9 @@ mod tests {
         let partial_input = PartialInput::new(utxo);
         let partial_output = PartialOutput::new(Script::new(), 4000, policy);
 
-        let mut ft = FinalTransaction::new();
-        ft.add_input(partial_input.clone(), None);
-        ft.add_output(partial_output.clone());
+        let mut dt = DraftTransaction::new();
+        dt.add_input(partial_input.clone(), None);
+        dt.add_output(partial_output.clone());
 
         let mut expected_pset = PartiallySignedTransaction::new_v2();
         expected_pset.add_input(partial_input.to_input());
@@ -625,7 +625,7 @@ mod tests {
             TxOutSecrets::new(policy, AssetBlindingFactor::zero(), 5000, ValueBlindingFactor::zero()),
         )]);
 
-        let (pst, secrets) = ft.extract_pset().unwrap();
+        let (pst, secrets) = dt.extract_pset().unwrap();
 
         assert_eq!(pst, expected_pset);
         assert_eq!(secrets, expected_secrets);
@@ -634,14 +634,14 @@ mod tests {
     #[test]
     fn locktime_height_applies_to_the_transaction() {
         let policy = dummy_asset_id(0xAA);
-        let mut ft = FinalTransaction::new();
+        let mut dt = DraftTransaction::new();
 
-        ft.add_input(PartialInput::new(explicit_utxo(0x01, 0, 5000, policy)), None);
-        ft.add_input(PartialInput::new(explicit_utxo(0x02, 0, 5000, policy)), None);
-        ft.add_output(PartialOutput::new(Script::new(), 9000, policy));
-        ft.set_locktime(LockTime::from_height(2_580_990).unwrap());
+        dt.add_input(PartialInput::new(explicit_utxo(0x01, 0, 5000, policy)), None);
+        dt.add_input(PartialInput::new(explicit_utxo(0x02, 0, 5000, policy)), None);
+        dt.add_output(PartialOutput::new(Script::new(), 9000, policy));
+        dt.set_locktime(LockTime::from_height(2_580_990).unwrap());
 
-        let (pst, _) = ft.extract_pset().unwrap();
+        let (pst, _) = dt.extract_pset().unwrap();
 
         assert_eq!(
             pst.locktime().expect("one height, so no conflict"),
@@ -657,14 +657,14 @@ mod tests {
     #[test]
     fn explicit_final_sequence_is_kept_under_a_locktime() {
         let policy = dummy_asset_id(0xAA);
-        let mut ft = FinalTransaction::new();
+        let mut dt = DraftTransaction::new();
 
-        ft.add_input(PartialInput::new(explicit_utxo(0x01, 0, 5000, policy)), None);
-        ft.add_output(PartialOutput::new(Script::new(), 5000, policy));
-        ft.set_locktime(LockTime::from_height(100).unwrap());
-        ft.set_sequence(Sequence::MAX);
+        dt.add_input(PartialInput::new(explicit_utxo(0x01, 0, 5000, policy)), None);
+        dt.add_output(PartialOutput::new(Script::new(), 5000, policy));
+        dt.set_locktime(LockTime::from_height(100).unwrap());
+        dt.set_sequence(Sequence::MAX);
 
-        let (pst, _) = ft.extract_pset().unwrap();
+        let (pst, _) = dt.extract_pset().unwrap();
 
         assert_eq!(pst.inputs()[0].sequence, Some(Sequence::MAX));
     }
@@ -672,12 +672,12 @@ mod tests {
     #[test]
     fn no_locktime_keeps_final_sequences() {
         let policy = dummy_asset_id(0xAA);
-        let mut ft = FinalTransaction::new();
+        let mut dt = DraftTransaction::new();
 
-        ft.add_input(PartialInput::new(explicit_utxo(0x01, 0, 5000, policy)), None);
-        ft.add_output(PartialOutput::new(Script::new(), 4000, policy));
+        dt.add_input(PartialInput::new(explicit_utxo(0x01, 0, 5000, policy)), None);
+        dt.add_output(PartialOutput::new(Script::new(), 4000, policy));
 
-        let (pst, _) = ft.extract_pset().unwrap();
+        let (pst, _) = dt.extract_pset().unwrap();
 
         assert_eq!(pst.locktime().unwrap(), LockTime::ZERO);
         assert_eq!(pst.inputs()[0].sequence, Some(Sequence::MAX));
@@ -691,9 +691,9 @@ mod tests {
         let partial_input = PartialInput::new(utxo);
         let partial_output = PartialOutput::new(Script::new(), 2000, policy);
 
-        let mut ft = FinalTransaction::new();
-        ft.add_input(partial_input.clone(), None);
-        ft.add_output(partial_output.clone());
+        let mut dt = DraftTransaction::new();
+        dt.add_input(partial_input.clone(), None);
+        dt.add_output(partial_output.clone());
 
         let mut expected_pset = PartiallySignedTransaction::new_v2();
         expected_pset.add_input(partial_input.to_input());
@@ -704,7 +704,7 @@ mod tests {
             TxOutSecrets::new(policy, AssetBlindingFactor::zero(), 3000, ValueBlindingFactor::zero()),
         )]);
 
-        let (pst, secrets) = ft.extract_pset().unwrap();
+        let (pst, secrets) = dt.extract_pset().unwrap();
 
         assert_eq!(pst, expected_pset);
         assert_eq!(secrets, expected_secrets);
@@ -724,11 +724,11 @@ mod tests {
         let output_a = PartialOutput::new(Script::new(), 3000, policy);
         let output_b = PartialOutput::new(Script::new(), 800, other);
 
-        let mut ft = FinalTransaction::new();
-        ft.add_input(explicit_partial.clone(), None);
-        ft.add_input(conf_partial.clone(), None);
-        ft.add_output(output_a.clone());
-        ft.add_output(output_b.clone());
+        let mut dt = DraftTransaction::new();
+        dt.add_input(explicit_partial.clone(), None);
+        dt.add_input(conf_partial.clone(), None);
+        dt.add_output(output_a.clone());
+        dt.add_output(output_b.clone());
 
         let mut expected_pset = PartiallySignedTransaction::new_v2();
         expected_pset.add_input(explicit_partial.to_input());
@@ -747,7 +747,7 @@ mod tests {
             ),
         ]);
 
-        let (pst, secrets) = ft.extract_pset().unwrap();
+        let (pst, secrets) = dt.extract_pset().unwrap();
 
         assert_eq!(pst, expected_pset);
         assert_eq!(secrets, expected_secrets);
@@ -764,9 +764,9 @@ mod tests {
         let issuance = IssuanceInput::new_issuance(issuance_amount, 0, entropy);
         let partial_output = PartialOutput::new(Script::new(), 4000, policy);
 
-        let mut ft = FinalTransaction::new();
-        ft.add_issuance_input(partial_input.clone(), issuance.clone(), None);
-        ft.add_output(partial_output.clone());
+        let mut dt = DraftTransaction::new();
+        dt.add_issuance_input(partial_input.clone(), issuance.clone(), None);
+        dt.add_output(partial_output.clone());
 
         // build expected pst, merge partial_input and issuance manually
         let mut expected_pset = PartiallySignedTransaction::new_v2();
@@ -785,7 +785,7 @@ mod tests {
             TxOutSecrets::new(policy, AssetBlindingFactor::zero(), 5000, ValueBlindingFactor::zero()),
         )]);
 
-        let (pst, secrets) = ft.extract_pset().unwrap();
+        let (pst, secrets) = dt.extract_pset().unwrap();
 
         assert_eq!(pst, expected_pset);
         assert_eq!(secrets, expected_secrets);
@@ -811,9 +811,9 @@ mod tests {
         let reissuance_input = IssuanceInput::new_reissuance(issuance_amount, entropy);
         let partial_output = PartialOutput::new(Script::new(), 1000, policy);
 
-        let mut ft = FinalTransaction::new();
-        ft.add_issuance_input(partial_input.clone(), reissuance_input.clone(), None);
-        ft.add_output(partial_output.clone());
+        let mut dt = DraftTransaction::new();
+        dt.add_issuance_input(partial_input.clone(), reissuance_input.clone(), None);
+        dt.add_output(partial_output.clone());
 
         // build expected pst, merge partial_input and issuance manually
         let mut expected_pset = PartiallySignedTransaction::new_v2();
@@ -831,7 +831,7 @@ mod tests {
 
         let expected_secrets = HashMap::from([(0, token_secrets)]);
 
-        let (pst, secrets) = ft.extract_pset().unwrap();
+        let (pst, secrets) = dt.extract_pset().unwrap();
 
         assert_eq!(pst, expected_pset);
         assert_eq!(secrets, expected_secrets);
@@ -841,85 +841,85 @@ mod tests {
     fn balanced_transfer_single_asset() {
         let policy = dummy_asset_id(0xAA);
 
-        let mut ft = FinalTransaction::new();
-        ft.add_input(PartialInput::new(explicit_utxo(0x01, 0, 5000, policy)), None);
-        ft.add_output(PartialOutput::new(Script::new(), 4000, policy));
-        ft.add_output(PartialOutput::new(Script::new(), 1000, policy));
+        let mut dt = DraftTransaction::new();
+        dt.add_input(PartialInput::new(explicit_utxo(0x01, 0, 5000, policy)), None);
+        dt.add_output(PartialOutput::new(Script::new(), 4000, policy));
+        dt.add_output(PartialOutput::new(Script::new(), 1000, policy));
 
-        assert!(ft.is_balanced().unwrap());
+        assert!(dt.is_balanced().unwrap());
     }
 
     #[test]
     fn output_without_input_is_unbalanced() {
         let policy = dummy_asset_id(0xAA);
 
-        let mut ft = FinalTransaction::new();
-        ft.add_input(PartialInput::new(explicit_utxo(0x01, 0, 5000, policy)), None);
-        ft.add_output(PartialOutput::new(Script::new(), 5000, policy));
-        ft.add_output(PartialOutput::new(Script::new(), 1, dummy_asset_id(0xBB)));
+        let mut dt = DraftTransaction::new();
+        dt.add_input(PartialInput::new(explicit_utxo(0x01, 0, 5000, policy)), None);
+        dt.add_output(PartialOutput::new(Script::new(), 5000, policy));
+        dt.add_output(PartialOutput::new(Script::new(), 1, dummy_asset_id(0xBB)));
 
-        assert!(!ft.is_balanced().unwrap());
+        assert!(!dt.is_balanced().unwrap());
     }
 
     #[test]
     fn leftover_input_amount_is_unbalanced() {
         let policy = dummy_asset_id(0xAA);
 
-        let mut ft = FinalTransaction::new();
-        ft.add_input(PartialInput::new(explicit_utxo(0x01, 0, 5000, policy)), None);
-        ft.add_output(PartialOutput::new(Script::new(), 4000, policy));
+        let mut dt = DraftTransaction::new();
+        dt.add_input(PartialInput::new(explicit_utxo(0x01, 0, 5000, policy)), None);
+        dt.add_output(PartialOutput::new(Script::new(), 4000, policy));
 
-        assert!(!ft.is_balanced().unwrap());
+        assert!(!dt.is_balanced().unwrap());
     }
 
     #[test]
     fn issuance_is_balanced_against_its_declared_amounts() {
         let policy = dummy_asset_id(0xAA);
 
-        let mut ft = FinalTransaction::new();
-        let details = ft.add_issuance_input(
+        let mut dt = DraftTransaction::new();
+        let details = dt.add_issuance_input(
             PartialInput::new(explicit_utxo(0x01, 0, 1000, policy)),
             IssuanceInput::new_issuance(100, 1, [0x07; 32]),
             None,
         );
-        ft.add_output(PartialOutput::new(Script::new(), 100, details.asset_id));
-        ft.add_output(PartialOutput::new(Script::new(), 1, details.inflation_asset_id));
-        ft.add_output(PartialOutput::new(Script::new(), 1000, policy));
+        dt.add_output(PartialOutput::new(Script::new(), 100, details.asset_id));
+        dt.add_output(PartialOutput::new(Script::new(), 1, details.inflation_asset_id));
+        dt.add_output(PartialOutput::new(Script::new(), 1000, policy));
 
-        assert!(ft.is_balanced().unwrap());
+        assert!(dt.is_balanced().unwrap());
     }
 
     #[test]
     fn issuing_more_than_declared_is_unbalanced() {
         let policy = dummy_asset_id(0xAA);
 
-        let mut ft = FinalTransaction::new();
-        let details = ft.add_issuance_input(
+        let mut dt = DraftTransaction::new();
+        let details = dt.add_issuance_input(
             PartialInput::new(explicit_utxo(0x01, 0, 1000, policy)),
             IssuanceInput::new_issuance(100, 0, [0x07; 32]),
             None,
         );
-        ft.add_output(PartialOutput::new(Script::new(), 1_000_000_000, details.asset_id));
-        ft.add_output(PartialOutput::new(Script::new(), 1000, policy));
+        dt.add_output(PartialOutput::new(Script::new(), 1_000_000_000, details.asset_id));
+        dt.add_output(PartialOutput::new(Script::new(), 1000, policy));
 
-        assert!(!ft.is_balanced().unwrap());
+        assert!(!dt.is_balanced().unwrap());
     }
 
     #[test]
     fn minting_inflation_keys_that_were_never_declared_is_unbalanced() {
         let policy = dummy_asset_id(0xAA);
 
-        let mut ft = FinalTransaction::new();
-        let details = ft.add_issuance_input(
+        let mut dt = DraftTransaction::new();
+        let details = dt.add_issuance_input(
             PartialInput::new(explicit_utxo(0x01, 0, 1000, policy)),
             IssuanceInput::new_issuance(100, 0, [0x07; 32]),
             None,
         );
-        ft.add_output(PartialOutput::new(Script::new(), 100, details.asset_id));
-        ft.add_output(PartialOutput::new(Script::new(), 42, details.inflation_asset_id));
-        ft.add_output(PartialOutput::new(Script::new(), 1000, policy));
+        dt.add_output(PartialOutput::new(Script::new(), 100, details.asset_id));
+        dt.add_output(PartialOutput::new(Script::new(), 42, details.inflation_asset_id));
+        dt.add_output(PartialOutput::new(Script::new(), 1000, policy));
 
-        assert!(!ft.is_balanced().unwrap());
+        assert!(!dt.is_balanced().unwrap());
     }
 
     #[test]
@@ -927,70 +927,70 @@ mod tests {
         let policy = dummy_asset_id(0xAA);
         let entropy = [0x07; 32];
 
-        let mut probe = FinalTransaction::new();
+        let mut probe = DraftTransaction::new();
         let details = probe.add_issuance_input(
             PartialInput::new(explicit_utxo(0x01, 0, 1, dummy_asset_id(0xBB))),
             IssuanceInput::new_reissuance(100, entropy),
             None,
         );
 
-        let mut ft = FinalTransaction::new();
-        ft.add_input(
+        let mut dt = DraftTransaction::new();
+        dt.add_input(
             PartialInput::new(explicit_utxo(0x02, 0, 1, details.inflation_asset_id)),
             None,
         );
-        ft.add_issuance_input(
+        dt.add_issuance_input(
             PartialInput::new(explicit_utxo(0x03, 0, 50, details.asset_id)),
             IssuanceInput::new_reissuance(100, entropy),
             None,
         );
-        ft.add_input(PartialInput::new(explicit_utxo(0x04, 0, 1000, policy)), None);
+        dt.add_input(PartialInput::new(explicit_utxo(0x04, 0, 1000, policy)), None);
 
-        ft.add_output(PartialOutput::new(Script::new(), 150, details.asset_id));
-        ft.add_output(PartialOutput::new(Script::new(), 1, details.inflation_asset_id));
-        ft.add_output(PartialOutput::new(Script::new(), 1000, policy));
+        dt.add_output(PartialOutput::new(Script::new(), 150, details.asset_id));
+        dt.add_output(PartialOutput::new(Script::new(), 1, details.inflation_asset_id));
+        dt.add_output(PartialOutput::new(Script::new(), 1000, policy));
 
-        assert!(ft.is_balanced().unwrap());
+        assert!(dt.is_balanced().unwrap());
     }
 
     #[test]
     fn confidential_input_amounts_are_counted() {
         let policy = dummy_asset_id(0xAA);
 
-        let mut ft = FinalTransaction::new();
-        ft.add_input(PartialInput::new(confidential_utxo(0x01, 0, policy, 5000)), None);
-        ft.add_output(PartialOutput::new(Script::new(), 5000, policy));
+        let mut dt = DraftTransaction::new();
+        dt.add_input(PartialInput::new(confidential_utxo(0x01, 0, policy, 5000)), None);
+        dt.add_output(PartialOutput::new(Script::new(), 5000, policy));
 
-        assert!(ft.is_balanced().unwrap());
+        assert!(dt.is_balanced().unwrap());
     }
 
     #[test]
     fn balanced_transfer_single_asset_with_metadata_output() {
         let policy = dummy_asset_id(0xAA);
 
-        let mut ft = FinalTransaction::new();
-        ft.add_input(PartialInput::new(explicit_utxo(0x01, 0, 5000, policy)), None);
-        ft.add_output(PartialOutput::new(Script::new(), 4000, policy));
-        ft.add_output(PartialOutput::new(Script::new(), 1000, policy));
-        ft.add_output(PartialOutput::new_metadata("burn".as_bytes()));
+        let mut dt = DraftTransaction::new();
+        dt.add_input(PartialInput::new(explicit_utxo(0x01, 0, 5000, policy)), None);
+        dt.add_output(PartialOutput::new(Script::new(), 4000, policy));
+        dt.add_output(PartialOutput::new(Script::new(), 1000, policy));
+        dt.add_output(PartialOutput::new_metadata("burn".as_bytes()));
 
-        assert!(ft.is_balanced().unwrap());
+        assert!(dt.is_balanced().unwrap());
     }
 
     #[test]
     fn amounts_beyond_i64_do_not_wrap() {
         let policy = dummy_asset_id(0xAA);
         let network = ElementsNetwork::ElementsRegtest { policy_asset: policy };
-        let mut ft = FinalTransaction::new();
+        let mut dt = DraftTransaction::new();
 
-        ft.add_input(PartialInput::new(explicit_utxo(0x01, 0, 100_000, policy)), None);
-        ft.add_output(PartialOutput::new(Script::new(), u64::MAX, policy));
+        dt.add_input(PartialInput::new(explicit_utxo(0x01, 0, 100_000, policy)), None);
+        dt.add_output(PartialOutput::new(Script::new(), u64::MAX, policy));
 
         assert_eq!(
-            ft.calculate_fee_delta(&network),
-            Err(FinalTransactionError::AmountOverflow)
+            dt.calculate_fee_delta(&network),
+            Err(DraftTransactionError::AmountOverflow)
         );
-        assert_eq!(ft.is_balanced(), Ok(false));
+        assert_eq!(dt.is_balanced(), Ok(false));
     }
 
     #[test]
@@ -998,7 +998,7 @@ mod tests {
         let entropy = [0x42; 32];
         let token = AssetId::reissuance_token_from_entropy(AssetEntropy::from_byte_array(entropy), false);
 
-        let mut tx = FinalTransaction::new();
+        let mut tx = DraftTransaction::new();
         tx.add_issuance_input(
             PartialInput::new(explicit_utxo(1, 0, 1, token)),
             IssuanceInput::new_reissuance(5_000, entropy),
@@ -1007,7 +1007,7 @@ mod tests {
 
         assert!(matches!(
             tx.extract_pset(),
-            Err(FinalTransactionError::UnblindedReissuanceToken { input_index: 0 })
+            Err(DraftTransactionError::UnblindedReissuanceToken { input_index: 0 })
         ));
     }
 
@@ -1015,7 +1015,7 @@ mod tests {
     fn token_only_issuance_is_allowed_and_empty_issuance_is_rejected() {
         let policy = dummy_asset_id(0xAA);
         let issuance = |issuance_amount, inflation_amount| {
-            let mut tx = FinalTransaction::new();
+            let mut tx = DraftTransaction::new();
             tx.add_issuance_input(
                 PartialInput::new(explicit_utxo(1, 0, 1000, policy)),
                 IssuanceInput::new_issuance(issuance_amount, inflation_amount, [0x42; 32]),
@@ -1031,7 +1031,7 @@ mod tests {
         assert_eq!(pst.inputs()[0].issuance_inflation_keys, Some(1));
         assert!(matches!(
             issuance(0, 0),
-            Err(FinalTransactionError::EmptyIssuance { input_index: 0 })
+            Err(DraftTransactionError::EmptyIssuance { input_index: 0 })
         ));
     }
 
@@ -1059,7 +1059,7 @@ mod tests {
             secrets: Some(expected_secrets),
         });
 
-        let mut tx = FinalTransaction::new();
+        let mut tx = DraftTransaction::new();
         tx.add_issuance_input(input, IssuanceInput::new_reissuance(5_000, entropy), None);
 
         let (pst, secrets) = tx.extract_pset().unwrap();

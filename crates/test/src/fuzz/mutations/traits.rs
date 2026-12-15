@@ -1,4 +1,4 @@
-use smplx_sdk::transaction::FinalTransaction;
+use smplx_sdk::transaction::DraftTransaction;
 
 use crate::fuzz::target::FuzzTarget;
 
@@ -12,7 +12,7 @@ pub trait MutationTrait<T: FuzzTarget>: Sized {
     fn draws(mutations: &Mutations) -> Vec<TargetDraw<T, Self>>;
 
     /// Applies the mutation. Returns `false` when it doesn't fit `transaction`.
-    fn apply(&self, transaction: &mut FinalTransaction<T>) -> bool;
+    fn apply(&self, transaction: &mut DraftTransaction<T>) -> bool;
 
     /// The kind, as counted in the run summary.
     fn kind(&self) -> &'static str;

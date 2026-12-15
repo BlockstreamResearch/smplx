@@ -8,11 +8,11 @@
 
 /// The classes for Bitcoin.
 pub mod bitcoin;
+mod draft_transaction;
 /// The classes for Elements and Liquid.
 pub mod elements;
 mod program;
 mod signed_transaction;
-mod transaction_builder;
 mod version;
 mod wallet;
 

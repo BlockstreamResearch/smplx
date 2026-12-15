@@ -1,6 +1,6 @@
 use std::fmt::{Display, Formatter, Result as FmtResult};
 
-use smplx_sdk::transaction::{FinalTransaction, LockTimeTrait, PartialInputTrait, PartialOutputTrait, SequenceTrait};
+use smplx_sdk::transaction::{DraftTransaction, LockTimeTrait, PartialInputTrait, PartialOutputTrait, SequenceTrait};
 
 use crate::execution::SetupError;
 use crate::fuzz::target::FuzzTarget;
@@ -46,7 +46,7 @@ pub enum Mutation<T: FuzzTarget> {
 impl<T: FuzzTarget> Mutation<T> {
     /// # Errors
     /// Returns a [`SetupError`] when the mutation does not fit `transaction`.
-    pub(crate) fn apply(&self, transaction: &mut FinalTransaction<T>) -> Result<(), SetupError> {
+    pub(crate) fn apply(&self, transaction: &mut DraftTransaction<T>) -> Result<(), SetupError> {
         let unfit = || SetupError::Engine(format!("`{self}` does not fit the transaction"));
 
         match self {

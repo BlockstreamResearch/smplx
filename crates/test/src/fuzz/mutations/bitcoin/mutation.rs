@@ -7,7 +7,7 @@ use rand::RngExt;
 use simplicityhl::simplicity::bitcoin::hashes::Hash;
 use simplicityhl::simplicity::bitcoin::{OutPoint, ScriptBuf, Txid};
 
-use smplx_sdk::bitcoin::{Bitcoin, FinalTransaction, PartialInput, PartialOutput, Utxo};
+use smplx_sdk::bitcoin::{Bitcoin, DraftTransaction, PartialInput, PartialOutput, Utxo};
 
 use crate::fuzz::mutations::DrawContext;
 use crate::fuzz::target::FuzzTarget;
@@ -40,7 +40,7 @@ pub enum BitcoinMutation {
 
 impl BitcoinMutation {
     /// Applies the mutation. Returns `false` when it doesn't fit `transaction`.
-    pub(super) fn apply(&self, transaction: &mut FinalTransaction) -> bool {
+    pub(super) fn apply(&self, transaction: &mut DraftTransaction) -> bool {
         match *self {
             Self::TransferToFee { from, amount } => {
                 let Some(output) = transaction.outputs_mut().get_mut(from) else {
@@ -141,7 +141,7 @@ mod tests {
 
     #[test]
     fn single_output_gets_amount_mutations() {
-        let mut transaction = FinalTransaction::new();
+        let mut transaction = DraftTransaction::new();
 
         transaction.add_input(
             PartialInput::new(Utxo::new(OutPoint::null(), ScriptBuf::new(), 1000)),
@@ -165,7 +165,7 @@ mod tests {
 
     #[test]
     fn zero_sat_output_gets_the_fee() {
-        let mut transaction = FinalTransaction::new();
+        let mut transaction = DraftTransaction::new();
 
         transaction.add_input(
             PartialInput::new(Utxo::new(OutPoint::null(), ScriptBuf::new(), 1000)),

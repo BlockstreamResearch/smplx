@@ -1,4 +1,4 @@
-use smplx_sdk::bitcoin::{Bitcoin, FinalTransaction};
+use smplx_sdk::bitcoin::{Bitcoin, DraftTransaction};
 
 use crate::fuzz::mutations::{MutationTrait, Mutations, TargetDraw};
 
@@ -20,7 +20,7 @@ impl MutationTrait<Bitcoin> for BitcoinMutation {
         draws
     }
 
-    fn apply(&self, transaction: &mut FinalTransaction) -> bool {
+    fn apply(&self, transaction: &mut DraftTransaction) -> bool {
         Self::apply(self, transaction)
     }
 

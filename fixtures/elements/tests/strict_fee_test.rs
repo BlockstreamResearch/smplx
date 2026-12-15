@@ -1,6 +1,6 @@
 use simplex::constants::DUMMY_SIGNATURE;
 use simplex::elements::{
-    FinalTransaction, PartialInput, PartialOutput, Program, ProgramInput, Script, TestContext, Utxo, Wallet,
+    DraftTransaction, PartialInput, PartialOutput, Program, ProgramInput, Script, TestContext, Utxo, Wallet,
 };
 use simplex::simplicityhl::WitnessValues;
 use simplex::simplicityhl::elements::secp256k1_zkp::SECP256K1;
@@ -31,9 +31,9 @@ fn spend_at_strict_fee(
 
     let utxo = lock(context, &script, blinded)?;
     let spend = |fee: u64| {
-        let mut ft = FinalTransaction::new();
+        let mut dt = DraftTransaction::new();
 
-        ft.add_program_input(
+        dt.add_program_input(
             PartialInput::new(utxo.clone()),
             ProgramInput::new(Box::new(program.clone()), witness.clone()),
             Some(signature.clone()),
@@ -44,13 +44,13 @@ fn spend_at_strict_fee(
             context.get_network().policy_asset(),
         );
 
-        ft.add_output(if blinded {
+        dt.add_output(if blinded {
             output.with_blinding_key(wallet.get_blinding_public_key())
         } else {
             output
         });
 
-        ft
+        dt
     };
 
     let fee = Wallet::estimate_strict_fee(&spend(0), context.get_network(), FEE_RATE)?;
@@ -74,14 +74,14 @@ fn spend_at_strict_fee(
 fn lock(context: &TestContext, script: &Script, blinded: bool) -> anyhow::Result<Utxo> {
     let wallet = context.get_default_wallet();
     let output = PartialOutput::new(script.clone(), LOCKED, context.get_network().policy_asset());
-    let mut ft = FinalTransaction::new();
+    let mut dt = DraftTransaction::new();
 
-    ft.add_output(if blinded {
+    dt.add_output(if blinded {
         output.with_blinding_key(wallet.get_blinding_public_key())
     } else {
         output
     });
-    wallet.broadcast(&ft)?;
+    wallet.broadcast(&dt)?;
 
     let mut utxo = context.get_default_provider().fetch_scripthash_utxos(script)?[0].clone();
 

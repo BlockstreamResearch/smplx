@@ -1,4 +1,4 @@
-use simplex::elements::{FinalTransaction, PartialInput, ProgramInput, TestContext};
+use simplex::elements::{DraftTransaction, PartialInput, ProgramInput, TestContext};
 
 use simplex_fixtures::artifacts::pruning::PruningProgram;
 use simplex_fixtures::artifacts::pruning::derived_pruning::{PruningArguments, PruningWitness};
@@ -17,15 +17,15 @@ fn node_accepts_a_spend_with_a_pruned_branch(context: TestContext) -> anyhow::Re
         b: 0,
         is_zero: true,
     };
-    let mut ft = FinalTransaction::new();
+    let mut dt = DraftTransaction::new();
 
-    ft.add_program_input(
+    dt.add_program_input(
         PartialInput::new(utxo),
         ProgramInput::new(Box::new(program.as_ref().clone()), witness),
         None,
     );
 
-    wallet.broadcast(&ft)?;
+    wallet.broadcast(&dt)?;
 
     Ok(())
 }

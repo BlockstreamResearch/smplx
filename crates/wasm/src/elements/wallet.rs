@@ -7,8 +7,8 @@ use wasm_bindgen::prelude::*;
 use crate::signed_transaction::SignedTransaction;
 use crate::wallet::GenericWallet;
 
+use super::draft_transaction::DraftTransaction;
 use super::network::network_from_str;
-use super::transaction_builder::TransactionBuilder;
 
 /// A wallet that understands how to work with Simplicity on Elements.
 #[wasm_bindgen(js_namespace = elements)]
@@ -77,8 +77,8 @@ impl Wallet {
     /// # Errors
     /// Returns an error if the transaction cannot be completed or a program rejects the spend.
     #[wasm_bindgen(js_name = estimateStrict)]
-    pub fn estimate_strict(&self, builder: &TransactionBuilder, fee_rate: f32) -> Result<u64, JsError> {
-        self.inner.estimate_strict(&builder.inner, fee_rate)
+    pub fn estimate_strict(&self, dt: &DraftTransaction, fee_rate: f32) -> Result<u64, JsError> {
+        self.inner.estimate_strict(&dt.inner, fee_rate)
     }
 
     /// Blinds, signs and finalizes an assembled transaction, adding a change output and a fee
@@ -87,8 +87,8 @@ impl Wallet {
     /// # Errors
     /// Returns an error if the transaction cannot be balanced, blinded, signed or finalized.
     #[wasm_bindgen(js_name = finalizeStrict)]
-    pub fn finalize_strict(&self, builder: &TransactionBuilder, fee_rate: f32) -> Result<SignedTransaction, JsError> {
-        let (transaction, fee_sats) = self.inner.finalize_strict(&builder.inner, fee_rate)?;
+    pub fn finalize_strict(&self, dt: &DraftTransaction, fee_rate: f32) -> Result<SignedTransaction, JsError> {
+        let (transaction, fee_sats) = self.inner.finalize_strict(&dt.inner, fee_rate)?;
 
         Ok(Self::signed(&transaction, fee_sats))
     }
@@ -103,12 +103,8 @@ impl Wallet {
     /// Returns an error if the surplus is below that fee, or if the transaction cannot be
     /// balanced, blinded, signed or finalized.
     #[wasm_bindgen(js_name = finalizeStrictFee)]
-    pub fn finalize_strict_fee(
-        &self,
-        builder: &TransactionBuilder,
-        fee_rate: f32,
-    ) -> Result<SignedTransaction, JsError> {
-        let (transaction, fee_sats) = self.inner.finalize_strict_fee(&builder.inner, fee_rate)?;
+    pub fn finalize_strict_fee(&self, dt: &DraftTransaction, fee_rate: f32) -> Result<SignedTransaction, JsError> {
+        let (transaction, fee_sats) = self.inner.finalize_strict_fee(&dt.inner, fee_rate)?;
 
         Ok(Self::signed(&transaction, fee_sats))
     }
@@ -124,8 +120,8 @@ impl Wallet {
     /// Returns an error if the network name is unknown, an input's amount is unknown, an input is
     /// spent twice, a confidential input has no blinded output, or a program rejects the spend.
     #[wasm_bindgen(js_name = estimateStrictFee)]
-    pub fn estimate_strict_fee(builder: &TransactionBuilder, network: &str, fee_rate: f32) -> Result<u64, JsError> {
-        GenericWallet::estimate_strict_fee(&builder.inner, &network_from_str(network)?, fee_rate)
+    pub fn estimate_strict_fee(dt: &DraftTransaction, network: &str, fee_rate: f32) -> Result<u64, JsError> {
+        GenericWallet::estimate_strict_fee(&dt.inner, &network_from_str(network)?, fee_rate)
     }
 
     fn signed(transaction: &Transaction, fee_sats: u64) -> SignedTransaction {

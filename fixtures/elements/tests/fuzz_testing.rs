@@ -1,4 +1,4 @@
-use simplex::elements::{FinalTransaction, FuzzMode, PartialInput, ProgramInput, Scenario, TestContext};
+use simplex::elements::{DraftTransaction, FuzzMode, PartialInput, ProgramInput, Scenario, TestContext};
 
 use simplex::fuzz::Expect;
 use simplex::transaction::ProgramSignature;
@@ -45,7 +45,7 @@ fn signed_witness_is_accepted(test_context: TestContext<FuzzMode>) -> anyhow::Re
 
     let public_key = wallet.get_schnorr_public_key().serialize();
 
-    let mut transaction = FinalTransaction::new();
+    let mut transaction = DraftTransaction::new();
     transaction.add_program_input(
         PartialInput::default(),
         ProgramInput::new(
@@ -71,7 +71,7 @@ fn signed_witness_is_accepted(test_context: TestContext<FuzzMode>) -> anyhow::Re
 fn nested_sig_spends_through_its_hot_path(test_context: TestContext<FuzzMode>) -> anyhow::Result<()> {
     let public_key = test_context.get_default_wallet().get_schnorr_public_key().serialize();
 
-    let mut transaction = FinalTransaction::new();
+    let mut transaction = DraftTransaction::new();
     transaction.add_program_input(
         PartialInput::default(),
         ProgramInput::new(
