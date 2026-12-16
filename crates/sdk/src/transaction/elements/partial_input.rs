@@ -1,3 +1,5 @@
+use std::fmt::{Debug, Formatter};
+
 use elements_miniscript::bitcoin::bip32::DerivationPath;
 
 use simplicityhl::elements::confidential::{self, AssetBlindingFactor, ValueBlindingFactor};
@@ -12,7 +14,9 @@ use super::Utxo;
 /// The output an input spends, with the input's own sequence and signing key.
 ///
 /// Create one from a [`Utxo`] with [`PartialInput::new`].
-#[derive(Debug, Clone)]
+///
+/// `Debug` doesn't print the secrets.
+#[derive(Clone)]
 pub struct PartialInput {
     /// The outpoint of the UTXO being spent.
     pub outpoint: OutPoint,
@@ -32,6 +36,18 @@ pub struct PartialInput {
     /// A wallet whose UTXOs sit at different derivation indices must set this on each input, or
     /// the wallet signs with the wrong key.
     pub derivation_path: Option<DerivationPath>,
+}
+
+impl Debug for PartialInput {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PartialInput")
+            .field("outpoint", &self.outpoint)
+            .field("witness_utxo", &self.witness_utxo)
+            .field("sequence", &self.sequence)
+            .field("secrets", &self.secrets.as_ref().map(|_| "<redacted>"))
+            .field("derivation_path", &self.derivation_path)
+            .finish()
+    }
 }
 
 impl Default for PartialInput {
@@ -224,5 +240,22 @@ mod tests {
             ),
             Err(PartialInputError::AmountMismatch(OutPoint::default()))
         );
+    }
+
+    #[test]
+    fn debug_redacts_the_secrets() {
+        let asset_bf = AssetBlindingFactor::new(&mut thread_rng());
+        let value_bf = ValueBlindingFactor::new(&mut thread_rng());
+        let utxo = Utxo {
+            outpoint: OutPoint::default(),
+            txout: TxOut::default(),
+            secrets: Some(TxOutSecrets::new(AssetId::default(), asset_bf, 1000, value_bf)),
+        };
+
+        for printed in [format!("{utxo:?}"), format!("{:?}", PartialInput::new(utxo.clone()))] {
+            assert!(printed.contains("secrets: Some(\"<redacted>\")"), "{printed}");
+            assert!(!printed.contains(&asset_bf.to_string()), "{printed}");
+            assert!(!printed.contains(&value_bf.to_string()), "{printed}");
+        }
     }
 }

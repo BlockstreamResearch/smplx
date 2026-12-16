@@ -2,7 +2,7 @@ use crate::program::ProgramError;
 use crate::provider::ProviderError;
 use crate::signer::SignerError;
 use crate::transaction::error::ProgramInputError;
-use crate::transaction::{DraftTransactionError, PartialInputError, UtxoError, WitnessWrappingError};
+use crate::transaction::{DraftTransactionError, ExternalWitness, PartialInputError, UtxoError, WitnessWrappingError};
 
 /// Errors from a [`Wallet`](super::Wallet).
 ///
@@ -104,13 +104,28 @@ pub enum WalletError {
     #[error("Input {0} has no external witness")]
     NotExternalInput(usize),
 
-    /// The final witness stack of an external input, padding included, is above its bound.
-    #[error("The witness stack of input {input_index} is {stack_bytes} bytes, above its bound of {max_stack_bytes}")]
+    /// The witness stack of an external input, padding included, is above its bound.
+    ///
+    /// The `prepare*` methods check the parts of the stack that don't depend on the witness, the
+    /// CMR and the control block, before signing. `finalize_prepared` checks the full stack.
+    #[error("The witness stack of input {input_index} needs {stack_bytes} bytes, above its bound of {max_stack_bytes}")]
     ExternalStackTooLarge {
         /// The index of the external input.
         input_index: usize,
-        /// The serialized size of the final witness stack.
+        /// The serialized size of the stack: of its fixed parts in `prepare*` and of the full stack in `finalize_prepared`.
         stack_bytes: usize,
+        /// The bound the input's external witness sets.
+        max_stack_bytes: usize,
+    },
+
+    /// The bound of an external input is above [`ExternalWitness::MAX_STACK_BYTES`].
+    #[error(
+        "The witness stack bound of input {input_index} is {max_stack_bytes} bytes, above the {} a standard transaction can hold",
+        ExternalWitness::MAX_STACK_BYTES
+    )]
+    ExternalStackBoundTooLarge {
+        /// The index of the external input.
+        input_index: usize,
         /// The bound the input's external witness sets.
         max_stack_bytes: usize,
     },

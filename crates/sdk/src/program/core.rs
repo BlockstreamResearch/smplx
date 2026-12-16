@@ -2,6 +2,7 @@ use std::sync::{Arc, OnceLock};
 
 use dyn_clone::DynClone;
 
+use simplicityhl::elements::encode;
 use simplicityhl::simplicity::bitcoin::XOnlyPublicKey;
 use simplicityhl::simplicity::hashes::hash160;
 use simplicityhl::simplicity::jet::JetEnvironment;
@@ -90,6 +91,13 @@ pub trait ProgramTrait<T: Target>: DynClone + Send + Sync {
         input_index: usize,
         network: &T::Network,
     ) -> Result<Vec<Vec<u8>>, ProgramError>;
+
+    /// The fewest bytes a witness stack of [`ProgramTrait::finalize`] serializes to: the CMR and
+    /// the control block, with an empty Simplicity witness and program.
+    ///
+    /// # Errors
+    /// Returns the errors of compiling the program.
+    fn min_stack_bytes(&self) -> Result<usize, ProgramError>;
 }
 
 /// A `SimplicityHL` program with its arguments, its Taproot internal key, and its storage slots.
@@ -184,6 +192,10 @@ impl<T: Target> ProgramTrait<T> for Program<T> {
 
         self.witness_stack(&pruned)
     }
+
+    fn min_stack_bytes(&self) -> Result<usize, ProgramError> {
+        Ok(encode::serialize(&self.stack(Vec::new(), Vec::new())?).len())
+    }
 }
 
 impl<T: Target, P: ProgramTrait<T>> ProgramTrait<T> for &P {
@@ -217,6 +229,10 @@ impl<T: Target, P: ProgramTrait<T>> ProgramTrait<T> for &P {
         network: &T::Network,
     ) -> Result<Vec<Vec<u8>>, ProgramError> {
         (*self).finalize_unverified(pst, witness, input_index, network)
+    }
+
+    fn min_stack_bytes(&self) -> Result<usize, ProgramError> {
+        (*self).min_stack_bytes()
     }
 }
 
@@ -500,18 +516,28 @@ impl<T: Target> Program<T> {
     /// The witness stack of a spend with `pruned`, fitted to its budget.
     fn witness_stack(&self, pruned: &RedeemNode) -> Result<Vec<Vec<u8>>, ProgramError> {
         let (simplicity_program_bytes, simplicity_witness_bytes) = pruned.to_vec_with_witness();
-        let cmr = pruned.cmr();
-
-        let mut stack = vec![
-            simplicity_witness_bytes,
-            simplicity_program_bytes,
-            cmr.as_ref().to_vec(),
-            T::control_block(self.taproot_spend_info()?, self.cmr()?),
-        ];
+        let mut stack = self.stack(simplicity_witness_bytes, simplicity_program_bytes)?;
 
         fit_budget::<T>(pruned.bounds().cost, &mut stack)?;
 
         Ok(stack)
+    }
+
+    /// `[witness, program, cmr, control_block]`, without padding. Pruning keeps the CMR, so the
+    /// stack takes the unpruned program's.
+    fn stack(
+        &self,
+        simplicity_witness_bytes: Vec<u8>,
+        simplicity_program_bytes: Vec<u8>,
+    ) -> Result<Vec<Vec<u8>>, ProgramError> {
+        let cmr = self.cmr()?;
+
+        Ok(vec![
+            simplicity_witness_bytes,
+            simplicity_program_bytes,
+            cmr.as_ref().to_vec(),
+            T::control_block(self.taproot_spend_info()?, cmr),
+        ])
     }
 
     fn load_with_cmr(&self) -> Result<&(CompiledProgram, Cmr), ProgramError> {

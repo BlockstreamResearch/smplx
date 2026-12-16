@@ -17,7 +17,9 @@ use crate::target::Target;
 #[cfg(feature = "provider")]
 use crate::transaction::traits::UtxoTrait;
 use crate::transaction::traits::{PartialInputTrait, PartialOutputTrait};
-use crate::transaction::{DraftInput, DraftTransaction, PreparedTransaction, ProgramInput, RequiredSignature};
+use crate::transaction::{
+    DraftInput, DraftTransaction, ExternalWitness, PreparedTransaction, ProgramInput, RequiredSignature,
+};
 #[cfg(feature = "provider")]
 use crate::transaction::{NativeSignature, TxReceipt};
 
@@ -87,9 +89,9 @@ const SIGHASH_ALL: u8 = 0x01;
 /// has none. The wallet measures the weight with placeholder signatures, sets the fee for that
 /// weight, pays the rest of the policy-asset surplus as change, and signs. Measuring runs every
 /// program input with its signature checks passing, so a placeholder prunes a program as the real
-/// signature does. A program with an [`ExternalWitness`](crate::transaction::ExternalWitness)
-/// doesn't run. Its witness stack counts as `max_stack_bytes`. `finalize_strict_fee` appends only
-/// a fee output, which pays the whole surplus.
+/// signature does. A program with an [`ExternalWitness`] doesn't run. Its witness stack counts as
+/// `max_stack_bytes`. `finalize_strict_fee` appends only a fee output, which pays the whole
+/// surplus.
 ///
 /// Change below [`Target::MIN_FEE`] (blinded) or the dust limit (explicit) is dropped, and the whole
 /// surplus becomes the fee. The dust limit is 22 sats on Elements and the limit of the change script
@@ -106,21 +108,26 @@ const SIGHASH_ALL: u8 = 0x01;
 ///
 /// # External witnesses
 ///
-/// A program input with an [`ExternalWitness`](crate::transaction::ExternalWitness) has a witness
-/// the caller sets once every `sighash_all` is final, such as a hash-based signature. The
-/// `finalize*` methods and `sign_tx` fail on such an input with
-/// `WalletError::MissingExternalWitness`. Instead:
+/// A program input with an [`ExternalWitness`] has a witness the caller sets once every
+/// `sighash_all` is final, such as a hash-based signature. The `finalize*` methods and `sign_tx`
+/// fail on such an input with `WalletError::MissingExternalWitness`. Instead:
 ///
 /// 1. A `prepare*` method completes the transaction, blinds it on Elements, signs the native
 ///    inputs and finalizes every other program input. It returns a [`PreparedTransaction`].
-/// 2. [`PreparedTransaction::external_inputs`] gives the `sighash_all` of each external input.
-///    The caller signs and sets the witness with [`PreparedTransaction::set_witness`].
+/// 2. [`PreparedTransaction::external_inputs`] gives the `sighash_all` of each external input,
+///    and [`PreparedTransaction::pst`] the PST it commits to, for a signer that recomputes the
+///    hash. The caller signs and sets the witness with [`PreparedTransaction::set_witness`].
 /// 3. [`finalize_prepared`](Wallet::finalize_prepared) puts the wallet's signature into each
 ///    external input that has a [`ProgramSignature`](crate::transaction::ProgramSignature), runs
 ///    the external programs and returns the transaction.
 ///
 /// The estimates count an external witness stack at its bound, so an estimate returns the fee the
 /// `prepare*` counterpart sets.
+///
+/// Before handing out any `sighash_all`, the `prepare*` methods refuse a bound above
+/// [`ExternalWitness::MAX_STACK_BYTES`] or below the parts of the stack that don't depend on the
+/// witness. `finalize_prepared` checks the full stack, after the caller signs. Preparing again
+/// gives a new `sighash_all`.
 pub struct Wallet<T: Target> {
     pub(super) signer: Signer<T>,
     #[cfg(feature = "provider")]
@@ -240,7 +247,10 @@ impl<T: Target> Wallet<T> {
     /// external witness. See [`PreparedTransaction`].
     ///
     /// # Errors
-    /// Returns the errors of [`Wallet::finalize`], except those of the external programs.
+    /// - The errors of [`Wallet::finalize`], except those of the external programs.
+    /// - `WalletError::ExternalStackBoundTooLarge` if the bound of an external input is above
+    ///   [`ExternalWitness::MAX_STACK_BYTES`], or `WalletError::ExternalStackTooLarge` if it is
+    ///   below the parts of the stack that don't depend on the witness.
     #[cfg(feature = "provider")]
     pub fn prepare(&self, dt: &DraftTransaction<T>) -> Result<PreparedTransaction<T>, WalletError> {
         let _logs = ProgramLogger::flush_on_drop();
@@ -297,7 +307,10 @@ impl<T: Target> Wallet<T> {
     /// each external witness. See [`PreparedTransaction`].
     ///
     /// # Errors
-    /// Returns the errors of [`Wallet::finalize_strict`], except those of the external programs.
+    /// - The errors of [`Wallet::finalize_strict`], except those of the external programs.
+    /// - `WalletError::ExternalStackBoundTooLarge` if the bound of an external input is above
+    ///   [`ExternalWitness::MAX_STACK_BYTES`], or `WalletError::ExternalStackTooLarge` if it is
+    ///   below the parts of the stack that don't depend on the witness.
     pub fn prepare_strict(
         &self,
         dt: &DraftTransaction<T>,
@@ -329,8 +342,9 @@ impl<T: Target> Wallet<T> {
     /// # Errors
     /// Returns `WalletError::InvalidFeeRate`, `PartialInput`, `DraftTransaction`,
     /// `ConfidentialInputWithoutBlindedOutput`, `Unbalanced`, `NoOutputs` or `TransactionTooSmall`
-    /// as [`Wallet::finalize_strict`] does, and `ProgramError::ProgramExecution` if a program
-    /// rejects the spend.
+    /// as [`Wallet::finalize_strict`] does, `ProgramError::ProgramExecution` if a program rejects
+    /// the spend, and `WalletError::ExternalStackBoundTooLarge` if the bound of an external input
+    /// is above [`ExternalWitness::MAX_STACK_BYTES`].
     pub fn estimate_strict(&self, dt: &DraftTransaction<T>, fee_rate: f32) -> Result<u64, WalletError> {
         let _logs = ProgramLogger::flush_on_drop();
 
@@ -364,8 +378,10 @@ impl<T: Target> Wallet<T> {
     /// set each external witness. See [`PreparedTransaction`].
     ///
     /// # Errors
-    /// Returns the errors of [`Wallet::finalize_strict_fee`], except those of the external
-    /// programs.
+    /// - The errors of [`Wallet::finalize_strict_fee`], except those of the external programs.
+    /// - `WalletError::ExternalStackBoundTooLarge` if the bound of an external input is above
+    ///   [`ExternalWitness::MAX_STACK_BYTES`], or `WalletError::ExternalStackTooLarge` if it is
+    ///   below the parts of the stack that don't depend on the witness.
     pub fn prepare_strict_fee(
         &self,
         dt: &DraftTransaction<T>,
@@ -397,8 +413,9 @@ impl<T: Target> Wallet<T> {
     /// Returns `WalletError::SingleBlindedOutput` as [`Wallet::finalize_strict_fee`] does,
     /// `WalletError::InvalidFeeRate`, `PartialInput`, `DraftTransaction`,
     /// `ConfidentialInputWithoutBlindedOutput`, `NoOutputs` or `TransactionTooSmall` as
-    /// [`Wallet::finalize_strict`] does, and `ProgramError::ProgramExecution` if a program rejects
-    /// the spend.
+    /// [`Wallet::finalize_strict`] does, `ProgramError::ProgramExecution` if a program rejects the
+    /// spend, and `WalletError::ExternalStackBoundTooLarge` if the bound of an external input is
+    /// above [`ExternalWitness::MAX_STACK_BYTES`].
     pub fn estimate_strict_fee(
         dt: &DraftTransaction<T>,
         network: &T::Network,
@@ -745,7 +762,19 @@ impl<T: Target> Wallet<T> {
                 continue;
             };
 
-            if program_input.external_witness.is_some() {
+            if let Some(external_witness) = program_input.external_witness {
+                Self::check_stack_bound(external_witness, index)?;
+
+                let min_stack_bytes = program_input.program.min_stack_bytes()?;
+
+                if min_stack_bytes > external_witness.max_stack_bytes() {
+                    return Err(WalletError::ExternalStackTooLarge {
+                        input_index: index,
+                        stack_bytes: min_stack_bytes,
+                        max_stack_bytes: external_witness.max_stack_bytes(),
+                    });
+                }
+
                 let env = program_input
                     .program
                     .get_env(&pst, index, self.get_network())
@@ -839,6 +868,8 @@ impl<T: Target> Wallet<T> {
         for (index, input) in dt.inputs().iter().enumerate() {
             let stack = if let Some(program_input) = &input.program_input {
                 if let Some(external_witness) = program_input.external_witness {
+                    Self::check_stack_bound(external_witness, index)?;
+
                     // The caller's witness doesn't exist yet, so only check that the program spends the input
                     program_input
                         .program
@@ -872,6 +903,18 @@ impl<T: Target> Wallet<T> {
             T::fee_weight(&T::extract_tx(&pst)?),
             fee_rate,
         ))
+    }
+
+    /// Refuses a bound above [`ExternalWitness::MAX_STACK_BYTES`], so no larger placeholder is allocated.
+    fn check_stack_bound(external_witness: ExternalWitness, input_index: usize) -> Result<(), WalletError> {
+        if external_witness.max_stack_bytes() > ExternalWitness::MAX_STACK_BYTES {
+            return Err(WalletError::ExternalStackBoundTooLarge {
+                input_index,
+                max_stack_bytes: external_witness.max_stack_bytes(),
+            });
+        }
+
+        Ok(())
     }
 
     /// A fee rate is a finite, non-negative number of sats/kvb.

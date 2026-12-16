@@ -7,9 +7,10 @@
 ### sdk
 
 - Renamed `FinalTransaction`, `FinalInput` and `FinalTransactionError` to `DraftTransaction`, `DraftInput` and `DraftTransactionError`, and `WalletError::FinalTransaction` to `WalletError::DraftTransaction`.
-- Added `ProgramInput::with_external_witness(max_stack_bytes)`. Fee estimates don't run the program and count its witness stack as `max_stack_bytes`.
-- Added `Wallet::prepare`, `prepare_strict` and `prepare_strict_fee`, which return a `PreparedTransaction` with the `sighash_all` of each external input, and `Wallet::finalize_prepared`, which signs and finalizes the transaction once `PreparedTransaction::set_witness` has set every external witness.
+- Added `ProgramInput::with_external_witness(max_stack_bytes)`. Fee estimates don't run the program and count its witness stack as `max_stack_bytes`, which can't exceed `ExternalWitness::MAX_STACK_BYTES`, the 400,000 bytes of the largest standard transaction.
+- Added `Wallet::prepare`, `prepare_strict` and `prepare_strict_fee`, which return a `PreparedTransaction` with the `sighash_all` of each external input and the PST it commits to, and `Wallet::finalize_prepared`, which signs and finalizes the transaction once `PreparedTransaction::set_witness` has set every external witness.
 - Made the `finalize*` methods and `sign_tx` fail with `WalletError::MissingExternalWitness` on an external input.
+- Made `Debug` of the Elements `Utxo` and `PartialInput` print `<redacted>` instead of the unblinding secrets.
 
 ### test
 

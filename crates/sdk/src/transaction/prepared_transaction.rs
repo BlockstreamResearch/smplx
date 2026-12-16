@@ -54,6 +54,14 @@ impl<T: Target> PreparedTransaction<T> {
         self.fee
     }
 
+    /// The PST the external inputs' `sighash_all`s commit to, with every other input finalized.
+    /// Its inputs carry the outputs they spend, so a signer can recompute a `sighash_all` and
+    /// check what it signs.
+    #[must_use]
+    pub const fn pst(&self) -> &T::Pst {
+        &self.pst
+    }
+
     /// Sets the fields of `witness` in the witness of external input `input_index`, keeping the
     /// other fields. Can be called again, for example to fix a field the program rejects.
     ///

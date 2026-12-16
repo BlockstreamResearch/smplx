@@ -119,8 +119,10 @@ impl Wallet {
     /// transaction for the caller to finish with `setWitness` and `finalizePrepared`.
     ///
     /// # Errors
-    /// Returns an error if the transaction cannot be balanced, blinded or signed, or a program
-    /// input without an external witness rejects the spend.
+    /// Returns an error if the transaction cannot be balanced, blinded or signed, a program input
+    /// without an external witness rejects the spend, or the bound `setExternalWitness` gave is
+    /// below the parts of the stack that don't depend on the witness, such as the CMR and the
+    /// control block.
     #[wasm_bindgen(js_name = prepareStrict)]
     pub fn prepare_strict(&self, dt: &DraftTransaction, fee_rate: f32) -> Result<PreparedTransaction, JsError> {
         Ok(PreparedTransaction {

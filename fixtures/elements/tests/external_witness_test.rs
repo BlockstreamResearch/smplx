@@ -10,7 +10,7 @@ use simplex::program::ProgramError;
 use simplex::simplicityhl::simplicity::hashes::sha256;
 use simplex::simplicityhl::value::ValueConstructible;
 use simplex::simplicityhl::{TemplateProgramWitness, Value, WitnessNameToValueMap, WitnessValues};
-use simplex::transaction::ProgramSignature;
+use simplex::transaction::{ExternalWitness, ProgramSignature};
 use simplex::wallet::WalletError;
 
 use simplex_fixtures::artifacts::sighash_digest::SighashDigestProgram;
@@ -251,9 +251,47 @@ fn set_witness_checks_the_input_and_the_types(context: TestContext<UnitMode>) ->
 }
 
 #[simplex::unit]
+fn unusable_bounds_are_refused_before_signing(context: TestContext<UnitMode>) -> anyhow::Result<()> {
+    let wallet = context.get_default_wallet();
+    let network = context.get_network();
+    let program = sighash_digest(wallet);
+    let utxo = unit_utxo(wallet, program.get_script_pubkey(network));
+    let fee = Wallet::estimate_strict_fee(
+        &spend(&program, utxo.clone(), wallet, Some(MAX_STACK_BYTES), false, 0),
+        network,
+        FEE_RATE,
+    )?;
+    let below_fixed_parts = spend(&program, utxo.clone(), wallet, Some(10), false, fee);
+    let above_standard = spend(
+        &program,
+        utxo,
+        wallet,
+        Some(ExternalWitness::MAX_STACK_BYTES + 1),
+        false,
+        fee,
+    );
+
+    assert!(matches!(
+        wallet.prepare_strict_fee(&below_fixed_parts, FEE_RATE),
+        Err(WalletError::ExternalStackTooLarge {
+            input_index: 0,
+            max_stack_bytes: 10,
+            ..
+        })
+    ));
+    assert!(matches!(
+        Wallet::estimate_strict_fee(&above_standard, network, FEE_RATE),
+        Err(WalletError::ExternalStackBoundTooLarge { input_index: 0, .. })
+    ));
+
+    Ok(())
+}
+
+#[simplex::unit]
 fn stack_above_its_bound_is_refused(context: TestContext<UnitMode>) -> anyhow::Result<()> {
     let wallet = context.get_default_wallet();
-    let (_, mut prepared) = prepare_unit_spend(&context, 10)?;
+    // Above the fixed parts of the stack, below the full stack
+    let (_, mut prepared) = prepare_unit_spend(&context, 100)?;
     let digest = sha256::Hash::hash(&prepared.external_inputs()[0].1).to_byte_array();
 
     prepared.set_witness(
@@ -268,7 +306,7 @@ fn stack_above_its_bound_is_refused(context: TestContext<UnitMode>) -> anyhow::R
         wallet.finalize_prepared(&prepared),
         Err(WalletError::ExternalStackTooLarge {
             input_index: 0,
-            max_stack_bytes: 10,
+            max_stack_bytes: 100,
             ..
         })
     ));

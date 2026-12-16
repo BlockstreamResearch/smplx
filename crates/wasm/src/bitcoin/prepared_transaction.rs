@@ -32,6 +32,14 @@ impl PreparedTransaction {
         self.inner.fee()
     }
 
+    /// The PSBT, as base64, that the external inputs' `sighashAll`s commit to, with every other
+    /// input finalized. Its inputs carry the outputs they spend, so a signer can recompute a
+    /// `sighashAll` and check what it signs.
+    #[must_use]
+    pub fn pst(&self) -> String {
+        self.inner.prepared.pst().to_string()
+    }
+
     /// Sets the witness fields in `witness_json` on external input `input_index`, and keeps the
     /// fields it doesn't name. `witness_json` has the `SimplicityHL` `.wit` shape, as in
     /// `addProgramInput`.

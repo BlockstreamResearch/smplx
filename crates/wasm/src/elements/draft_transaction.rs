@@ -95,7 +95,8 @@ impl DraftTransaction {
     /// `max_stack_bytes`.
     ///
     /// # Errors
-    /// Returns an error if input `input_index` isn't a program input.
+    /// Returns an error if input `input_index` isn't a program input, or `max_stack_bytes` is
+    /// above 400,000, the weight of the largest standard transaction.
     #[wasm_bindgen(js_name = setExternalWitness)]
     pub fn set_external_witness(&mut self, input_index: usize, max_stack_bytes: usize) -> Result<(), JsError> {
         self.inner.set_external_witness(input_index, max_stack_bytes)
@@ -661,6 +662,7 @@ mod tests {
     use std::str::FromStr;
 
     use simplicityhl::elements::confidential::{Asset, AssetBlindingFactor, Value, ValueBlindingFactor};
+    use simplicityhl::elements::pset::PartiallySignedTransaction;
     use simplicityhl::elements::secp256k1_zkp::SECP256K1;
     use simplicityhl::elements::{
         AssetBlindingNonce, AssetEntropy, AssetId, ContractHash, OutPoint, Script, Sequence, TxOut, TxOutSecrets, Txid,
@@ -1278,6 +1280,10 @@ mod tests {
 
         assert_eq!(external_inputs.len(), 1);
         assert_eq!(external_inputs[0].index(), 0);
+
+        let pst: PartiallySignedTransaction = prepared.pst().parse().unwrap();
+
+        assert!(pst.inputs()[0].witness_utxo.is_some());
 
         prepared
             .set_witness(0, &digest_witness(&external_inputs[0].sighash_all()))

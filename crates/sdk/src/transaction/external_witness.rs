@@ -11,11 +11,18 @@ pub struct ExternalWitness {
 }
 
 impl ExternalWitness {
+    /// The largest bound the wallet accepts: the weight of the largest standard transaction. Each
+    /// witness byte weighs one unit, so a larger stack can't be relayed.
+    pub const MAX_STACK_BYTES: usize = 400_000;
+
     /// A witness whose final stack serializes to at most `max_stack_bytes`.
     ///
     /// The bound covers the serialized stack with its item count and length prefixes: the
     /// Simplicity witness, the program, the CMR, the control block and, on Bitcoin, any padding.
     /// The control block grows by 32 bytes for each level of the program's Taproot tree.
+    ///
+    /// The wallet refuses a bound above [`ExternalWitness::MAX_STACK_BYTES`], or one below the
+    /// parts of the stack that don't depend on the witness.
     #[must_use]
     pub const fn new(max_stack_bytes: usize) -> Self {
         Self { max_stack_bytes }
