@@ -6,7 +6,7 @@ use simplicityhl::value::ValueConstructible;
 use simplicityhl::{Value, WitnessNameToValueMap, WitnessValues};
 
 use smplx_sdk::target::Target;
-use smplx_sdk::transaction::{FinalTransaction, RequiredSignature, SigMessage};
+use smplx_sdk::transaction::{DraftTransaction, RequiredSignature, SigMessage};
 use smplx_sdk::wallet::Wallet;
 
 use crate::execution::SetupError;
@@ -16,18 +16,14 @@ use crate::execution::SignedTransaction;
 pub(crate) struct AuthCheck<'a, T: Target> {
     wallet: &'a Wallet<T>,
     attacker: &'a Wallet<T>,
-    transaction: &'a FinalTransaction<T>,
+    dt: &'a DraftTransaction<T>,
     signed_inputs: Vec<(usize, &'a str)>,
 }
 
 impl<'a, T: Target> AuthCheck<'a, T> {
     /// `None` when no program input requests a signature. Each signed input comes with its signature's witness name.
-    pub(crate) fn new(
-        wallet: &'a Wallet<T>,
-        attacker: &'a Wallet<T>,
-        transaction: &'a FinalTransaction<T>,
-    ) -> Option<Self> {
-        let signed_inputs: Vec<(usize, &str)> = transaction
+    pub(crate) fn new(wallet: &'a Wallet<T>, attacker: &'a Wallet<T>, dt: &'a DraftTransaction<T>) -> Option<Self> {
+        let signed_inputs: Vec<(usize, &str)> = dt
             .inputs()
             .iter()
             .enumerate()
@@ -41,7 +37,7 @@ impl<'a, T: Target> AuthCheck<'a, T> {
         (!signed_inputs.is_empty()).then_some(Self {
             wallet,
             attacker,
-            transaction,
+            dt,
             signed_inputs,
         })
     }
@@ -73,13 +69,13 @@ impl<'a, T: Target> AuthCheck<'a, T> {
     }
 
     /// The attacker also swaps any key the contract reads from the witness.
-    fn with_attacker_key(&self) -> FinalTransaction<T> {
+    fn with_attacker_key(&self) -> DraftTransaction<T> {
         let own_key = Self::key_value(self.wallet);
         let attacker_key = Self::key_value(self.attacker);
 
-        let mut transaction = self.transaction.clone();
+        let mut dt = self.dt.clone();
 
-        for program_input in transaction
+        for program_input in dt
             .inputs_mut()
             .iter_mut()
             .filter_map(|input| input.program_input.as_mut())
@@ -101,15 +97,15 @@ impl<'a, T: Target> AuthCheck<'a, T> {
             program_input.witness = WitnessValues::from_map(witness);
         }
 
-        transaction
+        dt
     }
 
     /// Each signed input signs what it would sign for a transaction with a different sighash.
-    fn replayed(&self) -> FinalTransaction<T> {
-        let mut transaction = self.transaction.clone();
+    fn replayed(&self) -> DraftTransaction<T> {
+        let mut dt = self.dt.clone();
 
         for &(index, _) in &self.signed_inputs {
-            let input = &mut transaction.inputs_mut()[index];
+            let input = &mut dt.inputs_mut()[index];
 
             let RequiredSignature::Program(signature) = &input.required_sig else {
                 continue;
@@ -123,11 +119,11 @@ impl<'a, T: Target> AuthCheck<'a, T> {
             input.required_sig = RequiredSignature::Program(signature.clone().with_message(other_message));
         }
 
-        transaction
+        dt
     }
 
-    fn accepted_inputs(&self, wallet: &Wallet<T>, transaction: &FinalTransaction<T>) -> Result<Vec<usize>, SetupError> {
-        let signed = SignedTransaction::new(wallet, transaction)?;
+    fn accepted_inputs(&self, wallet: &Wallet<T>, dt: &DraftTransaction<T>) -> Result<Vec<usize>, SetupError> {
+        let signed = SignedTransaction::new(wallet, dt)?;
         let mut accepted = Vec::new();
 
         for &(index, _) in &self.signed_inputs {
@@ -188,17 +184,17 @@ mod tests {
             let mut utxo = Utxo::default();
             utxo.txout.script_pubkey = program.get_script_pubkey(wallet.get_network());
 
-            let mut transaction = FinalTransaction::new();
-            transaction.add_program_input(
+            let mut dt = DraftTransaction::new();
+            dt.add_program_input(
                 PartialInput::new(utxo),
                 ProgramInput::new(Box::new(program), witness),
                 self.required_sig,
             );
 
-            let check = AuthCheck::new(&wallet, &attacker, &transaction).unwrap();
+            let check = AuthCheck::new(&wallet, &attacker, &dt).unwrap();
 
             assert_eq!(
-                check.accepted_inputs(&wallet, &transaction).unwrap(),
+                check.accepted_inputs(&wallet, &dt).unwrap(),
                 vec![0],
                 "the honest spend must be accepted"
             );

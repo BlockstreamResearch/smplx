@@ -1,3 +1,5 @@
+use std::fmt::{Debug, Formatter};
+
 use simplicityhl::elements::{AssetId, OutPoint, Script, TxOut, TxOutSecrets};
 
 use crate::transaction::UtxoError;
@@ -7,7 +9,9 @@ use crate::transaction::UtxoError;
 ///
 /// `Utxo::default()` is a zero-value explicit output of the all-zero asset, locked by an empty
 /// script, at the null outpoint.
-#[derive(Debug, Clone)]
+///
+/// `Debug` doesn't print the secrets.
+#[derive(Clone)]
 pub struct Utxo {
     /// Where the output is: the transaction that created it and its index there.
     pub outpoint: OutPoint,
@@ -17,6 +21,16 @@ pub struct Utxo {
     /// unblinded. `None` for an explicit output and for a confidential one that hasn't been
     /// unblinded.
     pub secrets: Option<TxOutSecrets>,
+}
+
+impl Debug for Utxo {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Utxo")
+            .field("outpoint", &self.outpoint)
+            .field("txout", &self.txout)
+            .field("secrets", &self.secrets.as_ref().map(|_| "<redacted>"))
+            .finish()
+    }
 }
 
 impl Default for Utxo {

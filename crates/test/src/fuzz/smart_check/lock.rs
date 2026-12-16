@@ -1,5 +1,5 @@
 use smplx_sdk::target::Target;
-use smplx_sdk::transaction::{AddressTrait, FinalTransaction, PartialOutputTrait};
+use smplx_sdk::transaction::{AddressTrait, DraftTransaction, PartialOutputTrait};
 use smplx_sdk::wallet::Wallet;
 
 use crate::execution::SetupError;
@@ -9,7 +9,7 @@ use crate::execution::SignedTransaction;
 pub(crate) struct LockCheck<'a, T: Target> {
     wallet: &'a Wallet<T>,
     attacker: &'a Wallet<T>,
-    transaction: &'a FinalTransaction<T>,
+    dt: &'a DraftTransaction<T>,
     locked_outputs: Vec<(usize, &'a str)>,
 }
 
@@ -18,13 +18,13 @@ impl<'a, T: Target> LockCheck<'a, T> {
     pub(crate) fn new(
         wallet: &'a Wallet<T>,
         attacker: &'a Wallet<T>,
-        transaction: &'a FinalTransaction<T>,
+        dt: &'a DraftTransaction<T>,
         locked_outputs: Vec<(usize, &'a str)>,
     ) -> Option<Self> {
         (!locked_outputs.is_empty()).then_some(Self {
             wallet,
             attacker,
-            transaction,
+            dt,
             locked_outputs,
         })
     }
@@ -46,15 +46,15 @@ impl<'a, T: Target> LockCheck<'a, T> {
         Ok(bypasses)
     }
 
-    fn redirected(&self, index: usize, script: &T::Script) -> FinalTransaction<T> {
-        let mut transaction = self.transaction.clone();
-        *transaction.outputs_mut()[index].script_pubkey_mut() = script.clone();
+    fn redirected(&self, index: usize, script: &T::Script) -> DraftTransaction<T> {
+        let mut dt = self.dt.clone();
+        *dt.outputs_mut()[index].script_pubkey_mut() = script.clone();
 
-        transaction
+        dt
     }
 
     /// Signatures are redone, so a valid signature cannot hide a missing output check.
-    fn accepts(&self, transaction: &FinalTransaction<T>) -> Result<bool, SetupError> {
-        SignedTransaction::new(self.wallet, transaction)?.accepts_all()
+    fn accepts(&self, dt: &DraftTransaction<T>) -> Result<bool, SetupError> {
+        SignedTransaction::new(self.wallet, dt)?.accepts_all()
     }
 }

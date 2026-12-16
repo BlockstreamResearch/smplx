@@ -4,38 +4,38 @@ use simplicityhl::elements::{Script, Transaction, Witness};
 use crate::provider::elements::ElementsNetwork;
 use crate::target::Elements;
 use crate::transaction::hooks::{PartialInputHooks, PartialOutputHooks, TransactionHooks};
-use crate::transaction::{FinalTransaction, FinalTransactionError, PartialInputError};
+use crate::transaction::{DraftTransaction, DraftTransactionError, PartialInputError};
 
 use super::{PartialInput, PartialOutput};
 
 impl TransactionHooks for Elements {
-    fn is_balanced(tx: &FinalTransaction<Elements>) -> Result<bool, FinalTransactionError> {
-        tx.balances_every_asset()
+    fn is_balanced(dt: &DraftTransaction<Elements>) -> Result<bool, DraftTransactionError> {
+        dt.balances_every_asset()
     }
 
-    fn check_inputs(tx: &FinalTransaction<Elements>) -> Result<(), PartialInputError> {
-        tx.check_inputs_assets_and_amounts()
+    fn check_inputs(dt: &DraftTransaction<Elements>) -> Result<(), PartialInputError> {
+        dt.check_inputs_assets_and_amounts()
     }
 
-    fn add_fee_output(tx: &mut FinalTransaction<Elements>, amount: u64, network: &ElementsNetwork) {
-        tx.add_output(PartialOutput::new(Script::new(), amount, network.policy_asset()));
+    fn add_fee_output(dt: &mut DraftTransaction<Elements>, amount: u64, network: &ElementsNetwork) {
+        dt.add_output(PartialOutput::new(Script::new(), amount, network.policy_asset()));
     }
 
-    fn set_fee(tx: &mut FinalTransaction<Elements>, fee: u64) {
-        if let Some(fee_output) = tx.outputs.last_mut() {
+    fn set_fee(dt: &mut DraftTransaction<Elements>, fee: u64) {
+        if let Some(fee_output) = dt.outputs.last_mut() {
             fee_output.amount = fee;
         }
     }
 
-    fn extract_pst(tx: &FinalTransaction<Elements>) -> Result<PartiallySignedTransaction, FinalTransactionError> {
-        tx.extract_blinded_pset()
+    fn extract_pst(dt: &DraftTransaction<Elements>) -> Result<PartiallySignedTransaction, DraftTransactionError> {
+        dt.extract_blinded_pset()
     }
 
     fn set_final_witness(pst: &mut PartiallySignedTransaction, input_index: usize, stack: Vec<Vec<u8>>) {
         pst.inputs_mut()[input_index].final_script_witness = Some(Witness::from(stack));
     }
 
-    fn extract_tx(pst: &PartiallySignedTransaction) -> Result<Transaction, FinalTransactionError> {
+    fn extract_tx(pst: &PartiallySignedTransaction) -> Result<Transaction, DraftTransactionError> {
         Ok(pst.extract_tx()?)
     }
 

@@ -5,8 +5,8 @@ use crate::utils;
 
 /// The assets an issuance creates, or a reissuance mints again.
 ///
-/// Returned by [`FinalTransaction::add_issuance_input`](crate::transaction::FinalTransaction::add_issuance_input)
-/// and [`FinalTransaction::add_program_issuance_input`](crate::transaction::FinalTransaction::add_program_issuance_input).
+/// Returned by [`DraftTransaction::add_issuance_input`](crate::transaction::DraftTransaction::add_issuance_input)
+/// and [`DraftTransaction::add_program_issuance_input`](crate::transaction::DraftTransaction::add_program_issuance_input).
 #[derive(Debug, Clone)]
 pub struct IssuanceDetails {
     /// The issued asset.

@@ -50,7 +50,7 @@ pub struct ProgramSignature {
 
 /// The signature the wallet adds to an input.
 ///
-/// [`FinalTransaction`](super::FinalTransaction)'s `add_*` methods take an
+/// [`DraftTransaction`](super::DraftTransaction)'s `add_*` methods take an
 /// `Option<NativeSignature>` or an `Option<ProgramSignature>` and convert it into this type.
 #[derive(Debug, Clone)]
 pub enum RequiredSignature {

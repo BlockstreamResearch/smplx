@@ -8,25 +8,25 @@ use smplx_sdk::target::Bitcoin;
 
 use wasm_bindgen::prelude::*;
 
-use crate::transaction_builder::GenericTransactionBuilder;
+use crate::draft_transaction::GenericDraftTransaction;
 
 /// A transaction on Bitcoin under construction.
 ///
 /// Inputs are expected as an outpoint plus the raw `TxOut` they spend.
 /// Coin selection is the caller's responsibility.
 #[wasm_bindgen(js_namespace = bitcoin)]
-pub struct TransactionBuilder {
-    pub(crate) inner: GenericTransactionBuilder<Bitcoin>,
+pub struct DraftTransaction {
+    pub(crate) inner: GenericDraftTransaction<Bitcoin>,
 }
 
 #[wasm_bindgen(js_namespace = bitcoin)]
-impl TransactionBuilder {
+impl DraftTransaction {
     /// Starts an empty transaction.
     #[wasm_bindgen(constructor)]
     #[must_use]
     pub fn new() -> Self {
         Self {
-            inner: GenericTransactionBuilder::new(),
+            inner: GenericDraftTransaction::new(),
         }
     }
 
@@ -80,6 +80,23 @@ impl TransactionBuilder {
         self.inner.set_unused_witnesses(input_index, &names)
     }
 
+    /// Makes the witness of program input `input_index` one the caller sets after
+    /// `Wallet.prepareStrict` or `Wallet.prepareStrictFee`, such as a hash-based signature over the
+    /// input's `sighashAll`.
+    ///
+    /// `max_stack_bytes` bounds the input's final witness stack, serialized with its item count and
+    /// length prefixes. The stack holds the Simplicity witness, the program, the CMR, the
+    /// control block and any padding. Fee estimates don't run the program. They count its witness
+    /// stack as `max_stack_bytes`.
+    ///
+    /// # Errors
+    /// Returns an error if input `input_index` isn't a program input, or `max_stack_bytes` is
+    /// above 400,000, the weight of the largest standard transaction.
+    #[wasm_bindgen(js_name = setExternalWitness)]
+    pub fn set_external_witness(&mut self, input_index: usize, max_stack_bytes: usize) -> Result<(), JsError> {
+        self.inner.set_external_witness(input_index, max_stack_bytes)
+    }
+
     /// Sets where this transaction's change should go.
     ///
     /// Left unset, change returns to the wallet's own derived address.
@@ -88,9 +105,9 @@ impl TransactionBuilder {
     /// Returns an error if the script cannot be parsed.
     #[wasm_bindgen(js_name = addChange)]
     pub fn add_change(&mut self, script_pubkey_hex: &str) -> Result<(), JsError> {
-        let script = GenericTransactionBuilder::<Bitcoin>::script(script_pubkey_hex, "change script")?;
+        let script = GenericDraftTransaction::<Bitcoin>::script(script_pubkey_hex, "change script")?;
 
-        self.inner.transaction.add_change(ChangeOutput::new(script));
+        self.inner.dt.add_change(ChangeOutput::new(script));
 
         Ok(())
     }
@@ -186,11 +203,9 @@ impl TransactionBuilder {
             return Err(JsError::new("output amount must not exceed 21 million bitcoins"));
         }
 
-        let script = GenericTransactionBuilder::<Bitcoin>::script(script_pubkey_hex, "script")?;
+        let script = GenericDraftTransaction::<Bitcoin>::script(script_pubkey_hex, "script")?;
 
-        self.inner
-            .transaction
-            .add_output(PartialOutput::new(script, amount_sats));
+        self.inner.dt.add_output(PartialOutput::new(script, amount_sats));
 
         Ok(())
     }
@@ -231,7 +246,7 @@ impl TransactionBuilder {
     }
 }
 
-impl Default for TransactionBuilder {
+impl Default for DraftTransaction {
     fn default() -> Self {
         Self::new()
     }
@@ -240,11 +255,13 @@ impl Default for TransactionBuilder {
 #[cfg(test)]
 mod tests {
     use simplicityhl::simplicity::bitcoin::consensus::encode;
-    use simplicityhl::simplicity::bitcoin::{Amount, ScriptBuf, Transaction, TxOut};
+    use simplicityhl::simplicity::bitcoin::{Amount, Psbt, ScriptBuf, Transaction, TxOut};
+
+    use simplicityhl::simplicity::hashes::sha256;
 
     use crate::bitcoin::{Program, Wallet};
 
-    use super::TransactionBuilder;
+    use super::DraftTransaction;
 
     const MNEMONIC: &str =
         "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
@@ -264,9 +281,9 @@ mod tests {
     const COLD: &str =
         r#"{"PATH": {"value": "Left(())", "type": "Either<(), ()>"}, "A": {"value": "0", "type": "u32"}}"#;
 
-    /// A builder spending 50,000 sats locked by `COLD_OR_HOT` on the cold branch, paying 49,000
+    /// A draft spending 50,000 sats locked by `COLD_OR_HOT` on the cold branch, paying 49,000
     /// back to the program.
-    fn cold_spend() -> TransactionBuilder {
+    fn cold_spend() -> DraftTransaction {
         let script_hex = Program::new(COLD_OR_HOT, None, None, None)
             .and_then(|program| program.script_pubkey("regtest"))
             .unwrap();
@@ -275,26 +292,25 @@ mod tests {
             script_pubkey: ScriptBuf::from_bytes(hex::decode(&script_hex).unwrap()),
         };
 
-        let mut builder = TransactionBuilder::new();
+        let mut dt = DraftTransaction::new();
 
-        builder
-            .add_program_input(
-                TXID,
-                0,
-                &hex::encode(encode::serialize(&spent)),
-                COLD_OR_HOT,
-                None,
-                Some(COLD.to_string()),
-                None,
-                None,
-                None,
-                None,
-            )
-            .unwrap();
-        builder.add_output(&script_hex, 49_000).unwrap();
-        builder.set_unused_witnesses(0, vec!["B".to_string()]).unwrap();
+        dt.add_program_input(
+            TXID,
+            0,
+            &hex::encode(encode::serialize(&spent)),
+            COLD_OR_HOT,
+            None,
+            Some(COLD.to_string()),
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        dt.add_output(&script_hex, 49_000).unwrap();
+        dt.set_unused_witnesses(0, vec!["B".to_string()]).unwrap();
 
-        builder
+        dt
     }
 
     #[test]
@@ -307,14 +323,89 @@ mod tests {
 
     #[test]
     fn program_input_finalizes_into_a_signed_transaction() {
-        let builder = cold_spend();
+        let dt = cold_spend();
         let wallet = Wallet::new(MNEMONIC, "regtest").unwrap();
 
-        let signed = wallet.finalize_strict_fee(&builder, 1000.0).unwrap();
+        let signed = wallet.finalize_strict_fee(&dt, 1000.0).unwrap();
         let transaction: Transaction = encode::deserialize(&hex::decode(signed.hex()).unwrap()).unwrap();
 
         assert_eq!(signed.fee_sats(), 1_000);
         assert_eq!(transaction.compute_txid().to_string(), signed.txid());
         assert_eq!(transaction.input[0].witness.len(), 4);
+    }
+
+    /// The witness `DIGEST` must be `sha256(sig_all_hash())`, which only the caller can set.
+    const SIGHASH_DIGEST: &str = r"
+        fn main() {
+            let ctx: Ctx8 = jet::sha_256_ctx_8_init();
+            let ctx: Ctx8 = jet::sha_256_ctx_8_add_32(ctx, jet::sig_all_hash());
+
+            assert!(jet::eq_256(witness::DIGEST, jet::sha_256_ctx_8_finalize(ctx)));
+        }
+    ";
+
+    /// The witness that sets `DIGEST` to the sha256 of `sighash_all_hex`.
+    fn digest_witness(sighash_all_hex: &str) -> String {
+        let digest = sha256::Hash::hash(&hex::decode(sighash_all_hex).unwrap()).to_byte_array();
+
+        format!(
+            r#"{{"DIGEST": {{"value": "0x{}", "type": "u256"}}}}"#,
+            hex::encode(digest)
+        )
+    }
+
+    /// A draft spending 50,000 sats locked by `SIGHASH_DIGEST`, with an external witness, paying
+    /// 49,000 back to the program.
+    fn digest_spend() -> DraftTransaction {
+        let script_hex = Program::new(SIGHASH_DIGEST, None, None, None)
+            .and_then(|program| program.script_pubkey("regtest"))
+            .unwrap();
+        let spent = TxOut {
+            value: Amount::from_sat(50_000),
+            script_pubkey: ScriptBuf::from_bytes(hex::decode(&script_hex).unwrap()),
+        };
+        let mut dt = DraftTransaction::new();
+
+        dt.add_program_input(
+            TXID,
+            0,
+            &hex::encode(encode::serialize(&spent)),
+            SIGHASH_DIGEST,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        dt.add_output(&script_hex, 49_000).unwrap();
+        dt.set_external_witness(0, 1_000).unwrap();
+
+        dt
+    }
+
+    #[test]
+    fn external_witness_is_set_after_prepare() {
+        let dt = digest_spend();
+        let wallet = Wallet::new(MNEMONIC, "regtest").unwrap();
+        let mut prepared = wallet.prepare_strict_fee(&dt, 1000.0).unwrap();
+        let external_inputs = prepared.external_inputs();
+
+        assert_eq!(external_inputs.len(), 1);
+        assert_eq!(external_inputs[0].index(), 0);
+
+        let pst: Psbt = prepared.pst().parse().unwrap();
+
+        assert!(pst.inputs[0].witness_utxo.is_some());
+
+        prepared
+            .set_witness(0, &digest_witness(&external_inputs[0].sighash_all()))
+            .unwrap();
+
+        let signed = wallet.finalize_prepared(&prepared).unwrap();
+
+        assert_eq!(signed.fee_sats(), 1_000);
+        assert_eq!(prepared.fee(), 1_000);
     }
 }

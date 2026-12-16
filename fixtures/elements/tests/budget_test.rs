@@ -1,6 +1,6 @@
 use simplex::constants::DUMMY_SIGNATURE;
 use simplex::either::Either;
-use simplex::elements::{FinalTransaction, PartialInput, ProgramInput, Script, TestContext};
+use simplex::elements::{DraftTransaction, PartialInput, ProgramInput, Script, TestContext};
 use simplex::program::ProgramError;
 use simplex::transaction::ProgramSignature;
 use simplex::wallet::WalletError;
@@ -22,7 +22,7 @@ fn get_budget(context: &TestContext) -> (BudgetProgram, Script) {
 }
 
 /// Funds the budget program and assembles a spend of it along `sig_path`.
-fn spend_budget(context: &TestContext, witness: BudgetWitness, sig_path: &str) -> anyhow::Result<FinalTransaction> {
+fn spend_budget(context: &TestContext, witness: BudgetWitness, sig_path: &str) -> anyhow::Result<DraftTransaction> {
     let wallet = context.get_default_wallet();
     let provider = context.get_default_provider();
 
@@ -33,15 +33,15 @@ fn spend_budget(context: &TestContext, witness: BudgetWitness, sig_path: &str) -
 
     let utxos = provider.fetch_scripthash_utxos(&script)?;
 
-    let mut ft = FinalTransaction::new();
+    let mut dt = DraftTransaction::new();
 
-    ft.add_program_input(
+    dt.add_program_input(
         PartialInput::new(utxos[0].clone()),
         ProgramInput::new(Box::new(program.as_ref().clone()), witness),
         Some(ProgramSignature::new("SIGNATURE").at_path([sig_path])),
     );
 
-    Ok(ft)
+    Ok(dt)
 }
 
 fn assert_insufficient_budget<T>(result: Result<T, WalletError>) {
@@ -75,9 +75,9 @@ fn test_within_budget_is_accepted(context: TestContext) -> anyhow::Result<()> {
         signature: Either::Left(DUMMY_SIGNATURE),
     };
 
-    let ft = spend_budget(&context, witness, "Left")?;
+    let dt = spend_budget(&context, witness, "Left")?;
 
-    let tx_receipt = wallet.broadcast(&ft)?;
+    let tx_receipt = wallet.broadcast(&dt)?;
     println!("Broadcast: {}", tx_receipt);
 
     Ok(())
@@ -92,9 +92,9 @@ fn test_over_budget_is_rejected_before_broadcast(context: TestContext) -> anyhow
         signature: Either::Right(DUMMY_SIGNATURE),
     };
 
-    let ft = spend_budget(&context, witness, "Right")?;
+    let dt = spend_budget(&context, witness, "Right")?;
 
-    assert_insufficient_budget(wallet.broadcast(&ft));
+    assert_insufficient_budget(wallet.broadcast(&dt));
 
     Ok(())
 }
@@ -107,9 +107,9 @@ fn test_fee_estimation_reports_over_budget(context: TestContext) -> anyhow::Resu
         signature: Either::Right(DUMMY_SIGNATURE),
     };
 
-    let ft = spend_budget(&context, witness, "Right")?;
+    let dt = spend_budget(&context, witness, "Right")?;
 
-    assert_insufficient_budget(wallet.estimate_strict(&ft, 100.0));
+    assert_insufficient_budget(wallet.estimate_strict(&dt, 100.0));
 
     Ok(())
 }

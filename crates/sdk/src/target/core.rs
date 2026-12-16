@@ -73,7 +73,7 @@ pub trait Target: sealed::TargetHooks + Copy + Debug + Default + Send + Sync + '
     /// The runtime value of this target.
     const KIND: TargetKind;
 
-    // Generic `FinalTransaction::new` and `FinalTransaction::sequence` need these values, and
+    // Generic `DraftTransaction::new` and `DraftTransaction::sequence` need these values, and
     // neither library's `LockTime` implements `Default`. They can't be hidden in
     // `TransactionHooks`: a constant there would need `where Self: Target` to name
     // `Self::LockTime`, which is the unstable `generic_const_items` feature

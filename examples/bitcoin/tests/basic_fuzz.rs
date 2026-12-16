@@ -1,4 +1,4 @@
-use simplex::bitcoin::{FinalTransaction, FuzzMode, PartialInput, ProgramInput, Scenario, TestContext};
+use simplex::bitcoin::{DraftTransaction, FuzzMode, PartialInput, ProgramInput, Scenario, TestContext};
 
 use simplex::fuzz::proptest::test_runner::RngSeed;
 use simplex::transaction::ProgramSignature;
@@ -15,14 +15,14 @@ fn p2pk_fuzz_test(context: TestContext<FuzzMode>) -> anyhow::Result<()> {
     let program = P2pkProgram::new(P2pkArguments { public_key }).as_ref().clone();
 
     // Ask the wallet to replace each fuzzed `SIGNATURE` with a valid signature.
-    let mut transaction = FinalTransaction::new();
-    transaction.add_program_input(
+    let mut dt = DraftTransaction::new();
+    dt.add_program_input(
         PartialInput::default(),
         ProgramInput::new(Box::new(program), P2pkWitness::default()),
         Some(ProgramSignature::new("SIGNATURE")),
     );
 
-    let mut scenario = Scenario::new(transaction);
+    let mut scenario = Scenario::new(dt);
     // Keep the wallet's public key fixed while fuzzing the witness.
     scenario
         .add::<P2pkProgram>("p2pk")

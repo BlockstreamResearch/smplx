@@ -1,7 +1,7 @@
 use simplicityhl::simplicity::bitcoin::ScriptBuf;
 use simplicityhl::simplicity::bitcoin::script::PushBytes;
 
-/// An output of a [`FinalTransaction`](crate::transaction::FinalTransaction).
+/// An output of a [`DraftTransaction`](crate::transaction::DraftTransaction).
 #[derive(Debug, Clone, Default)]
 pub struct PartialOutput {
     /// The script the output pays to.

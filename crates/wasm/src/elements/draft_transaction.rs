@@ -11,7 +11,7 @@ use smplx_sdk::transaction::NativeSignature;
 
 use wasm_bindgen::prelude::*;
 
-use crate::transaction_builder::GenericTransactionBuilder;
+use crate::draft_transaction::GenericDraftTransaction;
 
 use super::issuance_details::IssuanceDetails;
 
@@ -20,18 +20,18 @@ use super::issuance_details::IssuanceDetails;
 /// Inputs are expected as an outpoint plus the raw `TxOut` they spend.
 /// Coin selection and unblinding are the caller's responsibility.
 #[wasm_bindgen(js_namespace = elements)]
-pub struct TransactionBuilder {
-    pub(crate) inner: GenericTransactionBuilder<Elements>,
+pub struct DraftTransaction {
+    pub(crate) inner: GenericDraftTransaction<Elements>,
 }
 
 #[wasm_bindgen(js_namespace = elements)]
-impl TransactionBuilder {
+impl DraftTransaction {
     /// Starts an empty transaction.
     #[wasm_bindgen(constructor)]
     #[must_use]
     pub fn new() -> Self {
         Self {
-            inner: GenericTransactionBuilder::new(),
+            inner: GenericDraftTransaction::new(),
         }
     }
 
@@ -85,6 +85,23 @@ impl TransactionBuilder {
         self.inner.set_unused_witnesses(input_index, &names)
     }
 
+    /// Makes the witness of program input `input_index` one the caller sets after
+    /// `Wallet.prepareStrict` or `Wallet.prepareStrictFee`, such as a hash-based signature over the
+    /// input's `sighashAll`.
+    ///
+    /// `max_stack_bytes` bounds the input's final witness stack, serialized with its item count and
+    /// length prefixes. The stack holds the Simplicity witness, the program, the CMR and the
+    /// control block. Fee estimates don't run the program. They count its witness stack as
+    /// `max_stack_bytes`.
+    ///
+    /// # Errors
+    /// Returns an error if input `input_index` isn't a program input, or `max_stack_bytes` is
+    /// above 400,000, the weight of the largest standard transaction.
+    #[wasm_bindgen(js_name = setExternalWitness)]
+    pub fn set_external_witness(&mut self, input_index: usize, max_stack_bytes: usize) -> Result<(), JsError> {
+        self.inner.set_external_witness(input_index, max_stack_bytes)
+    }
+
     /// Sets where this transaction's change should go.
     ///
     /// Left unset, change returns to the wallet's own derived address.
@@ -94,7 +111,7 @@ impl TransactionBuilder {
     #[wasm_bindgen(js_name = addChange)]
     #[allow(clippy::needless_pass_by_value)]
     pub fn add_change(&mut self, script_pubkey_hex: &str, blinding_key_hex: Option<String>) -> Result<(), JsError> {
-        let mut change = ChangeOutput::new(GenericTransactionBuilder::<Elements>::script(
+        let mut change = ChangeOutput::new(GenericDraftTransaction::<Elements>::script(
             script_pubkey_hex,
             "change script",
         )?);
@@ -106,7 +123,7 @@ impl TransactionBuilder {
             change = change.with_blinding_key(key);
         }
 
-        self.inner.transaction.add_change(change);
+        self.inner.dt.add_change(change);
 
         Ok(())
     }
@@ -174,7 +191,7 @@ impl TransactionBuilder {
 
         let details = self
             .inner
-            .transaction
+            .dt
             .add_issuance_input(input, issuance, Some(NativeSignature::Ecdsa));
 
         Ok(IssuanceDetails::from_details(&details))
@@ -223,7 +240,7 @@ impl TransactionBuilder {
 
         let details = self
             .inner
-            .transaction
+            .dt
             .add_issuance_input(input, reissuance, Some(NativeSignature::Ecdsa));
 
         Ok(IssuanceDetails::from_details(&details))
@@ -312,9 +329,9 @@ impl TransactionBuilder {
         )?;
         let issuance = Self::issuance(asset_amount_sats, inflation_amount_sats, issuer_contract_hex.as_deref())?;
 
-        let details = self.inner.transaction.add_program_issuance_input(
+        let details = self.inner.dt.add_program_issuance_input(
             input,
-            GenericTransactionBuilder::program_input(
+            GenericDraftTransaction::program_input(
                 source,
                 arguments_json.as_deref(),
                 witness_json.as_deref(),
@@ -322,7 +339,7 @@ impl TransactionBuilder {
                 include_debug_symbols,
             )?,
             issuance,
-            GenericTransactionBuilder::<Elements>::program_signature(program_signature.as_deref()),
+            GenericDraftTransaction::<Elements>::program_signature(program_signature.as_deref()),
         );
 
         Ok(IssuanceDetails::from_details(&details))
@@ -364,9 +381,9 @@ impl TransactionBuilder {
         )?;
         let reissuance = Self::reissuance(&input, asset_amount_sats, asset_entropy)?;
 
-        let details = self.inner.transaction.add_program_issuance_input(
+        let details = self.inner.dt.add_program_issuance_input(
             input,
-            GenericTransactionBuilder::program_input(
+            GenericDraftTransaction::program_input(
                 source,
                 arguments_json.as_deref(),
                 witness_json.as_deref(),
@@ -374,7 +391,7 @@ impl TransactionBuilder {
                 include_debug_symbols,
             )?,
             reissuance,
-            GenericTransactionBuilder::<Elements>::program_signature(program_signature.as_deref()),
+            GenericDraftTransaction::<Elements>::program_signature(program_signature.as_deref()),
         );
 
         Ok(IssuanceDetails::from_details(&details))
@@ -418,7 +435,7 @@ impl TransactionBuilder {
             return Err(JsError::new("output amount must not exceed i64::MAX"));
         }
 
-        let script = GenericTransactionBuilder::<Elements>::script(script_pubkey_hex, "script")?;
+        let script = GenericDraftTransaction::<Elements>::script(script_pubkey_hex, "script")?;
         let asset = AssetId::from_str(asset_hex).map_err(|e| JsError::new(&format!("Invalid asset id: {e}")))?;
 
         let mut output = PartialOutput::new(script, amount_sats, asset);
@@ -444,7 +461,7 @@ impl TransactionBuilder {
             output = output.with_value_blinding_factor(factor);
         }
 
-        self.inner.transaction.add_output(output);
+        self.inner.dt.add_output(output);
 
         Ok(())
     }
@@ -479,7 +496,7 @@ impl TransactionBuilder {
         secrets_json: Option<&str>,
         derivation_path: Option<&str>,
     ) -> Result<PartialInput, JsError> {
-        GenericTransactionBuilder::<Elements>::with_derivation_path(
+        GenericDraftTransaction::<Elements>::with_derivation_path(
             PartialInput::new(Self::utxo(txid, vout, tx_out_hex, secrets_json)?),
             derivation_path,
         )
@@ -634,7 +651,7 @@ impl TransactionBuilder {
     }
 }
 
-impl Default for TransactionBuilder {
+impl Default for DraftTransaction {
     fn default() -> Self {
         Self::new()
     }
@@ -645,6 +662,7 @@ mod tests {
     use std::str::FromStr;
 
     use simplicityhl::elements::confidential::{Asset, AssetBlindingFactor, Value, ValueBlindingFactor};
+    use simplicityhl::elements::pset::PartiallySignedTransaction;
     use simplicityhl::elements::secp256k1_zkp::SECP256K1;
     use simplicityhl::elements::{
         AssetBlindingNonce, AssetEntropy, AssetId, ContractHash, OutPoint, Script, Sequence, TxOut, TxOutSecrets, Txid,
@@ -655,9 +673,14 @@ mod tests {
 
     use wasm_bindgen::JsError;
 
+    use simplicityhl::simplicity::hashes::sha256;
+
     use crate::elements::{IssuanceDetails, Program, Wallet};
 
-    use super::TransactionBuilder;
+    use super::DraftTransaction;
+
+    const MNEMONIC: &str =
+        "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 
     const TRIVIAL: &str = "fn main() { }";
 
@@ -699,7 +722,7 @@ mod tests {
         };
         let entropy = asset_entropy(
             &outpoint,
-            TransactionBuilder::issuer_contract(Some(contract)).expect("a chain vector's contract"),
+            DraftTransaction::issuer_contract(Some(contract)).expect("a chain vector's contract"),
         );
 
         IssuanceDetails::from_details(&SdkIssuanceDetails {
@@ -737,16 +760,16 @@ mod tests {
     fn missing_issuer_contract_is_all_zeroes() {
         let empty = [0_u8; 32];
 
-        assert_eq!(TransactionBuilder::issuer_contract(None), Ok(empty));
-        assert_eq!(TransactionBuilder::issuer_contract(Some("")), Ok(empty));
-        assert_eq!(TransactionBuilder::issuer_contract(Some("   ")), Ok(empty));
-        assert_eq!(TransactionBuilder::issuer_contract(Some(&"0".repeat(64))), Ok(empty));
+        assert_eq!(DraftTransaction::issuer_contract(None), Ok(empty));
+        assert_eq!(DraftTransaction::issuer_contract(Some("")), Ok(empty));
+        assert_eq!(DraftTransaction::issuer_contract(Some("   ")), Ok(empty));
+        assert_eq!(DraftTransaction::issuer_contract(Some(&"0".repeat(64))), Ok(empty));
     }
 
     #[test]
     fn issuer_contract_keeps_its_display_byte_order() {
         let written = "ce091c998b83c78bb71a632313ba3760f1763d9cfcffae02258ffa9865a37bd2";
-        let read = TransactionBuilder::issuer_contract(Some(written)).expect("a written id");
+        let read = DraftTransaction::issuer_contract(Some(written)).expect("a written id");
 
         assert_eq!(read[0], 0xd2);
         assert_eq!(read[31], 0xce);
@@ -755,8 +778,8 @@ mod tests {
 
     #[test]
     fn malformed_issuer_contract_is_rejected() {
-        assert!(TransactionBuilder::issuer_contract(Some("not hex at all")).is_err());
-        assert!(TransactionBuilder::issuer_contract(Some("00ff")).is_err());
+        assert!(DraftTransaction::issuer_contract(Some("not hex at all")).is_err());
+        assert!(DraftTransaction::issuer_contract(Some("00ff")).is_err());
     }
 
     const SECRETS: &str = r#"{
@@ -768,7 +791,7 @@ mod tests {
 
     #[test]
     fn blinding_secrets_are_parsed() {
-        let secrets = TransactionBuilder::blinding_secrets(SECRETS).expect("valid blinding secrets");
+        let secrets = DraftTransaction::blinding_secrets(SECRETS).expect("valid blinding secrets");
 
         assert_eq!(secrets.value, 100_000);
         assert_eq!(
@@ -783,7 +806,7 @@ mod tests {
             let without = SECRETS.replace(missing, "somethingElse");
 
             assert!(
-                TransactionBuilder::blinding_secrets(&without).is_err(),
+                DraftTransaction::blinding_secrets(&without).is_err(),
                 "secrets without {missing} are rejected"
             );
         }
@@ -791,8 +814,8 @@ mod tests {
 
     #[test]
     fn malformed_blinding_secrets_are_rejected() {
-        assert!(TransactionBuilder::blinding_secrets("not json").is_err());
-        assert!(TransactionBuilder::blinding_secrets("{}").is_err());
+        assert!(DraftTransaction::blinding_secrets("not json").is_err());
+        assert!(DraftTransaction::blinding_secrets("{}").is_err());
     }
 
     #[test]
@@ -803,7 +826,7 @@ mod tests {
             ("288230376151711744", 1_u64 << 58),
             ("18446744073709551615", u64::MAX),
         ] {
-            let secrets = TransactionBuilder::blinding_secrets(&SECRETS.replace("100000", &format!("\"{written}\"")))
+            let secrets = DraftTransaction::blinding_secrets(&SECRETS.replace("100000", &format!("\"{written}\"")))
                 .expect("a value written as a string");
 
             assert_eq!(secrets.value, exact, "{written}");
@@ -816,10 +839,10 @@ mod tests {
         let unsafe_number = serde_json::from_str::<serde_json::Value>("288230376151711740")
             .expect("the decimal digits emitted by JSON.stringify(2 ** 58)");
 
-        assert_eq!(TransactionBuilder::exact_amount(&safe), Ok(9_007_199_254_740_991));
-        assert!(TransactionBuilder::exact_amount(&unsafe_number).is_err());
+        assert_eq!(DraftTransaction::exact_amount(&safe), Ok(9_007_199_254_740_991));
+        assert!(DraftTransaction::exact_amount(&unsafe_number).is_err());
         assert_eq!(
-            TransactionBuilder::exact_amount(&serde_json::json!("288230376151711744")),
+            DraftTransaction::exact_amount(&serde_json::json!("288230376151711744")),
             Ok(1_u64 << 58)
         );
     }
@@ -835,7 +858,7 @@ mod tests {
             serde_json::json!(-1),
             serde_json::json!(1.5),
         ] {
-            assert!(TransactionBuilder::exact_amount(&written).is_err(), "{written}");
+            assert!(DraftTransaction::exact_amount(&written).is_err(), "{written}");
         }
     }
 
@@ -894,15 +917,15 @@ mod tests {
 
     #[test]
     fn reissuance_mints_the_original_asset() {
-        assert_reissues_the_original_asset(|builder, spent, entropy, secrets| {
-            builder.add_reissuance_input(ON_CHAIN[0].0, 0, spent, 5_000, entropy, secrets, None)
+        assert_reissues_the_original_asset(|dt, spent, entropy, secrets| {
+            dt.add_reissuance_input(ON_CHAIN[0].0, 0, spent, 5_000, entropy, secrets, None)
         });
     }
 
     #[test]
     fn program_reissuance_mints_the_original_asset() {
-        assert_reissues_the_original_asset(|builder, spent, entropy, secrets| {
-            builder.add_program_reissuance_input(
+        assert_reissues_the_original_asset(|dt, spent, entropy, secrets| {
+            dt.add_program_reissuance_input(
                 ON_CHAIN[0].0,
                 0,
                 spent,
@@ -923,7 +946,7 @@ mod tests {
     /// Asserts that `add` reissues 5000 units of the first chain vector's asset from a blinded
     /// token, given the encoded spent output, the entropy and the token's secrets.
     fn assert_reissues_the_original_asset(
-        add: impl FnOnce(&mut TransactionBuilder, &str, &str, &str) -> Result<IssuanceDetails, JsError>,
+        add: impl FnOnce(&mut DraftTransaction, &str, &str, &str) -> Result<IssuanceDetails, JsError>,
     ) {
         let entropy = first_entropy();
         let token = token_of(&entropy, false);
@@ -935,9 +958,9 @@ mod tests {
             "valueBlindingFactor": VALUE_BLINDER,
         });
 
-        let mut builder = TransactionBuilder::new();
+        let mut dt = DraftTransaction::new();
         let report = add(
-            &mut builder,
+            &mut dt,
             &hex::encode(simplicityhl::elements::encode::serialize(&spent.witness_utxo)),
             &entropy,
             &secrets.to_string(),
@@ -950,7 +973,7 @@ mod tests {
 
         // Read the issuance back the way Elements does. A null blinding nonce would make
         // this a new issuance of another asset.
-        let (pst, _) = builder.inner.transaction.extract_pset().unwrap();
+        let (pst, _) = dt.inner.dt.extract_pset().unwrap();
         let input = &pst.inputs()[0];
         let (asset, minted_token) = input.issuance_ids();
 
@@ -968,8 +991,8 @@ mod tests {
         hex::encode(simplicityhl::elements::encode::serialize(&TxOut::default()))
     }
 
-    fn path_of(builder: &TransactionBuilder, index: usize) -> Option<String> {
-        builder.inner.transaction.inputs()[index]
+    fn path_of(dt: &DraftTransaction, index: usize) -> Option<String> {
+        dt.inner.dt.inputs()[index]
             .partial_input
             .derivation_path
             .as_ref()
@@ -978,9 +1001,9 @@ mod tests {
 
     #[test]
     fn program_input_keeps_its_derivation_path() {
-        let mut builder = TransactionBuilder::new();
+        let mut dt = DraftTransaction::new();
 
-        let added = builder.add_program_input(
+        let added = dt.add_program_input(
             ON_CHAIN[0].0,
             0,
             &spent_output(),
@@ -995,14 +1018,14 @@ mod tests {
         );
 
         assert!(added.is_ok());
-        assert_eq!(path_of(&builder, 0).as_deref(), Some("0/7"));
+        assert_eq!(path_of(&dt, 0).as_deref(), Some("0/7"));
     }
 
     #[test]
     fn program_input_without_path_uses_the_default_key() {
-        let mut builder = TransactionBuilder::new();
+        let mut dt = DraftTransaction::new();
 
-        let added = builder.add_program_input(
+        let added = dt.add_program_input(
             ON_CHAIN[0].0,
             0,
             &spent_output(),
@@ -1017,14 +1040,14 @@ mod tests {
         );
 
         assert!(added.is_ok());
-        assert_eq!(path_of(&builder, 0), None);
+        assert_eq!(path_of(&dt, 0), None);
     }
 
     #[test]
     fn program_issuance_input_keeps_its_derivation_path() {
-        let mut builder = TransactionBuilder::new();
+        let mut dt = DraftTransaction::new();
 
-        let added = builder.add_program_issuance_input(
+        let added = dt.add_program_issuance_input(
             ON_CHAIN[0].0,
             0,
             &spent_output(),
@@ -1042,7 +1065,7 @@ mod tests {
         );
 
         assert!(added.is_ok());
-        assert_eq!(path_of(&builder, 0).as_deref(), Some("0/7"));
+        assert_eq!(path_of(&dt, 0).as_deref(), Some("0/7"));
     }
 
     #[test]
@@ -1058,56 +1081,54 @@ mod tests {
         })
         .to_string();
 
-        let mut builder = TransactionBuilder::new();
+        let mut dt = DraftTransaction::new();
 
-        builder
-            .add_program_input(
-                ON_CHAIN[0].0,
-                0,
-                &tx_out_hex,
-                TRIVIAL,
-                None,
-                None,
-                None,
-                Some(secrets.clone()),
-                None,
-                None,
-                None,
-            )
-            .unwrap();
-        builder
-            .add_program_issuance_input(
-                ON_CHAIN[0].0,
-                1,
-                &tx_out_hex,
-                TRIVIAL,
-                None,
-                None,
-                None,
-                1_000,
-                0,
-                None,
-                Some(secrets),
-                None,
-                None,
-                None,
-            )
-            .unwrap();
+        dt.add_program_input(
+            ON_CHAIN[0].0,
+            0,
+            &tx_out_hex,
+            TRIVIAL,
+            None,
+            None,
+            None,
+            Some(secrets.clone()),
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        dt.add_program_issuance_input(
+            ON_CHAIN[0].0,
+            1,
+            &tx_out_hex,
+            TRIVIAL,
+            None,
+            None,
+            None,
+            1_000,
+            0,
+            None,
+            Some(secrets),
+            None,
+            None,
+            None,
+        )
+        .unwrap();
 
         // The secrets make the asset and amount of the confidential spent output known
-        for input in builder.inner.transaction.inputs() {
+        for input in dt.inner.dt.inputs() {
             assert_eq!(input.partial_input.asset_and_amount(), Some((asset, 1)));
         }
     }
 
     #[test]
     fn native_input_keeps_its_derivation_path() {
-        let mut builder = TransactionBuilder::new();
+        let mut dt = DraftTransaction::new();
 
-        let added = builder.add_input(ON_CHAIN[0].0, 0, &spent_output(), None, Some("0/7".to_string()));
+        let added = dt.add_input(ON_CHAIN[0].0, 0, &spent_output(), None, Some("0/7".to_string()));
 
         assert!(added.is_ok());
-        assert_eq!(path_of(&builder, 0).as_deref(), Some("0/7"));
+        assert_eq!(path_of(&dt, 0).as_deref(), Some("0/7"));
     }
 
     /// The cold branch reads witness `A`, the hot branch witness `B`.
@@ -1135,71 +1156,142 @@ mod tests {
         };
         let cold = r#"{"PATH": {"value": "Left(())", "type": "Either<(), ()>"}, "A": {"value": "0", "type": "u32"}}"#;
 
-        let mut builder = TransactionBuilder::new();
+        let mut dt = DraftTransaction::new();
 
-        builder
-            .add_program_input(
-                ON_CHAIN[0].0,
-                0,
-                &hex::encode(simplicityhl::elements::encode::serialize(&spent)),
-                COLD_OR_HOT,
-                None,
-                Some(cold.to_string()),
-                None,
-                None,
-                None,
-                None,
-                None,
-            )
+        dt.add_program_input(
+            ON_CHAIN[0].0,
+            0,
+            &hex::encode(simplicityhl::elements::encode::serialize(&spent)),
+            COLD_OR_HOT,
+            None,
+            Some(cold.to_string()),
+            None,
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        dt.add_output(&script_hex, 49_000, &policy.to_string(), None, None, None)
             .unwrap();
-        builder
-            .add_output(&script_hex, 49_000, &policy.to_string(), None, None, None)
-            .unwrap();
-        builder.set_unused_witnesses(0, vec!["B".to_string()]).unwrap();
+        dt.set_unused_witnesses(0, vec!["B".to_string()]).unwrap();
 
-        assert!(Wallet::estimate_strict_fee(&builder, network, 1000.0).is_ok());
+        assert!(Wallet::estimate_strict_fee(&dt, network, 1000.0).is_ok());
     }
 
     #[test]
     fn removing_shifts_the_later_inputs_and_outputs_down() {
-        let mut builder = TransactionBuilder::new();
+        let mut dt = DraftTransaction::new();
         let policy = ElementsNetwork::LiquidTestnet.policy_asset().to_string();
 
-        builder
-            .add_input(ON_CHAIN[0].0, 0, &spent_output(), None, None)
-            .unwrap();
-        builder
-            .add_input(ON_CHAIN[0].0, 1, &spent_output(), None, None)
-            .unwrap();
-        builder.add_output("", 1_000, &policy, None, None, None).unwrap();
-        builder.add_output("", 2_000, &policy, None, None, None).unwrap();
+        dt.add_input(ON_CHAIN[0].0, 0, &spent_output(), None, None).unwrap();
+        dt.add_input(ON_CHAIN[0].0, 1, &spent_output(), None, None).unwrap();
+        dt.add_output("", 1_000, &policy, None, None, None).unwrap();
+        dt.add_output("", 2_000, &policy, None, None, None).unwrap();
 
-        builder.remove_input(0).unwrap();
-        builder.remove_output(0).unwrap();
+        dt.remove_input(0).unwrap();
+        dt.remove_output(0).unwrap();
 
-        assert_eq!(builder.input_count(), 1);
-        assert_eq!(builder.inner.transaction.inputs()[0].partial_input.outpoint.vout, 1);
-        assert_eq!(builder.output_count(), 1);
-        assert_eq!(builder.inner.transaction.outputs()[0].amount, 2_000);
+        assert_eq!(dt.input_count(), 1);
+        assert_eq!(dt.inner.dt.inputs()[0].partial_input.outpoint.vout, 1);
+        assert_eq!(dt.output_count(), 1);
+        assert_eq!(dt.inner.dt.outputs()[0].amount, 2_000);
     }
 
     #[test]
     fn input_sequence_overrides_the_transaction_sequence() {
-        let mut builder = TransactionBuilder::new();
+        let mut dt = DraftTransaction::new();
 
-        builder
-            .add_input(ON_CHAIN[0].0, 0, &spent_output(), None, None)
-            .unwrap();
-        builder
-            .add_input(ON_CHAIN[0].0, 1, &spent_output(), None, None)
-            .unwrap();
-        builder.set_sequence(1);
-        builder.set_input_sequence(0, 25_920).unwrap();
+        dt.add_input(ON_CHAIN[0].0, 0, &spent_output(), None, None).unwrap();
+        dt.add_input(ON_CHAIN[0].0, 1, &spent_output(), None, None).unwrap();
+        dt.set_sequence(1);
+        dt.set_input_sequence(0, 25_920).unwrap();
 
-        let sequence_of = |index: usize| builder.inner.transaction.inputs()[index].partial_input.sequence;
+        let sequence_of = |index: usize| dt.inner.dt.inputs()[index].partial_input.sequence;
 
         assert_eq!(sequence_of(0), Some(Sequence::from_consensus(25_920)));
         assert_eq!(sequence_of(1), None);
-        assert_eq!(builder.inner.transaction.sequence(), Sequence::from_consensus(1));
+        assert_eq!(dt.inner.dt.sequence(), Sequence::from_consensus(1));
+    }
+
+    /// The witness `DIGEST` must be `sha256(sig_all_hash())`, which only the caller can set.
+    const SIGHASH_DIGEST: &str = r"
+        fn main() {
+            let ctx: Ctx8 = jet::sha_256_ctx_8_init();
+            let ctx: Ctx8 = jet::sha_256_ctx_8_add_32(ctx, jet::sig_all_hash());
+
+            assert!(jet::eq_256(witness::DIGEST, jet::sha_256_ctx_8_finalize(ctx)));
+        }
+    ";
+
+    /// The witness that sets `DIGEST` to the sha256 of `sighash_all_hex`.
+    fn digest_witness(sighash_all_hex: &str) -> String {
+        let digest = sha256::Hash::hash(&hex::decode(sighash_all_hex).unwrap()).to_byte_array();
+
+        format!(
+            r#"{{"DIGEST": {{"value": "0x{}", "type": "u256"}}}}"#,
+            hex::encode(digest)
+        )
+    }
+
+    /// A draft spending 50,000 sats locked by `SIGHASH_DIGEST`, with an external witness, paying
+    /// 49,000 back to the program.
+    fn digest_spend() -> DraftTransaction {
+        let network = "liquidtestnet";
+        let policy = ElementsNetwork::LiquidTestnet.policy_asset();
+        let script_hex = Program::new(SIGHASH_DIGEST, None, None, None)
+            .and_then(|program| program.script_pubkey(network))
+            .unwrap();
+        let spent = TxOut {
+            asset: Asset::Explicit(policy),
+            value: Value::Explicit(50_000),
+            script_pubkey: Script::from(hex::decode(&script_hex).unwrap()),
+            ..TxOut::default()
+        };
+        let mut dt = DraftTransaction::new();
+
+        dt.add_program_input(
+            ON_CHAIN[0].0,
+            0,
+            &hex::encode(simplicityhl::elements::encode::serialize(&spent)),
+            SIGHASH_DIGEST,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        dt.add_output(&script_hex, 49_000, &policy.to_string(), None, None, None)
+            .unwrap();
+        dt.set_external_witness(0, 1_000).unwrap();
+
+        dt
+    }
+
+    #[test]
+    fn external_witness_is_set_after_prepare() {
+        let dt = digest_spend();
+        let wallet = Wallet::new(MNEMONIC, "liquidtestnet").unwrap();
+        let mut prepared = wallet.prepare_strict_fee(&dt, 1000.0).unwrap();
+        let external_inputs = prepared.external_inputs();
+
+        assert_eq!(external_inputs.len(), 1);
+        assert_eq!(external_inputs[0].index(), 0);
+
+        let pst: PartiallySignedTransaction = prepared.pst().parse().unwrap();
+
+        assert!(pst.inputs()[0].witness_utxo.is_some());
+
+        prepared
+            .set_witness(0, &digest_witness(&external_inputs[0].sighash_all()))
+            .unwrap();
+
+        let signed = wallet.finalize_prepared(&prepared).unwrap();
+
+        assert_eq!(signed.fee_sats(), 1_000);
+        assert_eq!(prepared.fee(), 1_000);
     }
 }

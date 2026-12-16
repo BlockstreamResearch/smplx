@@ -1,4 +1,4 @@
-use simplex::bitcoin::{FinalTransaction, PartialInput, ProgramInput, ScriptBuf, TestContext};
+use simplex::bitcoin::{DraftTransaction, PartialInput, ProgramInput, ScriptBuf, TestContext};
 use simplex::constants::DUMMY_SIGNATURE;
 use simplex::either::Either;
 use simplex::transaction::ProgramSignature;
@@ -18,7 +18,7 @@ fn get_budget(context: &TestContext) -> (BudgetProgram, ScriptBuf) {
 }
 
 /// Funds the budget program and assembles a spend of it along `sig_path`.
-fn spend_budget(context: &TestContext, sig_path: &str) -> anyhow::Result<FinalTransaction> {
+fn spend_budget(context: &TestContext, sig_path: &str) -> anyhow::Result<DraftTransaction> {
     let wallet = context.get_default_wallet();
     let provider = context.get_default_provider();
 
@@ -34,26 +34,26 @@ fn spend_budget(context: &TestContext, sig_path: &str) -> anyhow::Result<FinalTr
         Either::Right(DUMMY_SIGNATURE)
     };
 
-    let mut ft = FinalTransaction::new();
-    ft.add_program_input(
+    let mut dt = DraftTransaction::new();
+    dt.add_program_input(
         PartialInput::new(utxos[0].clone()),
         ProgramInput::new(Box::new(program.as_ref().clone()), BudgetWitness { signature }),
         Some(ProgramSignature::new("SIGNATURE").at_path([sig_path])),
     );
 
-    Ok(ft)
+    Ok(dt)
 }
 
 /// A program within its budget spends without padding.
 #[simplex::test]
 fn within_budget_spends_without_padding(context: TestContext) -> anyhow::Result<()> {
     let wallet = context.get_default_wallet();
-    let ft = spend_budget(&context, "Left")?;
+    let dt = spend_budget(&context, "Left")?;
 
-    let (tx, _fee) = wallet.finalize(&ft)?;
+    let (tx, _fee) = wallet.finalize(&dt)?;
     assert_eq!(tx.input[0].witness.len(), 4);
 
-    wallet.broadcast(&ft)?.wait()?;
+    wallet.broadcast(&dt)?.wait()?;
 
     Ok(())
 }
@@ -62,14 +62,14 @@ fn within_budget_spends_without_padding(context: TestContext) -> anyhow::Result<
 #[simplex::test]
 fn over_budget_spends_with_padding(context: TestContext) -> anyhow::Result<()> {
     let wallet = context.get_default_wallet();
-    let ft = spend_budget(&context, "Right")?;
+    let dt = spend_budget(&context, "Right")?;
 
-    let (tx, _fee) = wallet.finalize(&ft)?;
+    let (tx, _fee) = wallet.finalize(&dt)?;
     let witness = &tx.input[0].witness;
     assert_eq!(witness.len(), 5);
     assert!(witness.nth(0).unwrap().iter().all(|byte| *byte == 0));
 
-    wallet.broadcast(&ft)?.wait()?;
+    wallet.broadcast(&dt)?.wait()?;
 
     Ok(())
 }

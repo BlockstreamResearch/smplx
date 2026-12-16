@@ -1,18 +1,18 @@
 use simplex::elements::{
-    AssetId, FinalTransaction, IssuanceInput, PartialInput, PartialOutput, TestContext, TxReceipt, Wallet,
+    AssetId, DraftTransaction, IssuanceInput, PartialInput, PartialOutput, TestContext, TxReceipt, Wallet,
 };
 
 use simplex::transaction::NativeSignature;
 
 fn make_confidential_to_bob<'a>(alice: &'a Wallet, bob: &Wallet, asset: AssetId) -> anyhow::Result<TxReceipt<'a>> {
-    let mut ft = FinalTransaction::new();
+    let mut dt = DraftTransaction::new();
 
-    ft.add_output(
+    dt.add_output(
         PartialOutput::new(bob.get_address().script_pubkey(), 1000, asset)
             .with_blinding_key(bob.get_blinding_public_key()),
     );
 
-    let tx_receipt = alice.broadcast(&ft)?;
+    let tx_receipt = alice.broadcast(&dt)?;
     println!("Broadcast: {}", tx_receipt);
 
     Ok(tx_receipt)
@@ -21,19 +21,19 @@ fn make_confidential_to_bob<'a>(alice: &'a Wallet, bob: &Wallet, asset: AssetId)
 fn issue_confidential_to_alice<'a>(alice: &Wallet, bob: &'a Wallet) -> anyhow::Result<TxReceipt<'a>> {
     let utxos = bob.get_utxos()?;
 
-    let mut ft = FinalTransaction::new();
+    let mut dt = DraftTransaction::new();
 
-    let issuance_details = ft.add_issuance_input(
+    let issuance_details = dt.add_issuance_input(
         PartialInput::new(utxos[0].clone()),
         IssuanceInput::new_issuance(1000, 100, [1u8; 32]),
         Some(NativeSignature::Ecdsa),
     );
 
-    ft.add_output(
+    dt.add_output(
         PartialOutput::new(alice.get_address().script_pubkey(), 1000, issuance_details.asset_id)
             .with_blinding_key(alice.get_blinding_public_key()),
     );
-    ft.add_output(
+    dt.add_output(
         PartialOutput::new(
             alice.get_address().script_pubkey(),
             100,
@@ -42,7 +42,7 @@ fn issue_confidential_to_alice<'a>(alice: &Wallet, bob: &'a Wallet) -> anyhow::R
         .with_blinding_key(alice.get_blinding_public_key()),
     );
 
-    let tx_receipt = bob.broadcast(&ft)?;
+    let tx_receipt = bob.broadcast(&dt)?;
     println!("Broadcast: {}", tx_receipt);
 
     Ok(tx_receipt)

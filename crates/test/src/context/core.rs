@@ -17,7 +17,7 @@ use smplx_sdk::program::Program;
 use smplx_sdk::program::logger::ProgramLogger;
 use smplx_sdk::provider::{EsploraProvider, NodeRpc, ProviderInfo, ProviderTrait, SimplexProvider};
 use smplx_sdk::target::Target;
-use smplx_sdk::transaction::{FinalTransaction, ProgramInput, UtxoTrait};
+use smplx_sdk::transaction::{DraftTransaction, ProgramInput, UtxoTrait};
 use smplx_sdk::utils::random_mnemonic;
 use smplx_sdk::wallet::Wallet;
 
@@ -329,13 +329,13 @@ impl<T: Target> TestContext<UnitMode<T>> {
         let script = program.get_script_pubkey(self.get_network());
         let input = T::Utxo::explicit(T::OutPoint::default(), script, 0, self.get_network()).into_input();
 
-        let mut transaction = FinalTransaction::new();
-        transaction.add_program_input(input, ProgramInput::new(Box::new(program.clone()), witness), None);
+        let mut dt = DraftTransaction::new();
+        dt.add_program_input(input, ProgramInput::new(Box::new(program.clone()), witness), None);
 
-        self.run_in(&transaction, 0)
+        self.run_in(&dt, 0)
     }
 
-    /// Signs `transaction` with the default wallet and runs the program of input `index`.
+    /// Signs `dt` with the default wallet and runs the program of input `index`.
     ///
     /// # Errors
     /// Returns [`TestError::Setup`] when the failure comes from the test setup rather than the
@@ -343,11 +343,11 @@ impl<T: Target> TestContext<UnitMode<T>> {
     ///
     /// # Panics
     /// Panics when input `index` does not exist or runs no program.
-    pub fn run_in(&self, transaction: &FinalTransaction<T>, index: usize) -> Result<Outcome, TestError> {
-        self.run_in_signed_by(transaction, index, self.get_default_wallet())
+    pub fn run_in(&self, dt: &DraftTransaction<T>, index: usize) -> Result<Outcome, TestError> {
+        self.run_in_signed_by(dt, index, self.get_default_wallet())
     }
 
-    /// Signs `transaction` with `wallet` and runs the program of input `index`.
+    /// Signs `dt` with `wallet` and runs the program of input `index`.
     ///
     /// # Errors
     /// Returns [`TestError::Setup`] when the failure comes from the test setup rather than the
@@ -357,11 +357,11 @@ impl<T: Target> TestContext<UnitMode<T>> {
     /// Panics when input `index` does not exist or runs no program.
     pub fn run_in_signed_by(
         &self,
-        transaction: &FinalTransaction<T>,
+        dt: &DraftTransaction<T>,
         index: usize,
         wallet: &Wallet<T>,
     ) -> Result<Outcome, TestError> {
-        let outcome = SignedTransaction::new(wallet, transaction).and_then(|signed| signed.run(index));
+        let outcome = SignedTransaction::new(wallet, dt).and_then(|signed| signed.run(index));
 
         ProgramLogger::flush_logs();
 

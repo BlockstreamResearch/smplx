@@ -8,7 +8,7 @@ use simplicityhl::num::U256;
 use simplicityhl::{Arguments, ResolvedType, TemplateProgramWitness, WitnessValues};
 
 use smplx_sdk::program::Program;
-use smplx_sdk::transaction::FinalTransaction;
+use smplx_sdk::transaction::DraftTransaction;
 
 use crate::execution::SetupError;
 use crate::fuzz::case::FuzzCase;
@@ -128,13 +128,9 @@ impl<T: FuzzTarget> FuzzProgramScenario<T> {
     }
 
     /// The witness of the inputs this program spends, `None` when it spends nothing.
-    pub(crate) fn witness_in<'t>(
-        &self,
-        transaction: &'t FinalTransaction<T>,
-        map: &UtxoMap,
-    ) -> Option<&'t WitnessValues> {
+    pub(crate) fn witness_in<'t>(&self, dt: &'t DraftTransaction<T>, map: &UtxoMap) -> Option<&'t WitnessValues> {
         self.inputs.first().map(|&input| {
-            &transaction.inputs()[map.new_input_position(input)]
+            &dt.inputs()[map.new_input_position(input)]
                 .program_input
                 .as_ref()
                 .expect("a spent input runs its program")
@@ -143,9 +139,9 @@ impl<T: FuzzTarget> FuzzProgramScenario<T> {
     }
 
     /// Places `witness` into every input this program spends.
-    pub(crate) fn place_witness(&self, transaction: &mut FinalTransaction<T>, map: &UtxoMap, witness: WitnessValues) {
+    pub(crate) fn place_witness(&self, dt: &mut DraftTransaction<T>, map: &UtxoMap, witness: WitnessValues) {
         for input in self.inputs_in(map) {
-            transaction.inputs_mut()[input]
+            dt.inputs_mut()[input]
                 .program_input
                 .as_mut()
                 .expect("a spent input runs its program")

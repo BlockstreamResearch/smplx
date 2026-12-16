@@ -61,7 +61,7 @@ mod tests {
     use simplicityhl::simplicity::bitcoin::transaction::Version;
     use simplicityhl::simplicity::bitcoin::{Amount, OutPoint, Txid};
 
-    use crate::bitcoin::{BitcoinNetwork, FinalTransaction, PartialInput, PartialOutput, Signer, Utxo};
+    use crate::bitcoin::{BitcoinNetwork, DraftTransaction, PartialInput, PartialOutput, Signer, Utxo};
 
     use crate::utils::TEST_MNEMONIC;
 
@@ -73,12 +73,12 @@ mod tests {
             signer.get_address().script_pubkey(),
             100_000,
         );
-        let mut ft = FinalTransaction::new();
+        let mut dt = DraftTransaction::new();
 
-        ft.add_input(PartialInput::new(utxo), None);
-        ft.add_output(PartialOutput::new(ScriptBuf::new(), 99_000));
+        dt.add_input(PartialInput::new(utxo), None);
+        dt.add_output(PartialOutput::new(ScriptBuf::new(), 99_000));
 
-        ft.extract_psbt()
+        dt.extract_psbt()
     }
 
     #[test]

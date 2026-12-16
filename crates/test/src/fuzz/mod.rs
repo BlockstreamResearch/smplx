@@ -13,7 +13,7 @@
 //!     let public_key = context.get_default_wallet().get_schnorr_public_key().serialize();
 //!     let program = P2pkProgram::new(P2pkArguments { public_key }).as_ref().clone();
 //!
-//!     let mut transaction = FinalTransaction::new();
+//!     let mut transaction = DraftTransaction::new();
 //!     transaction.add_program_input(
 //!         PartialInput::default(),
 //!         ProgramInput::new(Box::new(program), P2pkWitness::default()),

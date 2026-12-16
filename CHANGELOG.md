@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.4.1]
+
+- Added external witnesses: program inputs whose witness the caller sets after the wallet completes the transaction, such as a hash-based signature over `sighash_all`.
+
+### sdk
+
+- Renamed `FinalTransaction`, `FinalInput` and `FinalTransactionError` to `DraftTransaction`, `DraftInput` and `DraftTransactionError`, and `WalletError::FinalTransaction` to `WalletError::DraftTransaction`.
+- Added `ProgramInput::with_external_witness(max_stack_bytes)`. Fee estimates don't run the program and count its witness stack as `max_stack_bytes`, which can't exceed `ExternalWitness::MAX_STACK_BYTES`, the 400,000 bytes of the largest standard transaction.
+- Added `Wallet::prepare`, `prepare_strict` and `prepare_strict_fee`, which return a `PreparedTransaction` with the `sighash_all` of each external input and the PST it commits to, and `Wallet::finalize_prepared`, which signs and finalizes the transaction once `PreparedTransaction::set_witness` has set every external witness.
+- Made the `finalize*` methods and `sign_tx` fail with `WalletError::MissingExternalWitness` on an external input.
+- Made `Debug` of the Elements `Utxo` and `PartialInput` print `<redacted>` instead of the unblinding secrets.
+
+### test
+
+- Made `TestContext::new` fail with `TestError::OutdatedCli` when an older `simplex` CLI wrote the test config.
+
+### wasm
+
+- Renamed `TransactionBuilder` to `DraftTransaction`.
+- Added `DraftTransaction.setExternalWitness`, `Wallet.prepareStrict`, `prepareStrictFee` and `finalizePrepared`, and the `PreparedTransaction` and `ExternalInput` classes.
+
 ## [0.4.0]
 
 - Added Bitcoin support: `[project] target = "bitcoin"` switches building, testing, fuzzing, regtest and the SDK to Bitcoin, with `BitcoinRegtest` and `BitcoinSignet` networks.

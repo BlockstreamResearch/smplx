@@ -7,7 +7,7 @@ use rand::RngExt;
 use simplicityhl::simplicity::bitcoin::hashes::Hash;
 use simplicityhl::simplicity::bitcoin::{OutPoint, ScriptBuf, Txid};
 
-use smplx_sdk::bitcoin::{Bitcoin, FinalTransaction, PartialInput, PartialOutput, Utxo};
+use smplx_sdk::bitcoin::{Bitcoin, DraftTransaction, PartialInput, PartialOutput, Utxo};
 
 use crate::fuzz::mutations::DrawContext;
 use crate::fuzz::target::FuzzTarget;
@@ -39,11 +39,11 @@ pub enum BitcoinMutation {
 }
 
 impl BitcoinMutation {
-    /// Applies the mutation. Returns `false` when it doesn't fit `transaction`.
-    pub(super) fn apply(&self, transaction: &mut FinalTransaction) -> bool {
+    /// Applies the mutation. Returns `false` when it doesn't fit `dt`.
+    pub(super) fn apply(&self, dt: &mut DraftTransaction) -> bool {
         match *self {
             Self::TransferToFee { from, amount } => {
-                let Some(output) = transaction.outputs_mut().get_mut(from) else {
+                let Some(output) = dt.outputs_mut().get_mut(from) else {
                     return false;
                 };
                 let Some(left) = output.amount.checked_sub(amount) else {
@@ -53,11 +53,11 @@ impl BitcoinMutation {
                 output.amount = left;
             }
             Self::TransferFromFee { to, amount } => {
-                if transaction.fee().is_none_or(|fee| amount > fee) {
+                if dt.fee().is_none_or(|fee| amount > fee) {
                     return false;
                 }
 
-                let Some(output) = transaction.outputs_mut().get_mut(to) else {
+                let Some(output) = dt.outputs_mut().get_mut(to) else {
                     return false;
                 };
                 let Some(gained) = output.amount.checked_add(amount) else {
@@ -68,13 +68,13 @@ impl BitcoinMutation {
             }
             Self::AddInput { amount } => {
                 let utxo = Utxo::new(
-                    OutPoint::new(Txid::from_byte_array([0xa7; 32]), transaction.n_inputs() as u32),
+                    OutPoint::new(Txid::from_byte_array([0xa7; 32]), dt.n_inputs() as u32),
                     ScriptBuf::new(),
                     amount,
                 );
 
-                transaction.add_input(PartialInput::new(utxo), None);
-                transaction.add_output(PartialOutput::new(Bitcoin::attacker_script(), amount));
+                dt.add_input(PartialInput::new(utxo), None);
+                dt.add_output(PartialOutput::new(Bitcoin::attacker_script(), amount));
             }
         }
 
@@ -141,15 +141,15 @@ mod tests {
 
     #[test]
     fn single_output_gets_amount_mutations() {
-        let mut transaction = FinalTransaction::new();
+        let mut dt = DraftTransaction::new();
 
-        transaction.add_input(
+        dt.add_input(
             PartialInput::new(Utxo::new(OutPoint::null(), ScriptBuf::new(), 1000)),
             None,
         );
-        transaction.add_output(PartialOutput::new(ScriptBuf::new(), 900));
+        dt.add_output(PartialOutput::new(ScriptBuf::new(), 900));
 
-        let mutator = Mutator::new(Mutations::none().amounts().everywhere(), &transaction, &[]).unwrap();
+        let mutator = Mutator::new(Mutations::none().amounts().everywhere(), &dt, &[]).unwrap();
         let mut rng = TestRng::deterministic_rng(RngAlgorithm::ChaCha);
         let mut kinds = HashSet::new();
 
@@ -165,15 +165,15 @@ mod tests {
 
     #[test]
     fn zero_sat_output_gets_the_fee() {
-        let mut transaction = FinalTransaction::new();
+        let mut dt = DraftTransaction::new();
 
-        transaction.add_input(
+        dt.add_input(
             PartialInput::new(Utxo::new(OutPoint::null(), ScriptBuf::new(), 1000)),
             None,
         );
-        transaction.add_output(PartialOutput::new(ScriptBuf::new(), 0));
+        dt.add_output(PartialOutput::new(ScriptBuf::new(), 0));
 
-        let mutator = Mutator::new(Mutations::none().amounts().everywhere(), &transaction, &[]).unwrap();
+        let mutator = Mutator::new(Mutations::none().amounts().everywhere(), &dt, &[]).unwrap();
         let mut rng = TestRng::deterministic_rng(RngAlgorithm::ChaCha);
         let (mutations, mutated) = mutator.generate(&mut rng);
 

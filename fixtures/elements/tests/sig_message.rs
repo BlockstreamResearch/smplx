@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use simplex::constants::DUMMY_SIGNATURE;
 use simplex::either::Either;
-use simplex::elements::{FinalTransaction, PartialInput, ProgramInput, Script, TestContext};
+use simplex::elements::{DraftTransaction, PartialInput, ProgramInput, Script, TestContext};
 use simplex::simplicityhl::simplicity::hashes::sha256;
 use simplex::transaction::{ProgramSignature, SigMessage};
 
@@ -47,15 +47,15 @@ fn spend_sig_message(
 
     let utxos = provider.fetch_scripthash_utxos(&script)?;
 
-    let mut ft = FinalTransaction::new();
+    let mut dt = DraftTransaction::new();
 
-    ft.add_program_input(
+    dt.add_program_input(
         PartialInput::new(utxos[0].clone()),
         ProgramInput::new(Box::new(program.as_ref().clone()), witness),
         required_sig,
     );
 
-    let tx_receipt = wallet.broadcast(&ft)?;
+    let tx_receipt = wallet.broadcast(&dt)?;
     println!("Broadcast: {}", tx_receipt);
 
     Ok(())

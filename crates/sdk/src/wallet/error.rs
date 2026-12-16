@@ -2,7 +2,7 @@ use crate::program::ProgramError;
 use crate::provider::ProviderError;
 use crate::signer::SignerError;
 use crate::transaction::error::ProgramInputError;
-use crate::transaction::{FinalTransactionError, PartialInputError, UtxoError, WitnessWrappingError};
+use crate::transaction::{DraftTransactionError, ExternalWitness, PartialInputError, UtxoError, WitnessWrappingError};
 
 /// Errors from a [`Wallet`](super::Wallet).
 ///
@@ -41,7 +41,7 @@ pub enum WalletError {
 
     /// Errors originating from transaction construction or validation.
     #[error(transparent)]
-    FinalTransaction(#[from] FinalTransactionError),
+    DraftTransaction(#[from] DraftTransactionError),
 
     /// Error indicating a provider-backed operation was requested on a wallet built without one.
     #[cfg(feature = "provider")]
@@ -92,6 +92,43 @@ pub enum WalletError {
     /// Nodes reject the transaction as `tx-size-small`.
     #[error("The transaction is {0} bytes without witnesses, below the 65 bytes nodes relay")]
     TransactionTooSmall(usize),
+
+    /// An external input's witness was never set with
+    /// [`PreparedTransaction::set_witness`](crate::transaction::PreparedTransaction::set_witness).
+    /// The `finalize*` methods and `sign_tx` fail with this on any external input.
+    #[error("The external witness of input {0} was never set")]
+    MissingExternalWitness(usize),
+
+    /// [`PreparedTransaction::set_witness`](crate::transaction::PreparedTransaction::set_witness)
+    /// was called on an input without an external witness.
+    #[error("Input {0} has no external witness")]
+    NotExternalInput(usize),
+
+    /// The witness stack of an external input, padding included, is above its bound.
+    ///
+    /// The `prepare*` methods check the parts of the stack that don't depend on the witness, the
+    /// CMR and the control block, before signing. `finalize_prepared` checks the full stack.
+    #[error("The witness stack of input {input_index} needs {stack_bytes} bytes, above its bound of {max_stack_bytes}")]
+    ExternalStackTooLarge {
+        /// The index of the external input.
+        input_index: usize,
+        /// The serialized size of the stack: of its fixed parts in `prepare*` and of the full stack in `finalize_prepared`.
+        stack_bytes: usize,
+        /// The bound the input's external witness sets.
+        max_stack_bytes: usize,
+    },
+
+    /// The bound of an external input is above [`ExternalWitness::MAX_STACK_BYTES`].
+    #[error(
+        "The witness stack bound of input {input_index} is {max_stack_bytes} bytes, above the {} a standard transaction can hold",
+        ExternalWitness::MAX_STACK_BYTES
+    )]
+    ExternalStackBoundTooLarge {
+        /// The index of the external input.
+        input_index: usize,
+        /// The bound the input's external witness sets.
+        max_stack_bytes: usize,
+    },
 }
 
 impl From<SignerError> for WalletError {

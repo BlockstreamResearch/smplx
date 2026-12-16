@@ -1,5 +1,5 @@
 use simplex::constants::DUMMY_SIGNATURE;
-use simplex::elements::{FinalTransaction, PartialInput, ProgramInput, Script, TestContext};
+use simplex::elements::{DraftTransaction, PartialInput, ProgramInput, Script, TestContext};
 use simplex::transaction::ProgramSignature;
 
 use simplex_fixtures::artifacts::nested_sig::NestedSigProgram;
@@ -36,15 +36,15 @@ fn spend_nested_sig(context: &TestContext, witness: NestedSigWitness, sig_path: 
 
     let utxos = provider.fetch_scripthash_utxos(&script)?;
 
-    let mut ft = FinalTransaction::new();
+    let mut dt = DraftTransaction::new();
 
-    ft.add_program_input(
+    dt.add_program_input(
         PartialInput::new(utxos[0].clone()),
         ProgramInput::new(Box::new(program.as_ref().clone()), witness),
         Some(ProgramSignature::new("INHERIT_OR_NOT").at_path(sig_path)),
     );
 
-    let tx_receipt = wallet.broadcast(&ft)?;
+    let tx_receipt = wallet.broadcast(&dt)?;
     println!("Broadcast: {}", tx_receipt);
 
     Ok(())
