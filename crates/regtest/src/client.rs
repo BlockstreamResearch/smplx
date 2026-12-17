@@ -11,7 +11,7 @@ use sha2::Sha256;
 use crate::RegtestConfig;
 use crate::error::RegtestError;
 use crate::target::RegtestTarget;
-use crate::waterfalls::{Waterfalls, WaterfallsArgs};
+use crate::waterfalls::{Waterfalls, WaterfallsArgs, WaterfallsRpcAuth};
 
 /// Client for managing the background node, the `electrs` indexer and, optionally, the
 /// Waterfalls indexer of a regtest.
@@ -46,8 +46,8 @@ impl RegtestClient {
 
     /// Starts Waterfalls next to `electrs`, indexing the node of target `T`.
     ///
-    /// Waterfalls reads the RPC user and password from the node's cookie file, which the node
-    /// writes even when explicit credentials are configured.
+    /// Waterfalls authenticates to the node with the configured RPC credentials, or with the
+    /// node's cookie without them.
     ///
     /// # Errors
     /// Returns `RegtestError::WaterfallsUnsupported` if Waterfalls can't index target `T`, or the
@@ -55,14 +55,20 @@ impl RegtestClient {
     pub fn start_waterfalls<T: RegtestTarget>(&mut self) -> Result<(), RegtestError> {
         let network = T::WATERFALLS_NETWORK.ok_or(RegtestError::WaterfallsUnsupported(T::KIND))?;
         let node_url = self.rpc_url();
-        let log_dir = self.node.workdir();
+        let dir = self.node.workdir();
+
+        let rpc_auth = match (&self.config.rpc_user, &self.config.rpc_password) {
+            (Some(user), Some(password)) => WaterfallsRpcAuth::UserPass(user, password),
+            _ => WaterfallsRpcAuth::CookieFile(&self.node.params.cookie_file),
+        };
 
         let waterfalls = Waterfalls::start(&WaterfallsArgs {
             network,
             node_url: &node_url,
-            cookie_file: &self.node.params.cookie_file,
+            rpc_auth,
             zmq_addr: self.zmq_addr.as_deref(),
-            log_dir: &log_dir,
+            dir: &dir,
+            port: self.config.waterfalls_port,
         })?;
 
         self.waterfalls = Some(waterfalls);

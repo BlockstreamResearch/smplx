@@ -28,6 +28,8 @@
 # rpc_password = "password"
 # auto_mine = true # mine as soon as transactions arrive.
 # block_time = 60  # mine when 60 seconds pass without a block.
+# waterfalls = true # also start Waterfalls. Elements only.
+# waterfalls_port = 3102
 
 # [test]
 # mnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"

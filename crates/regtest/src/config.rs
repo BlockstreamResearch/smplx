@@ -27,6 +27,7 @@ pub struct RegtestConfig {
     pub auto_mine: bool,
     pub block_time: Option<NonZeroU64>,
     pub waterfalls: bool,
+    pub waterfalls_port: Option<u16>,
 }
 
 impl RegtestConfig {
@@ -56,6 +57,7 @@ impl Default for RegtestConfig {
             auto_mine: false,
             block_time: None,
             waterfalls: false,
+            waterfalls_port: None,
         }
     }
 }
@@ -78,6 +80,8 @@ mod tests {
                 rpc_password = "password"
                 auto_mine = true
                 block_time = 60
+                waterfalls = true
+                waterfalls_port = 3102
             "#,
         )
         .expect("regtest config should be writable");
@@ -92,10 +96,14 @@ mod tests {
         assert_eq!(loaded.rpc_password.as_deref(), Some("password"));
         assert!(loaded.auto_mine);
         assert_eq!(loaded.block_time, NonZeroU64::new(60));
+        assert!(loaded.waterfalls);
+        assert_eq!(loaded.waterfalls_port, Some(3102));
         assert!(defaults.rpc_port.is_none());
         assert!(defaults.esplora_port.is_none());
         assert!(!defaults.auto_mine);
         assert!(defaults.block_time.is_none());
+        assert!(!defaults.waterfalls);
+        assert!(defaults.waterfalls_port.is_none());
 
         let _ = std::fs::remove_file(path);
     }

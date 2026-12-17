@@ -23,6 +23,11 @@ impl Regtest {
     /// # Panics
     /// Panics if the indexer fails to index the funding within 10 seconds.
     pub fn from_config<T: RegtestTarget>(config: &RegtestConfig) -> Result<(RegtestClient, Wallet<T>), RegtestError> {
+        // Fail before the nodes start, rather than after
+        if config.waterfalls && T::WATERFALLS_NETWORK.is_none() {
+            return Err(RegtestError::WaterfallsUnsupported(T::KIND));
+        }
+
         let mut client = RegtestClient::new::<T>(config);
 
         if config.waterfalls {

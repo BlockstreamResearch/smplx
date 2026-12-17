@@ -1,5 +1,5 @@
 use std::fs::{self, File};
-use std::net::{SocketAddr, TcpListener};
+use std::net::{Ipv4Addr, SocketAddr, TcpListener};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
@@ -22,6 +22,16 @@ const POLL_TIMEOUT: Duration = Duration::from_secs(1);
 const LOG_FILE_NAME: &str = "waterfalls.log";
 /// How many last lines of the Waterfalls log an error carries.
 const LOG_TAIL_LINES: usize = 20;
+/// The file name of the configured RPC user and password Waterfalls reads.
+const RPC_AUTH_FILE_NAME: &str = "rpc_auth";
+
+/// The node RPC credentials Waterfalls broadcasts with.
+pub(crate) enum WaterfallsRpcAuth<'a> {
+    /// The node's cookie file.
+    CookieFile(&'a Path),
+    /// The configured user and password.
+    UserPass(&'a str, &'a str),
+}
 
 /// What Waterfalls needs to index a regtest node.
 pub(crate) struct WaterfallsArgs<'a> {
@@ -29,12 +39,14 @@ pub(crate) struct WaterfallsArgs<'a> {
     pub(crate) network: &'a str,
     /// The node's RPC URL, which also serves the REST interface Waterfalls reads blocks from.
     pub(crate) node_url: &'a str,
-    /// The node's cookie file, which holds the RPC user and password Waterfalls broadcasts with.
-    pub(crate) cookie_file: &'a Path,
+    /// The node RPC credentials.
+    pub(crate) rpc_auth: WaterfallsRpcAuth<'a>,
     /// The node's ZMQ address, so Waterfalls sees mempool transactions as they arrive.
     pub(crate) zmq_addr: Option<&'a str>,
-    /// The directory the Waterfalls log is written to.
-    pub(crate) log_dir: &'a Path,
+    /// The directory the Waterfalls log and the configured RPC credentials are written to.
+    pub(crate) dir: &'a Path,
+    /// The local port to listen on, `None` for a free one.
+    pub(crate) port: Option<u16>,
 }
 
 pub struct Waterfalls {
@@ -44,14 +56,16 @@ pub struct Waterfalls {
 }
 
 impl Waterfalls {
-    /// Starts Waterfalls on a free local port, with CORS headers so web wallets can query it.
+    /// Starts Waterfalls on the given or a free local port, with CORS headers so web wallets can
+    /// query it.
     ///
     /// # Errors
     /// Returns `RegtestError::WaterfallsStart` if the process can't be started, or `RegtestError::Io`
-    /// if a free port can't be found or the log file can't be created.
+    /// if a free port can't be found or the log or credentials file can't be written.
     pub(crate) fn start(args: &WaterfallsArgs<'_>) -> Result<Self, RegtestError> {
-        let listen = Self::listen_addr()?;
-        let (log_path, log) = Self::create_log(args.log_dir)?;
+        let listen = Self::listen_addr(args.port)?;
+        let (log_path, log) = Self::create_log(args.dir)?;
+        let rpc_auth_file = Self::rpc_auth_file(&args.rpc_auth, args.dir)?;
 
         let mut command = Command::new(WATERFALLS_BIN);
 
@@ -61,7 +75,7 @@ impl Waterfalls {
             .arg("--node-url")
             .arg(args.node_url)
             .arg("--rpc-user-password-file")
-            .arg(args.cookie_file)
+            .arg(rpc_auth_file)
             .arg("--listen")
             .arg(listen.to_string())
             .arg("--add-cors");
@@ -145,17 +159,38 @@ impl Waterfalls {
         Ok(())
     }
 
-    /// Creates the log file in `log_dir`, returning its path and the file Waterfalls writes to.
-    fn create_log(log_dir: &Path) -> Result<(PathBuf, File), RegtestError> {
-        let log_path = log_dir.join(LOG_FILE_NAME);
+    /// Creates the log file in `dir`, returning its path and the file Waterfalls writes to.
+    fn create_log(dir: &Path) -> Result<(PathBuf, File), RegtestError> {
+        let log_path = dir.join(LOG_FILE_NAME);
         let log = File::create(&log_path)?;
 
         Ok((log_path, log))
     }
 
-    /// A free local address for Waterfalls to listen on.
-    fn listen_addr() -> Result<SocketAddr, RegtestError> {
-        Ok(TcpListener::bind("127.0.0.1:0")?.local_addr()?)
+    /// The file holding the RPC user and password, separated by `:`, as Waterfalls reads them: the
+    /// cookie file, or a file written to `dir` for the configured credentials.
+    fn rpc_auth_file(rpc_auth: &WaterfallsRpcAuth<'_>, dir: &Path) -> Result<PathBuf, RegtestError> {
+        match rpc_auth {
+            WaterfallsRpcAuth::CookieFile(path) => Ok(path.to_path_buf()),
+            WaterfallsRpcAuth::UserPass(user, password) => {
+                let path = dir.join(RPC_AUTH_FILE_NAME);
+
+                fs::write(&path, format!("{user}:{password}"))?;
+
+                Ok(path)
+            }
+        }
+    }
+
+    /// The local address for Waterfalls to listen on, on `port` or a free port.
+    ///
+    /// A taken `port` makes Waterfalls exit, which `wait_for_tip` reports with its log.
+    fn listen_addr(port: Option<u16>) -> Result<SocketAddr, RegtestError> {
+        if let Some(port) = port {
+            return Ok(SocketAddr::from((Ipv4Addr::LOCALHOST, port)));
+        }
+
+        Ok(TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?.local_addr()?)
     }
 
     /// The last lines of the log, so an error shows why Waterfalls failed.

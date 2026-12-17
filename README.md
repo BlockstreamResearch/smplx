@@ -80,6 +80,8 @@ bitcoins = 5_000 # at most 7_400 on Bitcoin.
 # rpc_password = "password"
 # auto_mine = true # mine as soon as transactions arrive.
 # block_time = 60  # mine when 60 seconds pass without a block.
+# waterfalls = true # also start Waterfalls. Elements only.
+# waterfalls_port = 3102
 
 [test]
 mnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
@@ -120,9 +122,11 @@ Where:
   - `bitcoins` - Initial coins available to the wallet, 5000 by default and at most 7400 on Bitcoin.
   - `rpc_port` - Optional fixed node RPC port. A port is assigned automatically when omitted.
   - `esplora_port` - Optional fixed Electrs HTTP port. A port is assigned automatically when omitted.
-  - `rpc_user` and `rpc_password` - Optional node RPC credentials. Set both to use username/password authentication instead of the node's cookie.
+  - `rpc_user` and `rpc_password` - Optional node RPC credentials. Set both to use username/password authentication instead of the node's cookie, also for Waterfalls.
   - `auto_mine` - Mines a block as soon as transactions arrive in the mempool. Off by default.
   - `block_time` - Optional number of seconds from the tip, after which a new block is mined.
+  - `waterfalls` - Also starts Waterfalls, the indexer LWK wallets query for their UTXOs, with CORS headers for web wallets. Elements only, off by default.
+  - `waterfalls_port` - Optional fixed Waterfalls HTTP port on `127.0.0.1`. A port is assigned automatically when omitted.
 - `test` (`simplex test` config)
   - `mnemonic` - The wallet's mnemonic internal regtest will send initial funds to.
   - `bitcoins` - Initial coins available to the wallet, 5000 by default and at most 7400 on Bitcoin.
@@ -189,6 +193,8 @@ Unstable SimplicityHL features, such as `imports`, must be enabled in `[build] u
 Spins up a local node and Electrs indexer for the project's target: `elementsd` and `electrs` on Elements, `bitcoind-simplicity` and `electrs-bitcoin` on Bitcoin.
 
 Provide the `--target` flag to override the config. Without `auto_mine` or `block_time` (or the `--auto-mine` and `--block-time` flags), only transactions sent through Simplex get mined.
+
+With `waterfalls` (or the `--waterfalls` flag), Waterfalls also indexes the Elements node, so LWK wallets, such as a web app, can query it like a Waterfalls server of Liquid.
 
 - **`simplex test`**
 
