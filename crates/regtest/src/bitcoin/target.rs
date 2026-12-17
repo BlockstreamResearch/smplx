@@ -16,6 +16,8 @@ impl RegtestTarget for Bitcoin {
     const ELECTRS_BIN: &'static str = "electrs-bitcoin";
     // The plain electrs build predates `--zmq-addr`
     const ELECTRS_ZMQ: bool = false;
+    // Not tried yet with the Simplicity fork of the node
+    const WATERFALLS_NETWORK: Option<&'static str> = None;
     const CHAIN: &'static str = "regtest";
     const NODE_ARGS: &'static [&'static str] = &[
         "-regtest",

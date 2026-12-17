@@ -26,6 +26,7 @@ pub struct RegtestConfig {
     pub rpc_password: Option<String>,
     pub auto_mine: bool,
     pub block_time: Option<NonZeroU64>,
+    pub waterfalls: bool,
 }
 
 impl RegtestConfig {
@@ -54,6 +55,7 @@ impl Default for RegtestConfig {
             rpc_password: None,
             auto_mine: false,
             block_time: None,
+            waterfalls: false,
         }
     }
 }

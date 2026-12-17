@@ -97,6 +97,20 @@ impl<T: Target> NodeRpc<T> {
             .ok_or_else(|| RpcError::UnexpectedReturn(METHOD.into()))
     }
 
+    /// Retrieves the hash of the block chain tip, as the node prints the hash.
+    ///
+    /// # Errors
+    /// Returns an `RpcError` if the `getbestblockhash` call fails or doesn't return a string.
+    pub fn best_block_hash(&self) -> Result<String, RpcError> {
+        const METHOD: &str = "getbestblockhash";
+
+        self.inner
+            .call::<Value>(METHOD, &[])?
+            .as_str()
+            .map(ToOwned::to_owned)
+            .ok_or_else(|| RpcError::UnexpectedReturn(METHOD.into()))
+    }
+
     /// A new bech32 address of the node's wallet, as the node prints the address.
     ///
     /// # Panics

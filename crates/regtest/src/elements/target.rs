@@ -9,6 +9,7 @@ impl RegtestTarget for Elements {
     const NODE_BIN: &'static str = "elementsd";
     const ELECTRS_BIN: &'static str = "electrs";
     const ELECTRS_ZMQ: bool = true;
+    const WATERFALLS_NETWORK: Option<&'static str> = Some("elements-regtest");
     const CHAIN: &'static str = "liquidregtest";
     const NODE_ARGS: &'static [&'static str] = &[
         "-chain=liquidregtest",

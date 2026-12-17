@@ -15,6 +15,7 @@ impl Regtest {
     /// Starts the node pair of target `T` and returns its client and a funded wallet.
     ///
     /// The wallet comes from the config's mnemonic and receives `bitcoins` from the node's wallet.
+    /// With `waterfalls` in the config, Waterfalls also starts and has indexed the funding on return.
     ///
     /// # Errors
     /// Returns a `RegtestError` if node initialization, block generation, or RPC calls fail.
@@ -22,7 +23,11 @@ impl Regtest {
     /// # Panics
     /// Panics if the indexer fails to index the funding within 10 seconds.
     pub fn from_config<T: RegtestTarget>(config: &RegtestConfig) -> Result<(RegtestClient, Wallet<T>), RegtestError> {
-        let client = RegtestClient::new::<T>(config);
+        let mut client = RegtestClient::new::<T>(config);
+
+        if config.waterfalls {
+            client.start_waterfalls::<T>()?;
+        }
 
         let provider = Box::new(SimplexProvider::<T>::new(
             client.esplora_url(),
@@ -36,6 +41,10 @@ impl Regtest {
 
         T::fund(&rpc, &wallet.get_address(), config.bitcoins)?;
         Self::wait_for_indexer(&wallet)?;
+
+        if let Some(waterfalls) = &mut client.waterfalls {
+            waterfalls.wait_for_tip::<T>(&rpc.best_block_hash()?)?;
+        }
 
         Ok((client, wallet))
     }
