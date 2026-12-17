@@ -11,15 +11,25 @@
 - Added `Wallet::prepare`, `prepare_strict` and `prepare_strict_fee`, which return a `PreparedTransaction` with the `sighash_all` of each external input and the PST it commits to, and `Wallet::finalize_prepared`, which signs and finalizes the transaction once `PreparedTransaction::set_witness` has set every external witness.
 - Made the `finalize*` methods and `sign_tx` fail with `WalletError::MissingExternalWitness` on an external input.
 - Made `Debug` of the Elements `Utxo` and `PartialInput` print `<redacted>` instead of the unblinding secrets.
+- Added `NodeRpc::best_block_hash`.
 
 ### test
 
 - Made `TestContext::new` fail with `TestError::OutdatedCli` when an older `simplex` CLI wrote the test config.
 
+### regtest
+
+- Added Waterfalls, the indexer LWK wallets query, to the Elements regtest: `[regtest] waterfalls` or `simplex regtest --waterfalls` starts it, on `waterfalls_port` if set.
+- Added `RegtestClient::start_waterfalls` and `waterfalls_url`, and the `Waterfalls` process handle.
+
 ### wasm
 
 - Renamed `TransactionBuilder` to `DraftTransaction`.
 - Added `DraftTransaction.setExternalWitness`, `Wallet.prepareStrict`, `prepareStrictFee` and `finalizePrepared`, and the `PreparedTransaction` and `ExternalInput` classes.
+
+### simplexup
+
+- Installed `waterfalls` from 0.4.1.
 
 ## [0.4.0]
 

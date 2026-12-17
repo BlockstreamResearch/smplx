@@ -194,7 +194,7 @@ Spins up a local node and Electrs indexer for the project's target: `elementsd` 
 
 Provide the `--target` flag to override the config. Without `auto_mine` or `block_time` (or the `--auto-mine` and `--block-time` flags), only transactions sent through Simplex get mined.
 
-With `waterfalls` (or the `--waterfalls` flag), Waterfalls also indexes the Elements node, so LWK wallets, such as a web app, can query it like a Waterfalls server of Liquid.
+With `waterfalls` (or the `--waterfalls` flag), it also starts `waterfalls` on Elements, the indexer LWK wallets, such as web apps, query.
 
 - **`simplex test`**
 
