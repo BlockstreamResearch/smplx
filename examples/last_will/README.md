@@ -31,12 +31,12 @@ types (instantiated with `Left`/`Right`) rather than named `enum` values.
 ### Keys
 
 Each key comes from its own Simplex wallet. `tests/last_will_test.rs`
-builds one per party with `TestContext::create_signer`, each from its own
+builds one per party with `TestContext::create_wallet`, each from its own
 BIP-39 mnemonic, the same way `Simplex.toml`'s `[test] mnemonic` produces
 the default test wallet:
 
 ```rust
-let inheritor = context.create_signer(INHERITOR_MNEMONIC);
+let inheritor = context.create_wallet(INHERITOR_MNEMONIC);
 ```
 
 Their public keys become the contract's `param::INHERITOR_PK`,
@@ -48,7 +48,7 @@ a covenant with the same three keys but a doubled inheritance distance,
 which the contract rejects.
 
 The witness holds a placeholder signature at the branch being taken,
-`ProgramSignature::at_path` names that position, and the signer fills it
+`ProgramSignature::at_path` names that position, and the wallet fills it
 in.
 
 The mnemonics in the test file are standard BIP-39 test vectors, so
@@ -75,7 +75,7 @@ with a single output, one with a non-fee output at index 1, and one with
 the fee and continuation outputs swapped. A change target can't produce
 those shapes, because Simplex appends any change output before the fee
 output. Those tests list their outputs directly and sign with
-`Signer::sign_tx`, which doesn't append any outputs.
+`Wallet::sign_tx`, which doesn't append any outputs.
 
 The repository structure is the same shape as `examples/basic`:
 

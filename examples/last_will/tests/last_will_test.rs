@@ -9,13 +9,14 @@ use last_will_example::artifacts::last_will::derived_last_will::{LastWillArgumen
 
 use simplex::constants::DUMMY_SIGNATURE;
 use simplex::either::Either;
-use simplex::program::ProgramError;
-use simplex::provider::{ProviderError, SimplicityNetwork};
-use simplex::signer::{Signer, SignerError};
-use simplex::simplicityhl::elements::{Script, Sequence, Txid};
-use simplex::transaction::{
-    ChangeOutput, FinalTransaction, PartialInput, PartialOutput, ProgramInput, ProgramSignature, UTXO,
+use simplex::elements::{
+    ChangeOutput, ElementsNetwork, FinalTransaction, PartialInput, PartialOutput, ProgramInput, Script, Sequence,
+    TestContext, Txid, Utxo, Wallet,
 };
+use simplex::program::ProgramError;
+use simplex::provider::ProviderError;
+use simplex::transaction::ProgramSignature;
+use simplex::wallet::WalletError;
 
 // The three roles each get their own wallet, built from its own BIP-39
 // mnemonic. The contract takes their public keys as `param::` arguments, so
@@ -44,18 +45,18 @@ const FUNDING_AMOUNT: u64 = 100_000;
 
 /// The three parties and the covenant they're bound to.
 struct Parties {
-    inheritor: Signer,
-    cold: Signer,
-    hot: Signer,
+    inheritor: Wallet,
+    cold: Wallet,
+    hot: Wallet,
     arguments: LastWillArguments,
     program: LastWillProgram,
 }
 
 impl Parties {
-    fn new(context: &simplex::TestContext) -> Self {
-        let inheritor = context.create_signer(INHERITOR_MNEMONIC);
-        let cold = context.create_signer(COLD_MNEMONIC);
-        let hot = context.create_signer(HOT_MNEMONIC);
+    fn new(context: &TestContext) -> Self {
+        let inheritor = context.create_wallet(INHERITOR_MNEMONIC);
+        let cold = context.create_wallet(COLD_MNEMONIC);
+        let hot = context.create_wallet(HOT_MNEMONIC);
 
         // Parameters are compiled into the program, so these four values
         // determine the covenant's script, and therefore its address.
@@ -82,14 +83,14 @@ impl Parties {
         &self.program
     }
 
-    fn script(&self, context: &simplex::TestContext) -> Script {
+    fn script(&self, context: &TestContext) -> Script {
         self.program.get_script_pubkey(context.get_network())
     }
 
     /// The same contract and the same three parties, but with a doubled
     /// inheritance distance, so it's a valid last will covenant at a
     /// different address.
-    fn other_covenant_script(&self, context: &simplex::TestContext) -> Script {
+    fn other_covenant_script(&self, context: &TestContext) -> Script {
         let mut arguments = self.arguments.clone();
         arguments.inheritance_distance = INHERITANCE_DISTANCE * 2;
 
@@ -102,7 +103,7 @@ impl Parties {
 /// `witness::INHERIT_OR_NOT` is an `Either<Signature, Either<Signature,
 /// Signature>>`, so each spending path is a position in that nested type.
 /// `witness()` puts a placeholder signature at that position, and
-/// `signature()` names the same position for the signer, which replaces it.
+/// `signature()` names the same position for the wallet, which replaces it.
 /// An `enum` would read better in the contract, but Simplex doesn't support
 /// contracts that use one.
 #[derive(Clone, Copy)]
@@ -155,22 +156,22 @@ enum ChangeTo {
 /// transaction fee as an explicit output with an empty scriptPubKey, which
 /// `recursive_covenant()` checks for at output index 1 with
 /// `jet::output_is_fee(1)`.
-fn fee_output(amount: u64, network: &SimplicityNetwork) -> PartialOutput {
+fn fee_output(amount: u64, network: &ElementsNetwork) -> PartialOutput {
     PartialOutput::new(Script::new(), amount, network.policy_asset())
 }
 
 /// Funds a fresh covenant instance, then spends it via `path`, signed by
-/// `signer`.
+/// `spender`.
 ///
 /// Returns the local-execution or broadcast error (if any) unexamined, so
 /// callers can assert either success or a specific failure result.
 fn spend_action(
-    context: &simplex::TestContext,
+    context: &TestContext,
     parties: &Parties,
     description: &str,
     path: SpendPath,
     sequence: Sequence,
-    signer: &Signer,
+    spender: &Wallet,
     change_to: ChangeTo,
 ) -> anyhow::Result<Txid> {
     let prog = parties.program();
@@ -179,7 +180,7 @@ fn spend_action(
     let utxo = fund_covenant(context, &script)?;
 
     let change_to = match change_to {
-        ChangeTo::SpenderWallet => signer.get_address().script_pubkey(),
+        ChangeTo::SpenderWallet => spender.get_address().script_pubkey(),
         ChangeTo::Covenant => script,
         ChangeTo::Other(other) => other,
     };
@@ -190,21 +191,21 @@ fn spend_action(
     // One call: coin selection, the change and fee outputs, local execution,
     // signing and broadcast. A test that needs to control those steps uses
     // `spend_with_exact_outputs` instead.
-    let receipt = signer.broadcast(&ft)?;
+    let receipt = spender.broadcast(&ft)?;
     println!("  -> accepted: {receipt}");
     Ok(receipt.txid())
 }
 
 /// Builds a spend of `utxo` through `path`, sending the value to `change_to`.
 ///
-/// The transaction carries one input and no explicit outputs: `Signer` appends
+/// The transaction carries one input and no explicit outputs: `Wallet` appends
 /// the change output and then the Elements fee output, and works out both
 /// amounts. For a `SpendPath::HotSpend` with `change_to` set to the covenant's
 /// own script, those two appended outputs are what `recursive_covenant()`
 /// requires: output 0 back into the covenant, output 1 the fee.
 fn covenant_spend(
     prog: &LastWillProgram,
-    utxo: UTXO,
+    utxo: Utxo,
     path: SpendPath,
     sequence: Sequence,
     change_to: Script,
@@ -228,8 +229,8 @@ fn covenant_spend(
 /// `TxReceipt::wait` returns at once. With an external Esplora provider
 /// (`[test.esplora]`), it makes each test wait for a block instead of reading
 /// the UTXO from the mempool.
-fn fund_covenant(context: &simplex::TestContext, script: &Script) -> anyhow::Result<UTXO> {
-    let receipt = context.get_default_signer().send(script.clone(), FUNDING_AMOUNT)?;
+fn fund_covenant(context: &TestContext, script: &Script) -> anyhow::Result<Utxo> {
+    let receipt = context.get_default_wallet().send(script.clone(), FUNDING_AMOUNT)?;
     let txid = receipt.txid();
 
     receipt.wait()?;
@@ -241,7 +242,7 @@ fn fund_covenant(context: &simplex::TestContext, script: &Script) -> anyhow::Res
 ///
 /// Selecting by txid avoids picking up whichever other UTXO the covenant's
 /// script happens to hold.
-fn covenant_utxo(context: &simplex::TestContext, script: &Script, txid: Txid) -> anyhow::Result<UTXO> {
+fn covenant_utxo(context: &TestContext, script: &Script, txid: Txid) -> anyhow::Result<Utxo> {
     context
         .get_default_provider()
         .fetch_scripthash_utxos(script)?
@@ -259,17 +260,17 @@ fn covenant_utxo(context: &simplex::TestContext, script: &Script, txid: Txid) ->
 /// The output-shape tests below violate `recursive_covenant()` on purpose: one
 /// output instead of two, a non-fee output at index 1, and the fee and
 /// continuation outputs swapped. `spend_action` can't express those, because
-/// `Signer::broadcast` would append its own change and fee outputs on top and
+/// `Wallet::broadcast` would append its own change and fee outputs on top and
 /// fail the `num_outputs() == 2` check instead of the one under test.
-/// `Signer::sign_tx` doesn't append any outputs, so these transactions are
+/// `Wallet::sign_tx` doesn't append any outputs, so these transactions are
 /// balanced by hand.
 fn spend_with_exact_outputs(
-    context: &simplex::TestContext,
+    context: &TestContext,
     parties: &Parties,
     description: &str,
     path: SpendPath,
     sequence: Sequence,
-    signer: &Signer,
+    spender: &Wallet,
     outputs: Vec<PartialOutput>,
 ) -> anyhow::Result<Txid> {
     let prog = parties.program();
@@ -289,7 +290,7 @@ fn spend_with_exact_outputs(
 
     println!("Submitting {description}...");
 
-    let tx = signer.sign_tx(&ft)?.extract_tx()?;
+    let tx = spender.sign_tx(&ft)?.extract_tx()?;
     let receipt = context.get_default_provider().broadcast_transaction(&tx)?;
     println!("  -> accepted: {receipt}");
     Ok(receipt.txid())
@@ -301,7 +302,7 @@ fn spend_with_exact_outputs(
 /// key, or a `recursive_covenant()` violation) fails this way: the
 /// contract's own logic catches it before broadcast is ever attempted.
 ///
-/// Both spend helpers run the program through the `Signer`, so a failed
+/// Both spend helpers run the program through the `Wallet`, so a failed
 /// `assert!` always arrives as `ProgramError::ProgramExecution`. Matching the
 /// type rather than the message text keeps the test independent of a
 /// dependency's wording.
@@ -313,8 +314,8 @@ fn expect_assert_failure(result: anyhow::Result<Txid>, what_was_wrong: &str) -> 
         Err(err) => {
             anyhow::ensure!(
                 matches!(
-                    err.downcast_ref::<SignerError>(),
-                    Some(SignerError::Program(ProgramError::ProgramExecution { .. }))
+                    err.downcast_ref::<WalletError>(),
+                    Some(WalletError::Program(ProgramError::ProgramExecution { .. }))
                 ),
                 "expected an assertion failure ({what_was_wrong}), got a different error: {err}"
             );
@@ -325,7 +326,7 @@ fn expect_assert_failure(result: anyhow::Result<Txid>, what_was_wrong: &str) -> 
 }
 
 #[simplex::test]
-fn cold_spend_breaks_out_of_the_covenant(context: simplex::TestContext) -> anyhow::Result<()> {
+fn cold_spend_breaks_out_of_the_covenant(context: TestContext) -> anyhow::Result<()> {
     let parties = Parties::new(&context);
 
     println!(
@@ -348,7 +349,7 @@ fn cold_spend_breaks_out_of_the_covenant(context: simplex::TestContext) -> anyho
 }
 
 #[simplex::test]
-fn hot_spend_refreshes_the_covenant(context: simplex::TestContext) -> anyhow::Result<()> {
+fn hot_spend_refreshes_the_covenant(context: TestContext) -> anyhow::Result<()> {
     let parties = Parties::new(&context);
 
     println!(
@@ -382,7 +383,7 @@ fn hot_spend_refreshes_the_covenant(context: simplex::TestContext) -> anyhow::Re
 }
 
 #[simplex::test]
-fn inherit_too_early_is_rejected(context: simplex::TestContext) -> anyhow::Result<()> {
+fn inherit_too_early_is_rejected(context: TestContext) -> anyhow::Result<()> {
     let parties = Parties::new(&context);
 
     println!(
@@ -417,8 +418,8 @@ fn inherit_too_early_is_rejected(context: simplex::TestContext) -> anyhow::Resul
             // error chain, keeps this test specific to a network rejection: a
             // local `assert!` failure arrives as
             // `ProgramError::ProgramExecution` and must not pass here.
-            let Some(SignerError::Provider(ProviderError::BroadcastRejected { message, .. })) =
-                err.downcast_ref::<SignerError>()
+            let Some(WalletError::Provider(ProviderError::BroadcastRejected { message, .. })) =
+                err.downcast_ref::<WalletError>()
             else {
                 anyhow::bail!("expected the node to reject this broadcast, got a different error: {err}")
             };
@@ -438,7 +439,7 @@ fn inherit_too_early_is_rejected(context: simplex::TestContext) -> anyhow::Resul
 }
 
 #[simplex::test]
-fn inherit_after_wait_succeeds(context: simplex::TestContext) -> anyhow::Result<()> {
+fn inherit_after_wait_succeeds(context: TestContext) -> anyhow::Result<()> {
     let parties = Parties::new(&context);
 
     println!(
@@ -483,7 +484,7 @@ fn inherit_after_wait_succeeds(context: simplex::TestContext) -> anyhow::Result<
 // =====================================================================
 
 #[simplex::test]
-fn hot_spend_with_cold_key_fails(context: simplex::TestContext) -> anyhow::Result<()> {
+fn hot_spend_with_cold_key_fails(context: TestContext) -> anyhow::Result<()> {
     let parties = Parties::new(&context);
 
     println!(
@@ -504,7 +505,7 @@ fn hot_spend_with_cold_key_fails(context: simplex::TestContext) -> anyhow::Resul
 }
 
 #[simplex::test]
-fn hot_spend_with_inheritor_key_fails(context: simplex::TestContext) -> anyhow::Result<()> {
+fn hot_spend_with_inheritor_key_fails(context: TestContext) -> anyhow::Result<()> {
     let parties = Parties::new(&context);
 
     println!(
@@ -525,7 +526,7 @@ fn hot_spend_with_inheritor_key_fails(context: simplex::TestContext) -> anyhow::
 }
 
 #[simplex::test]
-fn cold_spend_with_hot_key_fails(context: simplex::TestContext) -> anyhow::Result<()> {
+fn cold_spend_with_hot_key_fails(context: TestContext) -> anyhow::Result<()> {
     let parties = Parties::new(&context);
 
     println!(
@@ -547,7 +548,7 @@ fn cold_spend_with_hot_key_fails(context: simplex::TestContext) -> anyhow::Resul
 }
 
 #[simplex::test]
-fn cold_spend_with_inheritor_key_fails(context: simplex::TestContext) -> anyhow::Result<()> {
+fn cold_spend_with_inheritor_key_fails(context: TestContext) -> anyhow::Result<()> {
     let parties = Parties::new(&context);
 
     println!(
@@ -567,7 +568,7 @@ fn cold_spend_with_inheritor_key_fails(context: simplex::TestContext) -> anyhow:
 }
 
 #[simplex::test]
-fn inherit_with_hot_key_after_wait_fails(context: simplex::TestContext) -> anyhow::Result<()> {
+fn inherit_with_hot_key_after_wait_fails(context: TestContext) -> anyhow::Result<()> {
     let parties = Parties::new(&context);
 
     println!(
@@ -588,7 +589,7 @@ fn inherit_with_hot_key_after_wait_fails(context: simplex::TestContext) -> anyho
 }
 
 #[simplex::test]
-fn inherit_with_cold_key_after_wait_fails(context: simplex::TestContext) -> anyhow::Result<()> {
+fn inherit_with_cold_key_after_wait_fails(context: TestContext) -> anyhow::Result<()> {
     let parties = Parties::new(&context);
 
     println!("\n=== Inherit, signed with the cold key ===\n\nThe same applies to the other owner-held key.\n");
@@ -610,7 +611,7 @@ fn inherit_with_cold_key_after_wait_fails(context: simplex::TestContext) -> anyh
 // =====================================================================
 
 #[simplex::test]
-fn hot_spend_wrong_output_count_fails(context: simplex::TestContext) -> anyhow::Result<()> {
+fn hot_spend_wrong_output_count_fails(context: TestContext) -> anyhow::Result<()> {
     let parties = Parties::new(&context);
 
     println!(
@@ -635,7 +636,7 @@ fn hot_spend_wrong_output_count_fails(context: simplex::TestContext) -> anyhow::
 }
 
 #[simplex::test]
-fn hot_spend_wrong_continuation_script_fails(context: simplex::TestContext) -> anyhow::Result<()> {
+fn hot_spend_wrong_continuation_script_fails(context: TestContext) -> anyhow::Result<()> {
     let parties = Parties::new(&context);
 
     println!(
@@ -668,7 +669,7 @@ fn hot_spend_wrong_continuation_script_fails(context: simplex::TestContext) -> a
 }
 
 #[simplex::test]
-fn hot_spend_non_fee_second_output_fails(context: simplex::TestContext) -> anyhow::Result<()> {
+fn hot_spend_non_fee_second_output_fails(context: TestContext) -> anyhow::Result<()> {
     let parties = Parties::new(&context);
 
     println!(
@@ -695,7 +696,7 @@ fn hot_spend_non_fee_second_output_fails(context: simplex::TestContext) -> anyho
 }
 
 #[simplex::test]
-fn hot_spend_swapped_outputs_fails(context: simplex::TestContext) -> anyhow::Result<()> {
+fn hot_spend_swapped_outputs_fails(context: TestContext) -> anyhow::Result<()> {
     let parties = Parties::new(&context);
 
     println!(
@@ -727,7 +728,7 @@ fn hot_spend_swapped_outputs_fails(context: simplex::TestContext) -> anyhow::Res
 // =====================================================================
 
 #[simplex::test]
-fn covenant_survives_two_refreshes_then_breaks_out(context: simplex::TestContext) -> anyhow::Result<()> {
+fn covenant_survives_two_refreshes_then_breaks_out(context: TestContext) -> anyhow::Result<()> {
     let parties = Parties::new(&context);
 
     println!(
@@ -745,9 +746,9 @@ fn covenant_survives_two_refreshes_then_breaks_out(context: simplex::TestContext
 
     // Each hop takes the covenant UTXO it is spending and returns the fresh one
     // it created, so the chain is threaded by outpoint rather than by refetching
-    // the script. The new balance comes from `UTXO::amount` on that output, so
+    // the script. The new balance comes from `Utxo::amount` on that output, so
     // the hop never needs to know the fee.
-    let hot_spend_hop = |utxo: UTXO, hop_name: &str| -> anyhow::Result<UTXO> {
+    let hot_spend_hop = |utxo: Utxo, hop_name: &str| -> anyhow::Result<Utxo> {
         println!("Submitting {hop_name} (HotSpend, {} sats in)...", utxo.amount()?);
 
         // Paying the change back into the covenant's own script gives
