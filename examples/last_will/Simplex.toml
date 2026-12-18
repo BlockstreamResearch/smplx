@@ -1,0 +1,5 @@
+[build]
+src_dir = "./simf"
+simf_files = ["*.simf"]
+out_dir = "./src/artifacts"
+unstable_features = ["imports"]
