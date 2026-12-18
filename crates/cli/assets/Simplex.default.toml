@@ -24,12 +24,12 @@
 # Ports are assigned automatically. Authentication uses the node's cookie.
 # rpc_port = 18443
 # esplora_port = 3000
+# waterfalls_port = 3102
 # rpc_user = "user"
 # rpc_password = "password"
 # auto_mine = true # mine as soon as transactions arrive.
 # block_time = 60  # mine when 60 seconds pass without a block.
 # waterfalls = true # also start Waterfalls. Elements only.
-# waterfalls_port = 3102
 
 # [test]
 # mnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"

@@ -9,7 +9,7 @@ use smplx_sdk::provider::{EsploraProvider, ProviderTrait};
 use crate::error::RegtestError;
 use crate::target::RegtestTarget;
 
-/// The Waterfalls binary, looked up on `PATH`, where `simplexup` installs it
+/// The Waterfalls binary, which `simplexup` installs, looked up on `PATH`.
 pub const WATERFALLS_BIN: &str = "waterfalls";
 
 /// How many times to poll Waterfalls before giving up on its sync.
@@ -49,6 +49,7 @@ pub(crate) struct WaterfallsArgs<'a> {
     pub(crate) port: Option<u16>,
 }
 
+/// A running Waterfalls process, killed on drop.
 pub struct Waterfalls {
     process: Child,
     url: String,
@@ -57,7 +58,7 @@ pub struct Waterfalls {
 
 impl Waterfalls {
     /// Starts Waterfalls on the given or a free local port, with CORS headers so web wallets can
-    /// query it.
+    /// query the indexer.
     ///
     /// # Errors
     /// Returns `RegtestError::WaterfallsStart` if the process can't be started, or `RegtestError::Io`
@@ -104,15 +105,9 @@ impl Waterfalls {
         &self.url
     }
 
-    /// The file Waterfalls writes its log to.
-    #[must_use]
-    pub fn log_path(&self) -> &Path {
-        &self.log_path
-    }
-
     /// Waits until Waterfalls, indexing the node of target `T`, has indexed the block `tip_hash`.
     ///
-    /// Waterfalls serves the Esplora tip endpoint, so an `EsploraProvider` polls it.
+    /// Waterfalls serves the Esplora tip endpoint, so an `EsploraProvider` polls that endpoint.
     ///
     /// # Errors
     /// Returns `RegtestError::WaterfallsExited` if Waterfalls stops, or

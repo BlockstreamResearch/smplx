@@ -147,8 +147,7 @@ jobs:
 
           WORK_DIR="$(mktemp -d)"
 
-          # Without the default `db` feature the index stays in memory, all a regtest needs.
-          # The build reads the commit it reports from `GIT_COMMIT_HASH`.
+          # Regtest doesn't need the default `db` feature.
           GIT_COMMIT_HASH="$WATERFALLS_REV" cargo install waterfalls \
             --git https://github.com/blockstream/waterfalls \
             --rev "$WATERFALLS_REV" \

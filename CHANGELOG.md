@@ -12,6 +12,7 @@
 - Made the `finalize*` methods and `sign_tx` fail with `WalletError::MissingExternalWitness` on an external input.
 - Made `Debug` of the Elements `Utxo` and `PartialInput` print `<redacted>` instead of the unblinding secrets.
 - Added `NodeRpc::best_block_hash`.
+- Raised the regtest `confirmation_timeout` from 1 to 10 seconds on Elements and from 9 to 15 on Bitcoin, so `SimplexProvider::broadcast_transaction` doesn't fail on a loaded CI runner.
 
 ### test
 
@@ -19,7 +20,7 @@
 
 ### regtest
 
-- Added Waterfalls, the indexer LWK wallets query, to the Elements regtest: `[regtest] waterfalls` or `simplex regtest --waterfalls` starts it, on `waterfalls_port` if set.
+- Added Waterfalls to the Elements regtest. `[regtest] waterfalls` or `simplex regtest --waterfalls` starts the indexer on `waterfalls_port` if set.
 - Added `RegtestClient::start_waterfalls` and `waterfalls_url`, and the `Waterfalls` process handle.
 
 ### wasm

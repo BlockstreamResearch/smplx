@@ -18,7 +18,8 @@ pub trait ProviderHooks {
     where
         Self: Target;
 
-    /// How long `wait` waits for a confirmation on `network` by default: about 1.5 block intervals.
+    /// How long `wait` waits for a confirmation on `network` by default: about 1.5 block intervals,
+    /// or on regtest, long enough for the indexer of a loaded machine.
     fn confirmation_timeout(network: &Self::Network) -> Duration
     where
         Self: Target;
