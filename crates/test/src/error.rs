@@ -35,10 +35,10 @@ pub enum TestError {
     /// The `simplex` CLI that wrote the config is older than this crate, so the config may lack settings.
     #[error(
         "The simplex CLI ({}) is older than smplx-test {test}. Update the CLI with `simplexup`",
-        cli.as_deref().unwrap_or("before 0.4.0")
+        cli.as_deref().unwrap_or("before 0.4.1")
     )]
     OutdatedCli {
-        /// The CLI's version, unset before 0.4.0.
+        /// The CLI's version, unset before 0.4.1.
         cli: Option<String>,
         /// This crate's version.
         test: &'static str,
