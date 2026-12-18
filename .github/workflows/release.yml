@@ -136,6 +136,29 @@ jobs:
 
           rm -rf "${WORK_DIR:?}"
 
+      - name: Build waterfalls
+        env:
+          # The commit LWK uses.
+          # Waterfalls publishes no binaries, so unlike the other binaries it's built here.
+          WATERFALLS_REV: "b2b31351f5915eec13441592a66080889bfe0c5c"
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+
+          WORK_DIR="$(mktemp -d)"
+
+          # Regtest doesn't need the default `db` feature.
+          GIT_COMMIT_HASH="$WATERFALLS_REV" cargo install waterfalls \
+            --git https://github.com/blockstream/waterfalls \
+            --rev "$WATERFALLS_REV" \
+            --locked \
+            --no-default-features \
+            --target "$TARGET" \
+            --root "$WORK_DIR"
+
+          mv "${WORK_DIR}/bin/waterfalls" waterfalls
+          rm -rf "${WORK_DIR:?}"
+
       - name: Sign node binaries
         run: |
           if [[ "${{ matrix.os }}" == "macos-latest" ]]; then
@@ -153,6 +176,7 @@ jobs:
             electrs
             bitcoind-simplicity
             electrs-bitcoin
+            waterfalls
             smplx-nextest
             simfmt
 
@@ -165,7 +189,7 @@ jobs:
       - name: Archive binaries
         env:
           ARCHIVE: simplex-${{ github.event.inputs.tag || github.ref_name }}-${{ matrix.archive }}
-        run: tar czf ${ARCHIVE} simplex elementsd electrs bitcoind-simplicity electrs-bitcoin smplx-nextest simfmt
+        run: tar czf ${ARCHIVE} simplex elementsd electrs bitcoind-simplicity electrs-bitcoin waterfalls smplx-nextest simfmt
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v6

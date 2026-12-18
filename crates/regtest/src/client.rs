@@ -11,12 +11,16 @@ use sha2::Sha256;
 use crate::RegtestConfig;
 use crate::error::RegtestError;
 use crate::target::RegtestTarget;
+use crate::waterfalls::{Waterfalls, WaterfallsArgs, WaterfallsRpcAuth};
 
-/// Client for managing the background node and `electrs` indexer of a regtest.
+/// Client for managing the background node, the `electrs` indexer and, optionally, the
+/// Waterfalls indexer of a regtest.
 pub struct RegtestClient {
+    pub waterfalls: Option<Waterfalls>,
     pub electrs: ElectrsD,
     pub node: BitcoinD,
     config: RegtestConfig,
+    zmq_addr: Option<String>,
 }
 
 impl RegtestClient {
@@ -32,10 +36,50 @@ impl RegtestClient {
         let electrs = Self::create_electrs_node::<T>(&node, zmq_addr.as_deref(), config);
 
         Self {
+            waterfalls: None,
             electrs,
             node,
             config: config.clone(),
+            zmq_addr,
         }
+    }
+
+    /// Starts Waterfalls next to `electrs`, indexing the node of target `T`.
+    ///
+    /// Waterfalls authenticates to the node with the configured RPC credentials, or with the
+    /// node's cookie without them.
+    ///
+    /// # Errors
+    /// Returns `RegtestError::WaterfallsUnsupported` if Waterfalls can't index target `T`, or the
+    /// error of starting the process.
+    pub fn start_waterfalls<T: RegtestTarget>(&mut self) -> Result<(), RegtestError> {
+        let network = T::WATERFALLS_NETWORK.ok_or(RegtestError::WaterfallsUnsupported(T::KIND))?;
+        let node_url = self.rpc_url();
+        let dir = self.node.workdir();
+
+        let rpc_auth = match (&self.config.rpc_user, &self.config.rpc_password) {
+            (Some(user), Some(password)) => WaterfallsRpcAuth::UserPass(user, password),
+            _ => WaterfallsRpcAuth::CookieFile(&self.node.params.cookie_file),
+        };
+
+        let waterfalls = Waterfalls::start(&WaterfallsArgs {
+            network,
+            node_url: &node_url,
+            rpc_auth,
+            zmq_addr: self.zmq_addr.as_deref(),
+            dir: &dir,
+            port: self.config.waterfalls_port,
+        })?;
+
+        self.waterfalls = Some(waterfalls);
+
+        Ok(())
+    }
+
+    /// Returns the Waterfalls REST API URL, if Waterfalls was started.
+    #[must_use]
+    pub fn waterfalls_url(&self) -> Option<&str> {
+        self.waterfalls.as_ref().map(Waterfalls::url)
     }
 
     /// Returns the configured or default RPC URL for the node.
@@ -81,8 +125,12 @@ impl RegtestClient {
     /// Note that killing the `electrs` process will typically stop the associated node automatically.
     ///
     /// # Errors
-    /// Returns a `RegtestError` if terminating the `electrs` daemon fails.
+    /// Returns a `RegtestError` if terminating Waterfalls or the `electrs` daemon fails.
     pub fn kill(&mut self) -> Result<(), RegtestError> {
+        if let Some(waterfalls) = &mut self.waterfalls {
+            waterfalls.kill()?;
+        }
+
         // electrs stops the node automatically
         self.electrs.kill().map_err(|_| RegtestError::ElectrsTermination)?;
 

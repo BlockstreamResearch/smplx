@@ -53,6 +53,10 @@ impl Regtest {
         println!("RPC: {}", client.rpc_url());
         println!("Esplora: {}", client.esplora_url());
 
+        if let Some(waterfalls_url) = client.waterfalls_url() {
+            println!("Waterfalls: {waterfalls_url}");
+        }
+
         if let Ok((Some(user), Some(password))) = client.auth().get_user_pass() {
             println!("User: {user}, Password: {password}");
         }
