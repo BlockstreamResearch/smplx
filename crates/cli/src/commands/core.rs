@@ -57,6 +57,9 @@ pub struct RegtestFlags {
     /// Mine a block when this many seconds pass from the tip.
     #[arg(long = "block-time", value_name = "SECONDS")]
     pub block_time: Option<std::num::NonZeroU64>,
+    /// Also start Waterfalls. Elements only.
+    #[arg(long = "waterfalls")]
+    pub waterfalls: bool,
     /// The target to run, overrides the target from the config.
     #[arg(long = "target", value_name = "elements|bitcoin")]
     pub target: Option<smplx_sdk::target::TargetKind>,

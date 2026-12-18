@@ -1,4 +1,4 @@
-use simplex::bitcoin::{FinalTransaction, OutPoint, PartialInput, ProgramInput, TestContext, UnitMode, Utxo};
+use simplex::bitcoin::{DraftTransaction, OutPoint, PartialInput, ProgramInput, TestContext, UnitMode, Utxo};
 use simplex::transaction::ProgramSignature;
 use simplex::{Outcome, Rejection};
 
@@ -6,13 +6,13 @@ use simplex_example_bitcoin::artifacts::mocks::verify_sig::VerifySigProgram;
 use simplex_example_bitcoin::artifacts::mocks::verify_sig::derived_verify_sig::{VerifySigArguments, VerifySigWitness};
 
 // Spends the `verify_sig` mock with the wallet's `SIGNATURE` over the spending transaction
-fn verify_sig_spend(context: &TestContext<UnitMode>, public_key: [u8; 32]) -> FinalTransaction {
+fn verify_sig_spend(context: &TestContext<UnitMode>, public_key: [u8; 32]) -> DraftTransaction {
     let program = VerifySigProgram::new(VerifySigArguments::default());
     let network = context.get_network();
     let utxo = Utxo::new(OutPoint::null(), program.get_script_pubkey(network), 0);
 
-    let mut transaction = FinalTransaction::new();
-    transaction.add_program_input(
+    let mut dt = DraftTransaction::new();
+    dt.add_program_input(
         PartialInput::new(utxo),
         ProgramInput::new(
             Box::new(program.as_ref().clone()),
@@ -24,7 +24,7 @@ fn verify_sig_spend(context: &TestContext<UnitMode>, public_key: [u8; 32]) -> Fi
         Some(ProgramSignature::new("SIGNATURE")),
     );
 
-    transaction
+    dt
 }
 
 #[simplex::unit]

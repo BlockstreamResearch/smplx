@@ -59,14 +59,6 @@ jobs:
           commit-sha: ${{ steps.commit.outputs.sha }}
           owner-repo: ${{ matrix.owner_repo }}
 
-      # TODO: remove this step and `.github/scripts/fetch-bitcoin-bins` once 0.4.0 is released.
-      # Releases before 0.4.0 lack the Bitcoin node and indexer that `simplexup --commit` takes from the latest release
-      - name: Install the Bitcoin node and indexer
-        if: endsWith(matrix.build-dir, 'bitcoin')
-        shell: bash
-        run: |
-          bash .github/scripts/fetch-bitcoin-bins x86_64-linux-gnu linux "${XDG_CONFIG_HOME:-$HOME}/.simplex/bin"
-
       - name: Generate contract artifacts
         shell: bash
         run: |

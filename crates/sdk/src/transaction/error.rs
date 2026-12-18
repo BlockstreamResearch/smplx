@@ -5,7 +5,7 @@ use crate::program::ProgramError;
 
 /// Errors encountered while assembling, validating or blinding a transaction.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum FinalTransactionError {
+pub enum DraftTransactionError {
     /// An input has no known asset or amount and no unblinding secrets.
     #[error("Input {input_index} requires an explicit asset and amount or unblinding secrets")]
     MissingInputSecrets {

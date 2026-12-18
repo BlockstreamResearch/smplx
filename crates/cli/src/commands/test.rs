@@ -34,6 +34,7 @@ impl Test {
         }
 
         config.verbosity = std::cmp::max(config.verbosity, Verbosity::new(flags.verbose));
+        config.simplex_version = Some(env!("CARGO_PKG_VERSION").to_string());
 
         config.to_file(&cache_path)?;
 

@@ -1,18 +1,18 @@
-use simplex::elements::{AssetId, FinalTransaction, IssuanceInput, PartialInput, PartialOutput, TestContext, Wallet};
+use simplex::elements::{AssetId, DraftTransaction, IssuanceInput, PartialInput, PartialOutput, TestContext, Wallet};
 use simplex::simplicityhl::elements::confidential::{AssetBlindingFactor, ValueBlindingFactor};
 use simplex::simplicityhl::elements::secp256k1_zkp::SECP256K1;
 
 use simplex::transaction::NativeSignature;
 
 fn make_confidential_to_bob(alice: &Wallet, bob: &Wallet, asset: AssetId) -> anyhow::Result<()> {
-    let mut ft = FinalTransaction::new();
+    let mut dt = DraftTransaction::new();
 
-    ft.add_output(
+    dt.add_output(
         PartialOutput::new(bob.get_address().script_pubkey(), 1000, asset)
             .with_blinding_key(bob.get_blinding_public_key()),
     );
 
-    let tx_receipt = alice.broadcast(&ft)?;
+    let tx_receipt = alice.broadcast(&dt)?;
     println!("Broadcast: {}", tx_receipt);
 
     Ok(())
@@ -21,19 +21,19 @@ fn make_confidential_to_bob(alice: &Wallet, bob: &Wallet, asset: AssetId) -> any
 fn issue_confidential_to_alice(alice: &Wallet, bob: &Wallet) -> anyhow::Result<()> {
     let utxos = bob.get_utxos()?;
 
-    let mut ft = FinalTransaction::new();
+    let mut dt = DraftTransaction::new();
 
-    let issuance_details = ft.add_issuance_input(
+    let issuance_details = dt.add_issuance_input(
         PartialInput::new(utxos[0].clone()),
         IssuanceInput::new_issuance(1000, 100, [1u8; 32]),
         Some(NativeSignature::Ecdsa),
     );
 
-    ft.add_output(
+    dt.add_output(
         PartialOutput::new(alice.get_address().script_pubkey(), 1000, issuance_details.asset_id)
             .with_blinding_key(alice.get_blinding_public_key()),
     );
-    ft.add_output(
+    dt.add_output(
         PartialOutput::new(
             alice.get_address().script_pubkey(),
             100,
@@ -42,7 +42,7 @@ fn issue_confidential_to_alice(alice: &Wallet, bob: &Wallet) -> anyhow::Result<(
         .with_blinding_key(alice.get_blinding_public_key()),
     );
 
-    let tx_receipt = bob.broadcast(&ft)?;
+    let tx_receipt = bob.broadcast(&dt)?;
     println!("Broadcast: {}", tx_receipt);
 
     Ok(())
@@ -71,10 +71,10 @@ fn output_keeps_its_chosen_blinding_factors(context: TestContext) -> anyhow::Res
     let asset_bf = AssetBlindingFactor::from_slice(&[0x01; 32])?;
     let value_bf = ValueBlindingFactor::from_slice(&[0x02; 32])?;
 
-    let mut ft = FinalTransaction::new();
+    let mut dt = DraftTransaction::new();
 
     // The change the wallet adds balances the transaction
-    ft.add_output(
+    dt.add_output(
         PartialOutput::new(
             wallet.get_address().script_pubkey(),
             1000,
@@ -85,7 +85,7 @@ fn output_keeps_its_chosen_blinding_factors(context: TestContext) -> anyhow::Res
         .with_value_blinding_factor(value_bf),
     );
 
-    let txid = wallet.broadcast(&ft)?.txid();
+    let txid = wallet.broadcast(&dt)?.txid();
     let secrets =
         provider.fetch_transaction(&txid)?.output[0].unblind(SECP256K1, wallet.get_blinding_private_key().inner)?;
 

@@ -1,5 +1,5 @@
 use simplex::elements::{
-    AssetId, FinalTransaction, FuzzCase, FuzzMode, LockTime, Mutation, OutPoint, PartialInput, PartialOutput, Scenario,
+    AssetId, DraftTransaction, FuzzCase, FuzzMode, LockTime, Mutation, OutPoint, PartialInput, PartialOutput, Scenario,
     Script, Sequence, TestContext, Utxo,
 };
 
@@ -17,15 +17,15 @@ use simplex_fixtures::artifacts::vault::VaultProgram;
 fn vault_scenario(fee: u64) -> Scenario {
     let asset = AssetId::from_byte_array([1; 32]);
 
-    let mut transaction = FinalTransaction::new();
-    transaction.add_input(
+    let mut dt = DraftTransaction::new();
+    dt.add_input(
         PartialInput::new(Utxo::explicit(OutPoint::default(), Script::new(), 1000, asset)),
         None,
     );
-    transaction.add_output(PartialOutput::new(Script::new(), 1000 - fee, asset));
-    transaction.add_output(PartialOutput::new(Script::new(), 0, asset));
+    dt.add_output(PartialOutput::new(Script::new(), 1000 - fee, asset));
+    dt.add_output(PartialOutput::new(Script::new(), 0, asset));
 
-    let mut scenario = Scenario::new(transaction);
+    let mut scenario = Scenario::new(dt);
     scenario.add::<UnvaultProgram>("unvault").locks(0).random_strategy();
 
     scenario
@@ -106,11 +106,11 @@ fn unbalanced_transaction_is_a_setup_error(test_context: TestContext<FuzzMode>) 
 /// The template sets the locktime to 100, and input 0 enforces that locktime.
 #[simplex::fuzz]
 fn timelock_passes_with_a_spec_on_the_lock_height(test_context: TestContext<FuzzMode>) {
-    let mut transaction = FinalTransaction::new();
-    transaction.add_input(PartialInput::default(), None);
-    transaction.set_locktime(LockTime::from_consensus(100));
+    let mut dt = DraftTransaction::new();
+    dt.add_input(PartialInput::default(), None);
+    dt.set_locktime(LockTime::from_consensus(100));
 
-    let mut scenario = Scenario::new(transaction);
+    let mut scenario = Scenario::new(dt);
     scenario
         .add::<TimelockProgram>("timelock")
         .spends(0)
@@ -132,15 +132,15 @@ fn timelock_passes_with_a_spec_on_the_lock_height(test_context: TestContext<Fuzz
 /// Input 0 is the program's and output 0 pays the script it expects.
 #[simplex::fuzz]
 fn paired_output_is_judged_under_layout(test_context: TestContext<FuzzMode>) {
-    let mut transaction = FinalTransaction::new();
-    transaction.add_input(PartialInput::default(), None);
-    transaction.add_output(PartialOutput::new(
+    let mut dt = DraftTransaction::new();
+    dt.add_input(PartialInput::default(), None);
+    dt.add_output(PartialOutput::new(
         Script::new_op_return(b"next"),
         0,
         AssetId::default(),
     ));
 
-    let mut scenario = Scenario::new(transaction);
+    let mut scenario = Scenario::new(dt);
     scenario
         .add::<PairedOutputProgram>("paired_output")
         .spends(0)
@@ -169,11 +169,11 @@ fn auth_input_requirement_follows_its_utxo(test_context: TestContext<FuzzMode>) 
         AssetId::default(),
     );
 
-    let mut transaction = FinalTransaction::new();
-    transaction.add_input(PartialInput::default(), None);
-    transaction.add_input(PartialInput::new(auth), None);
+    let mut dt = DraftTransaction::new();
+    dt.add_input(PartialInput::default(), None);
+    dt.add_input(PartialInput::new(auth), None);
 
-    let mut scenario = Scenario::new(transaction);
+    let mut scenario = Scenario::new(dt);
     scenario
         .add::<ScriptAuthProgram>("script_auth")
         .spends(0)
@@ -189,11 +189,11 @@ fn auth_input_requirement_follows_its_utxo(test_context: TestContext<FuzzMode>) 
 /// The transaction enables the locktime, so a final input has to override the transaction's sequence.
 #[simplex::fuzz]
 fn sequence_mutation_reaches_the_signed_transaction(test_context: TestContext<FuzzMode>) {
-    let mut transaction = FinalTransaction::new();
-    transaction.set_sequence(Sequence::ENABLE_LOCKTIME_NO_RBF);
-    transaction.add_input(PartialInput::default(), None);
+    let mut dt = DraftTransaction::new();
+    dt.set_sequence(Sequence::ENABLE_LOCKTIME_NO_RBF);
+    dt.add_input(PartialInput::default(), None);
 
-    let mut scenario = Scenario::new(transaction);
+    let mut scenario = Scenario::new(dt);
     scenario.add::<DummyAcceptProgram>("accepting").spends(0);
 
     test_context

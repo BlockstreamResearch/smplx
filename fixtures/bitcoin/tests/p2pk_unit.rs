@@ -1,22 +1,22 @@
-use simplex::bitcoin::{FinalTransaction, OutPoint, PartialInput, ProgramInput, TestContext, UnitMode, Utxo};
+use simplex::bitcoin::{DraftTransaction, OutPoint, PartialInput, ProgramInput, TestContext, UnitMode, Utxo};
 use simplex::transaction::ProgramSignature;
 use simplex::{Outcome, Rejection};
 
 use simplex_fixtures_bitcoin::artifacts::p2pk::P2pkProgram;
 use simplex_fixtures_bitcoin::artifacts::p2pk::derived_p2pk::{P2pkArguments, P2pkWitness};
 
-fn p2pk_spend(context: &TestContext<UnitMode>, public_key: [u8; 32]) -> FinalTransaction {
+fn p2pk_spend(context: &TestContext<UnitMode>, public_key: [u8; 32]) -> DraftTransaction {
     let p2pk = P2pkProgram::new(P2pkArguments { public_key });
     let utxo = Utxo::new(OutPoint::null(), p2pk.get_script_pubkey(context.get_network()), 0);
 
-    let mut transaction = FinalTransaction::new();
-    transaction.add_program_input(
+    let mut dt = DraftTransaction::new();
+    dt.add_program_input(
         PartialInput::new(utxo),
         ProgramInput::new(Box::new(p2pk.as_ref().clone()), P2pkWitness::default()),
         Some(ProgramSignature::new("SIGNATURE")),
     );
 
-    transaction
+    dt
 }
 
 #[simplex::unit]

@@ -1,4 +1,4 @@
-use simplex::bitcoin::{FinalTransaction, PartialInput, ProgramInput, TestContext};
+use simplex::bitcoin::{DraftTransaction, PartialInput, ProgramInput, TestContext};
 use simplex::transaction::ProgramSignature;
 
 use simplex_fixtures_bitcoin::artifacts::p2pk::P2pkProgram;
@@ -16,14 +16,14 @@ fn p2pk_spend_confirms(context: TestContext) -> anyhow::Result<()> {
 
     let utxos = context.get_default_provider().fetch_scripthash_utxos(&p2pk_script)?;
 
-    let mut ft = FinalTransaction::new();
-    ft.add_program_input(
+    let mut dt = DraftTransaction::new();
+    dt.add_program_input(
         PartialInput::new(utxos[0].clone()),
         ProgramInput::new(Box::new(p2pk.as_ref().clone()), P2pkWitness::default()),
         Some(ProgramSignature::new("SIGNATURE")),
     );
 
-    wallet.broadcast(&ft)?.wait()?;
+    wallet.broadcast(&dt)?.wait()?;
 
     Ok(())
 }

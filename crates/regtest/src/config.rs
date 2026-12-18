@@ -22,10 +22,12 @@ pub struct RegtestConfig {
     pub bitcoins: u64,
     pub rpc_port: Option<u16>,
     pub esplora_port: Option<u16>,
+    pub waterfalls_port: Option<u16>,
     pub rpc_user: Option<String>,
     pub rpc_password: Option<String>,
     pub auto_mine: bool,
     pub block_time: Option<NonZeroU64>,
+    pub waterfalls: bool,
 }
 
 impl RegtestConfig {
@@ -50,10 +52,12 @@ impl Default for RegtestConfig {
             bitcoins: DEFAULT_BITCOINS,
             rpc_port: None,
             esplora_port: None,
+            waterfalls_port: None,
             rpc_user: None,
             rpc_password: None,
             auto_mine: false,
             block_time: None,
+            waterfalls: false,
         }
     }
 }
@@ -72,10 +76,12 @@ mod tests {
                 bitcoins = 42
                 rpc_port = 18443
                 esplora_port = 3000
+                waterfalls_port = 3102
                 rpc_user = "user"
                 rpc_password = "password"
                 auto_mine = true
                 block_time = 60
+                waterfalls = true
             "#,
         )
         .expect("regtest config should be writable");
@@ -86,14 +92,18 @@ mod tests {
         assert_eq!(loaded.bitcoins, 42);
         assert_eq!(loaded.rpc_port, Some(18443));
         assert_eq!(loaded.esplora_port, Some(3000));
+        assert_eq!(loaded.waterfalls_port, Some(3102));
         assert_eq!(loaded.rpc_user.as_deref(), Some("user"));
         assert_eq!(loaded.rpc_password.as_deref(), Some("password"));
         assert!(loaded.auto_mine);
         assert_eq!(loaded.block_time, NonZeroU64::new(60));
+        assert!(loaded.waterfalls);
         assert!(defaults.rpc_port.is_none());
         assert!(defaults.esplora_port.is_none());
+        assert!(defaults.waterfalls_port.is_none());
         assert!(!defaults.auto_mine);
         assert!(defaults.block_time.is_none());
+        assert!(!defaults.waterfalls);
 
         let _ = std::fs::remove_file(path);
     }

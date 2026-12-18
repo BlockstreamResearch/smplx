@@ -1,3 +1,5 @@
+use std::fmt::{Debug, Formatter};
+
 use elements_miniscript::bitcoin::bip32::DerivationPath;
 
 use simplicityhl::elements::confidential::{self, AssetBlindingFactor, ValueBlindingFactor};
@@ -12,14 +14,16 @@ use super::Utxo;
 /// The output an input spends, with the input's own sequence and signing key.
 ///
 /// Create one from a [`Utxo`] with [`PartialInput::new`].
-#[derive(Debug, Clone)]
+///
+/// `Debug` doesn't print the secrets.
+#[derive(Clone)]
 pub struct PartialInput {
     /// The outpoint of the UTXO being spent.
     pub outpoint: OutPoint,
     /// The output being spent.
     pub witness_utxo: TxOut,
     /// This input's sequence. `None` takes the transaction's,
-    /// [`FinalTransaction::sequence`](crate::transaction::FinalTransaction::sequence).
+    /// [`DraftTransaction::sequence`](crate::transaction::DraftTransaction::sequence).
     pub sequence: Option<Sequence>,
     /// The unblinded asset, amount and blinding factors of a confidential output.
     ///
@@ -32,6 +36,18 @@ pub struct PartialInput {
     /// A wallet whose UTXOs sit at different derivation indices must set this on each input, or
     /// the wallet signs with the wrong key.
     pub derivation_path: Option<DerivationPath>,
+}
+
+impl Debug for PartialInput {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PartialInput")
+            .field("outpoint", &self.outpoint)
+            .field("witness_utxo", &self.witness_utxo)
+            .field("sequence", &self.sequence)
+            .field("secrets", &self.secrets.as_ref().map(|_| "<redacted>"))
+            .field("derivation_path", &self.derivation_path)
+            .finish()
+    }
 }
 
 impl Default for PartialInput {
@@ -140,7 +156,7 @@ impl PartialInput {
     ///
     /// An unset sequence becomes `Sequence::MAX`. The transaction-wide sequence and the locktime
     /// aren't applied here;
-    /// [`FinalTransaction::extract_pset`](crate::transaction::FinalTransaction::extract_pset) applies them.
+    /// [`DraftTransaction::extract_pset`](crate::transaction::DraftTransaction::extract_pset) applies them.
     #[must_use]
     pub fn to_input(&self) -> Input {
         Input {
@@ -224,5 +240,22 @@ mod tests {
             ),
             Err(PartialInputError::AmountMismatch(OutPoint::default()))
         );
+    }
+
+    #[test]
+    fn debug_redacts_the_secrets() {
+        let asset_bf = AssetBlindingFactor::new(&mut thread_rng());
+        let value_bf = ValueBlindingFactor::new(&mut thread_rng());
+        let utxo = Utxo {
+            outpoint: OutPoint::default(),
+            txout: TxOut::default(),
+            secrets: Some(TxOutSecrets::new(AssetId::default(), asset_bf, 1000, value_bf)),
+        };
+
+        for printed in [format!("{utxo:?}"), format!("{:?}", PartialInput::new(utxo.clone()))] {
+            assert!(printed.contains("secrets: Some(\"<redacted>\")"), "{printed}");
+            assert!(!printed.contains(&asset_bf.to_string()), "{printed}");
+            assert!(!printed.contains(&value_bf.to_string()), "{printed}");
+        }
     }
 }

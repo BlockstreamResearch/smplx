@@ -13,7 +13,7 @@ pub struct PartialInput {
     /// The output being spent.
     pub witness_utxo: TxOut,
     /// This input's sequence. `None` takes the transaction's,
-    /// [`FinalTransaction::sequence`](crate::transaction::FinalTransaction::sequence).
+    /// [`DraftTransaction::sequence`](crate::transaction::DraftTransaction::sequence).
     pub sequence: Option<Sequence>,
     /// The path of the key that signs this input, relative to the wallet's account path
     /// `m/84h/1h/0h`. `None` means the default path, `0/0`.

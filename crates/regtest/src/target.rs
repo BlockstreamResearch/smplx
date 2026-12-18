@@ -11,6 +11,8 @@ pub trait RegtestTarget: Target {
     const ELECTRS_BIN: &'static str;
     /// Whether the indexer takes `--zmq-addr`.
     const ELECTRS_ZMQ: bool;
+    /// The Waterfalls network of the regtest chain, `None` if Waterfalls can't index the chain.
+    const WATERFALLS_NETWORK: Option<&'static str>;
     /// The regtest chain name the node and the indexer share.
     const CHAIN: &'static str;
     /// The node arguments of this target, without the RPC, ZMQ and data directory ones.

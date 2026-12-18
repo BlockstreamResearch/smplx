@@ -1,6 +1,6 @@
 #[cfg(feature = "provider")]
 use crate::bitcoin::Utxo;
-use crate::bitcoin::{FinalTransaction, PartialOutput};
+use crate::bitcoin::{DraftTransaction, PartialOutput};
 use crate::target::Bitcoin;
 use crate::wallet::core::{PLACEHOLDER_FEE, Wallet};
 use crate::wallet::error::WalletError;
@@ -21,7 +21,7 @@ impl WalletHooks for Bitcoin {
 
     /// Every UTXO can pay the fee: Bitcoin has no other assets and no confidential outputs.
     #[cfg(feature = "provider")]
-    fn funding_utxos(wallet: &Wallet<Bitcoin>, _tx: &FinalTransaction) -> Result<Vec<Utxo>, WalletError> {
+    fn funding_utxos(wallet: &Wallet<Bitcoin>, _dt: &DraftTransaction) -> Result<Vec<Utxo>, WalletError> {
         Self::fetch_utxos(wallet)
     }
 
@@ -29,8 +29,8 @@ impl WalletHooks for Bitcoin {
         NATIVE_INPUT_WEIGHT
     }
 
-    fn change_output(wallet: &Wallet<Bitcoin>, tx: &FinalTransaction) -> Result<PartialOutput, WalletError> {
-        let script_pubkey = match tx.change() {
+    fn change_output(wallet: &Wallet<Bitcoin>, dt: &DraftTransaction) -> Result<PartialOutput, WalletError> {
+        let script_pubkey = match dt.change() {
             Some(change) => change.script_pubkey.clone(),
             None => wallet.get_address().script_pubkey(),
         };
@@ -44,16 +44,16 @@ impl WalletHooks for Bitcoin {
     }
 
     /// Keeps change that would be the only output.
-    fn change_needed(_tx: &FinalTransaction, change_index: usize) -> bool {
+    fn change_needed(_dt: &DraftTransaction, change_index: usize) -> bool {
         change_index == 0
     }
 
-    fn check_strict_fee(_tx: &FinalTransaction) -> Result<(), WalletError> {
+    fn check_strict_fee(_dt: &DraftTransaction) -> Result<(), WalletError> {
         Ok(())
     }
 
-    fn check_completed(tx: &FinalTransaction) -> Result<(), WalletError> {
-        let unsigned_tx = tx.extract_psbt().unsigned_tx;
+    fn check_completed(dt: &DraftTransaction) -> Result<(), WalletError> {
+        let unsigned_tx = dt.extract_psbt().unsigned_tx;
 
         if unsigned_tx.output.is_empty() {
             return Err(WalletError::NoOutputs);
@@ -165,16 +165,16 @@ mod tests {
     }
 
     /// A transaction spending one wallet coin of `amount` to the outputs `outputs`.
-    fn spend(wallet: &Wallet<Bitcoin>, amount: u64, outputs: &[PartialOutput]) -> FinalTransaction {
-        let mut ft = FinalTransaction::new();
+    fn spend(wallet: &Wallet<Bitcoin>, amount: u64, outputs: &[PartialOutput]) -> DraftTransaction {
+        let mut dt = DraftTransaction::new();
 
-        ft.add_input(PartialInput::new(coin(wallet, 0, amount)), Some(NativeSignature::Ecdsa));
+        dt.add_input(PartialInput::new(coin(wallet, 0, amount)), Some(NativeSignature::Ecdsa));
 
         for output in outputs {
-            ft.add_output(output.clone());
+            dt.add_output(output.clone());
         }
 
-        ft
+        dt
     }
 
     fn output_total(tx: &Transaction) -> u64 {
@@ -191,10 +191,10 @@ mod tests {
             ]
         });
 
-        let mut ft = FinalTransaction::new();
-        ft.add_output(PartialOutput::new(ScriptBuf::new_op_return([]), 100_000));
+        let mut dt = DraftTransaction::new();
+        dt.add_output(PartialOutput::new(ScriptBuf::new_op_return([]), 100_000));
 
-        let (tx, fee) = wallet.finalize(&ft).unwrap();
+        let (tx, fee) = wallet.finalize(&dt).unwrap();
 
         assert_eq!(tx.input.len(), 1);
         assert_eq!(tx.input[0].previous_output.vout, 1);
@@ -213,10 +213,10 @@ mod tests {
             vec![coin(wallet, 0, 10_120), coin(wallet, 1, 1_000)]
         });
 
-        let mut ft = FinalTransaction::new();
-        ft.add_output(PartialOutput::new(wallet.get_address().script_pubkey(), 10_000));
+        let mut dt = DraftTransaction::new();
+        dt.add_output(PartialOutput::new(wallet.get_address().script_pubkey(), 10_000));
 
-        let (tx, fee) = wallet.finalize(&ft).unwrap();
+        let (tx, fee) = wallet.finalize(&dt).unwrap();
 
         assert_eq!(tx.input.len(), 1);
         assert_eq!(fee, 120);
@@ -227,14 +227,14 @@ mod tests {
         let wallet = wallet_with(Some(0.5), |wallet| vec![coin(wallet, 0, 10_080)]);
         let output = PartialOutput::new(wallet.get_address().script_pubkey(), 10_000);
 
-        let mut ft = FinalTransaction::new();
-        ft.add_output(output.clone());
+        let mut dt = DraftTransaction::new();
+        dt.add_output(output.clone());
 
         let (_, strict_fee) = wallet
             .finalize_strict(&spend(&wallet, 10_080, &[output]), 500.0)
             .unwrap();
 
-        assert_eq!(wallet.finalize(&ft).unwrap().1, 80);
+        assert_eq!(wallet.finalize(&dt).unwrap().1, 80);
         assert_eq!(strict_fee, 80);
     }
 
@@ -244,10 +244,10 @@ mod tests {
             vec![coin(wallet, 0, 100_000), coin(wallet, 1, 50_000)]
         });
 
-        let mut ft = FinalTransaction::new();
-        ft.add_output(PartialOutput::new(ScriptBuf::new_op_return([]), 99_700));
+        let mut dt = DraftTransaction::new();
+        dt.add_output(PartialOutput::new(ScriptBuf::new_op_return([]), 99_700));
 
-        let (tx, _) = wallet.finalize(&ft).unwrap();
+        let (tx, _) = wallet.finalize(&dt).unwrap();
 
         assert_eq!(tx.input.len(), 2);
         assert_eq!(tx.output.len(), 2);
@@ -257,10 +257,10 @@ mod tests {
     fn finalize_without_estimates_pays_the_minimum_relay_rate() {
         let wallet = wallet_with(None, |wallet| vec![coin(wallet, 0, 200_000)]);
 
-        let mut ft = FinalTransaction::new();
-        ft.add_output(PartialOutput::new(ScriptBuf::new_op_return([]), 100_000));
+        let mut dt = DraftTransaction::new();
+        dt.add_output(PartialOutput::new(ScriptBuf::new_op_return([]), 100_000));
 
-        let (tx, fee) = wallet.finalize(&ft).unwrap();
+        let (tx, fee) = wallet.finalize(&dt).unwrap();
 
         assert!(fee >= tx.vsize() as u64, "{fee} sats for {} vB", tx.vsize());
     }
@@ -280,13 +280,13 @@ mod tests {
     #[test]
     fn small_change_goes_to_the_fee() {
         let wallet = Wallet::<Bitcoin>::from_mnemonic(TEST_MNEMONIC, BitcoinNetwork::Regtest);
-        let ft = spend(
+        let dt = spend(
             &wallet,
             100_000,
             &[PartialOutput::new(ScriptBuf::new_op_return([0; 3]), 99_700)],
         );
 
-        let (tx, fee) = wallet.finalize_strict(&ft, 1000.0).unwrap();
+        let (tx, fee) = wallet.finalize_strict(&dt, 1000.0).unwrap();
 
         assert_eq!(tx.output.len(), 1);
         assert_eq!(fee, 300);
@@ -320,14 +320,14 @@ mod tests {
     #[test]
     fn transaction_under_65_bytes_is_rejected() {
         let wallet = Wallet::<Bitcoin>::from_mnemonic(TEST_MNEMONIC, BitcoinNetwork::Regtest);
-        let ft = spend(
+        let dt = spend(
             &wallet,
             100_000,
             &[PartialOutput::new(ScriptBuf::new_op_return([]), 99_700)],
         );
 
         assert!(matches!(
-            wallet.finalize_strict(&ft, 1000.0),
+            wallet.finalize_strict(&dt, 1000.0),
             Err(WalletError::TransactionTooSmall(62))
         ));
     }

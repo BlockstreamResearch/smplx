@@ -10,24 +10,24 @@ use simplicityhl::{ResolvedType, TemplateProgramWitness, Value, WitnessNameToVal
 use smplx_sdk::signer::Signer;
 use smplx_sdk::target::Target;
 use smplx_sdk::transaction::{
-    FinalTransaction, LockTimeTrait, NativeSignature, PartialInputTrait, ProgramInput, ProgramSignature, ScriptTrait,
-    SequenceTrait,
+    DraftTransaction, ExternalWitness, LockTimeTrait, NativeSignature, PartialInputTrait, ProgramInput,
+    ProgramSignature, ScriptTrait, SequenceTrait,
 };
 
 use wasm_bindgen::prelude::*;
 
 use crate::program::GenericProgram;
 
-/// A transaction on target `T` under construction, behind the `TransactionBuilder` class of each
+/// A transaction on target `T` under construction, behind the `DraftTransaction` class of each
 /// target.
-pub(crate) struct GenericTransactionBuilder<T: Target> {
-    pub(crate) transaction: FinalTransaction<T>,
+pub(crate) struct GenericDraftTransaction<T: Target> {
+    pub(crate) dt: DraftTransaction<T>,
 }
 
-impl<T: Target> GenericTransactionBuilder<T> {
+impl<T: Target> GenericDraftTransaction<T> {
     pub(crate) fn new() -> Self {
         Self {
-            transaction: FinalTransaction::new(),
+            dt: DraftTransaction::new(),
         }
     }
 
@@ -38,7 +38,7 @@ impl<T: Target> GenericTransactionBuilder<T> {
             )));
         }
 
-        self.transaction.set_locktime(T::LockTime::from_consensus(height));
+        self.dt.set_locktime(T::LockTime::from_consensus(height));
 
         Ok(())
     }
@@ -50,13 +50,13 @@ impl<T: Target> GenericTransactionBuilder<T> {
             )));
         }
 
-        self.transaction.set_locktime(T::LockTime::from_consensus(time));
+        self.dt.set_locktime(T::LockTime::from_consensus(time));
 
         Ok(())
     }
 
     pub(crate) fn set_sequence(&mut self, sequence: u32) {
-        self.transaction.set_sequence(T::Sequence::from_consensus(sequence));
+        self.dt.set_sequence(T::Sequence::from_consensus(sequence));
     }
 
     pub(crate) fn set_input_sequence(&mut self, input_index: usize, sequence: u32) -> Result<(), JsError> {
@@ -69,7 +69,7 @@ impl<T: Target> GenericTransactionBuilder<T> {
 
     pub(crate) fn set_unused_witnesses(&mut self, input_index: usize, names: &[String]) -> Result<(), JsError> {
         let program_input = self
-            .transaction
+            .dt
             .inputs_mut()
             .get_mut(input_index)
             .and_then(|input| input.program_input.as_mut())
@@ -99,15 +99,35 @@ impl<T: Target> GenericTransactionBuilder<T> {
         Ok(())
     }
 
+    pub(crate) fn set_external_witness(&mut self, input_index: usize, max_stack_bytes: usize) -> Result<(), JsError> {
+        if max_stack_bytes > ExternalWitness::MAX_STACK_BYTES {
+            return Err(JsError::new(&format!(
+                "The witness stack bound {max_stack_bytes} is above the {} bytes a standard transaction can hold.",
+                ExternalWitness::MAX_STACK_BYTES
+            )));
+        }
+
+        let program_input = self
+            .dt
+            .inputs_mut()
+            .get_mut(input_index)
+            .and_then(|input| input.program_input.as_mut())
+            .ok_or_else(|| JsError::new(&format!("Input {input_index} is not a program input.")))?;
+
+        program_input.external_witness = Some(ExternalWitness::new(max_stack_bytes));
+
+        Ok(())
+    }
+
     pub(crate) fn remove_change(&mut self) {
-        self.transaction.remove_change();
+        self.dt.remove_change();
     }
 
     /// Adds `input`, signed by the wallet's key at `derivation_path`.
     pub(crate) fn add_input(&mut self, input: T::PartialInput, derivation_path: Option<&str>) -> Result<(), JsError> {
         let input = Self::with_derivation_path(input, derivation_path)?;
 
-        self.transaction.add_input(input, Some(NativeSignature::Ecdsa));
+        self.dt.add_input(input, Some(NativeSignature::Ecdsa));
 
         Ok(())
     }
@@ -135,32 +155,32 @@ impl<T: Target> GenericTransactionBuilder<T> {
             include_debug_symbols,
         )?;
 
-        self.transaction
+        self.dt
             .add_program_input(input, program_input, Self::program_signature(program_signature));
 
         Ok(())
     }
 
     pub(crate) fn remove_input(&mut self, input_index: usize) -> Result<(), JsError> {
-        self.transaction
+        self.dt
             .remove_input(input_index)
             .map(|_| ())
             .ok_or_else(|| JsError::new(&format!("There is no input at index {input_index}.")))
     }
 
     pub(crate) fn remove_output(&mut self, output_index: usize) -> Result<(), JsError> {
-        self.transaction
+        self.dt
             .remove_output(output_index)
             .map(|_| ())
             .ok_or_else(|| JsError::new(&format!("There is no output at index {output_index}.")))
     }
 
     pub(crate) fn input_count(&self) -> usize {
-        self.transaction.n_inputs()
+        self.dt.n_inputs()
     }
 
     pub(crate) fn output_count(&self) -> usize {
-        self.transaction.n_outputs()
+        self.dt.n_outputs()
     }
 
     /// The script `script_pubkey_hex` encodes, with `what` naming the script in the error.
@@ -191,14 +211,20 @@ impl<T: Target> GenericTransactionBuilder<T> {
         extra_leaves_json: Option<&str>,
         include_debug_symbols: Option<bool>,
     ) -> Result<ProgramInput<T>, JsError> {
-        let witness = match witness_json {
-            Some(json) if !json.trim().is_empty() => serde_json::from_str::<WitnessValues>(json)
-                .map_err(|e| JsError::new(&format!("Invalid witness values: {e}")))?,
-            _ => WitnessValues::default(),
-        };
+        let witness = Self::witness_values(witness_json)?;
         let program = GenericProgram::<T>::new(source, arguments_json, extra_leaves_json, include_debug_symbols)?;
 
         Ok(ProgramInput::new(Box::new(program.program), witness))
+    }
+
+    /// The witness values in `witness_json`, in `SimplicityHL` `.wit` shape. `None` or a blank
+    /// string means none.
+    pub(crate) fn witness_values(witness_json: Option<&str>) -> Result<WitnessValues, JsError> {
+        match witness_json {
+            Some(json) if !json.trim().is_empty() => serde_json::from_str::<WitnessValues>(json)
+                .map_err(|e| JsError::new(&format!("Invalid witness values: {e}"))),
+            _ => Ok(WitnessValues::default()),
+        }
     }
 
     /// Which signature a program input needs: a witness name like `SIGNATURE`, or a witness path
@@ -215,7 +241,7 @@ impl<T: Target> GenericTransactionBuilder<T> {
     }
 
     pub(crate) fn partial_input_mut(&mut self, input_index: usize) -> Result<&mut T::PartialInput, JsError> {
-        self.transaction
+        self.dt
             .inputs_mut()
             .get_mut(input_index)
             .map(|input| &mut input.partial_input)
@@ -241,19 +267,19 @@ impl<T: Target> GenericTransactionBuilder<T> {
 mod tests {
     use smplx_sdk::target::Elements;
 
-    use super::GenericTransactionBuilder;
+    use super::GenericDraftTransaction;
 
     #[test]
     fn relative_path_is_parsed() {
         assert_eq!(
-            GenericTransactionBuilder::<Elements>::relative_path("0/7")
+            GenericDraftTransaction::<Elements>::relative_path("0/7")
                 .expect("a path")
                 .to_string(),
             "0/7"
         );
         for path in ["not a path", "", "m", "m/7", "7", "0/7h", "m/84h/1h/0h/0/7"] {
             assert!(
-                GenericTransactionBuilder::<Elements>::relative_path(path).is_err(),
+                GenericDraftTransaction::<Elements>::relative_path(path).is_err(),
                 "{path}"
             );
         }

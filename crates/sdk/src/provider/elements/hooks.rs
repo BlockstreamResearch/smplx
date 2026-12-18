@@ -46,7 +46,8 @@ impl ProviderHooks for Elements {
 
     fn confirmation_timeout(network: &ElementsNetwork) -> Duration {
         match network {
-            ElementsNetwork::ElementsRegtest { .. } => Duration::from_secs(1),
+            // Electrs indexes a regtest block in about 100 ms, but takes seconds on a loaded machine
+            ElementsNetwork::ElementsRegtest { .. } => Duration::from_secs(10),
             // A block comes every minute
             _ => Duration::from_secs(90),
         }

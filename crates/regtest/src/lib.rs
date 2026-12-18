@@ -8,8 +8,10 @@ mod elements;
 pub mod error;
 pub mod miner;
 pub mod target;
+pub mod waterfalls;
 
 pub use config::RegtestConfig;
 pub use core::Regtest;
 pub use miner::Miner;
 pub use target::RegtestTarget;
+pub use waterfalls::Waterfalls;

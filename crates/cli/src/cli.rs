@@ -71,6 +71,7 @@ impl Cli {
                 let mut regtest = loaded_config.regtest;
 
                 regtest.auto_mine |= flags.auto_mine;
+                regtest.waterfalls |= flags.waterfalls;
                 regtest.block_time = flags.block_time.or(regtest.block_time);
 
                 Ok(Regtest::run(&regtest, target)?)

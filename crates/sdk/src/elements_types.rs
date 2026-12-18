@@ -15,10 +15,12 @@ pub type Program = crate::program::Program<Elements>;
 pub type ProgramInput = crate::transaction::ProgramInput<Elements>;
 /// An [`UnverifiedEnv`](crate::program::UnverifiedEnv) on Elements.
 pub type UnverifiedEnv<'env> = crate::program::UnverifiedEnv<'env, Elements>;
-/// A [`FinalTransaction`](crate::transaction::FinalTransaction) on Elements.
-pub type FinalTransaction = crate::transaction::FinalTransaction<Elements>;
-/// A [`FinalInput`](crate::transaction::FinalInput) on Elements.
-pub type FinalInput = crate::transaction::FinalInput<Elements>;
+/// A [`DraftTransaction`](crate::transaction::DraftTransaction) on Elements.
+pub type DraftTransaction = crate::transaction::DraftTransaction<Elements>;
+/// A [`DraftInput`](crate::transaction::DraftInput) on Elements.
+pub type DraftInput = crate::transaction::DraftInput<Elements>;
+/// A [`PreparedTransaction`](crate::transaction::PreparedTransaction) on Elements.
+pub type PreparedTransaction = crate::transaction::PreparedTransaction<Elements>;
 /// A [`TxReceipt`](crate::transaction::TxReceipt) on Elements.
 pub type TxReceipt<'a> = crate::transaction::TxReceipt<'a, Elements>;
 /// A [`Signer`](crate::signer::Signer) on Elements.

@@ -6,7 +6,7 @@ use rand::RngExt;
 
 use simplicityhl::elements::{AssetId, OutPoint, Script, Txid};
 
-use smplx_sdk::elements::{Elements, FinalTransaction, PartialInput, PartialOutput, Utxo};
+use smplx_sdk::elements::{DraftTransaction, Elements, PartialInput, PartialOutput, Utxo};
 
 use crate::fuzz::mutations::DrawContext;
 use crate::fuzz::target::FuzzTarget;
@@ -34,11 +34,11 @@ pub enum ElementsMutation {
 }
 
 impl ElementsMutation {
-    /// Applies the mutation. Returns `false` when it doesn't fit `transaction`.
-    pub(super) fn apply(&self, transaction: &mut FinalTransaction) -> bool {
+    /// Applies the mutation. Returns `false` when it doesn't fit `dt`.
+    pub(super) fn apply(&self, dt: &mut DraftTransaction) -> bool {
         match *self {
             Self::SwapAsset { output, asset } => {
-                let Some(swapped) = transaction.outputs().get(output) else {
+                let Some(swapped) = dt.outputs().get(output) else {
                     return false;
                 };
                 let (amount, freed) = (swapped.amount, swapped.asset);
@@ -47,12 +47,12 @@ impl ElementsMutation {
                     return false;
                 }
 
-                transaction.outputs_mut()[output].asset = asset;
+                dt.outputs_mut()[output].asset = asset;
 
-                Self::add_attacker_utxos(transaction, asset, freed, amount);
+                Self::add_attacker_utxos(dt, asset, freed, amount);
             }
             Self::AddInput { asset, amount } => {
-                Self::add_attacker_utxos(transaction, asset, asset, amount);
+                Self::add_attacker_utxos(dt, asset, asset, amount);
             }
         }
 
@@ -68,8 +68,8 @@ impl ElementsMutation {
         }
 
         let output = outputs[rng.random_range(0..outputs.len())];
-        let transaction = context.transaction();
-        let asset = Self::draw_asset(transaction, Some(transaction.outputs()[output].asset), rng);
+        let dt = context.transaction();
+        let asset = Self::draw_asset(dt, Some(dt.outputs()[output].asset), rng);
 
         Some(Self::SwapAsset { output, asset })
     }
@@ -86,26 +86,21 @@ impl ElementsMutation {
     }
 
     /// Appends an attacker input of `amount` of `input_asset` and an attacker output of `amount` of `output_asset`.
-    fn add_attacker_utxos(
-        transaction: &mut FinalTransaction,
-        input_asset: AssetId,
-        output_asset: AssetId,
-        amount: u64,
-    ) {
+    fn add_attacker_utxos(dt: &mut DraftTransaction, input_asset: AssetId, output_asset: AssetId, amount: u64) {
         let utxo = Utxo::explicit(
-            OutPoint::new(Txid::from_byte_array([0xa7; 32]), transaction.n_inputs() as u32),
+            OutPoint::new(Txid::from_byte_array([0xa7; 32]), dt.n_inputs() as u32),
             Script::new(),
             amount,
             input_asset,
         );
 
-        transaction.add_input(PartialInput::new(utxo), None);
-        transaction.add_output(PartialOutput::new(Elements::attacker_script(), amount, output_asset));
+        dt.add_input(PartialInput::new(utxo), None);
+        dt.add_output(PartialOutput::new(Elements::attacker_script(), amount, output_asset));
     }
 
     /// An asset of the transaction other than `except`, or a fresh one.
-    fn draw_asset(transaction: &FinalTransaction, except: Option<AssetId>, rng: &mut TestRng) -> AssetId {
-        let others: Vec<AssetId> = Self::assets(transaction)
+    fn draw_asset(dt: &DraftTransaction, except: Option<AssetId>, rng: &mut TestRng) -> AssetId {
+        let others: Vec<AssetId> = Self::assets(dt)
             .into_iter()
             .filter(|asset| Some(*asset) != except)
             .collect();
@@ -117,14 +112,12 @@ impl ElementsMutation {
         }
     }
 
-    fn assets(transaction: &FinalTransaction) -> Vec<AssetId> {
-        let inputs = transaction
+    fn assets(dt: &DraftTransaction) -> Vec<AssetId> {
+        let inputs = dt
             .inputs()
             .iter()
             .filter_map(|input| input.partial_input.asset_and_amount().map(|(asset, _)| asset));
-        let mut assets: Vec<AssetId> = inputs
-            .chain(transaction.outputs().iter().map(|output| output.asset))
-            .collect();
+        let mut assets: Vec<AssetId> = inputs.chain(dt.outputs().iter().map(|output| output.asset)).collect();
 
         assets.sort_unstable();
         assets.dedup();

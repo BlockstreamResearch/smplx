@@ -5,14 +5,14 @@ use simplicityhl::simplicity::bitcoin::transaction::Version;
 use simplicityhl::simplicity::bitcoin::{Amount, Psbt, ScriptBuf, Transaction, TxIn, TxOut, Witness};
 
 use crate::target::Bitcoin;
-use crate::transaction::FinalTransaction;
+use crate::transaction::DraftTransaction;
 
-impl FinalTransaction<Bitcoin> {
+impl DraftTransaction<Bitcoin> {
     /// Converts the transaction into an unsigned version 2 PSBT, with `witness_utxo` set on every
     /// input.
     ///
-    /// The transaction takes [`FinalTransaction::locktime`], and each input without its own
-    /// sequence gets [`FinalTransaction::sequence`]. Outputs are converted as they are: this
+    /// The transaction takes [`DraftTransaction::locktime`], and each input without its own
+    /// sequence gets [`DraftTransaction::sequence`]. Outputs are converted as they are: this
     /// doesn't add a change output.
     ///
     /// This is where code that signs outside the [`Wallet`](crate::wallet::Wallet) takes over.
@@ -82,8 +82,8 @@ mod tests {
     use simplicityhl::simplicity::bitcoin::hashes::Hash;
     use simplicityhl::simplicity::bitcoin::{OutPoint, Sequence, Txid};
 
-    use crate::bitcoin::{BitcoinNetwork, FinalTransaction, PartialInput, PartialOutput, Utxo};
-    use crate::transaction::FinalTransactionError;
+    use crate::bitcoin::{BitcoinNetwork, DraftTransaction, PartialInput, PartialOutput, Utxo};
+    use crate::transaction::DraftTransactionError;
 
     use super::*;
 
@@ -97,14 +97,14 @@ mod tests {
 
     #[test]
     fn extract_psbt_carries_inputs_outputs_and_locktime() {
-        let mut ft = FinalTransaction::new();
+        let mut dt = DraftTransaction::new();
 
-        ft.add_input(PartialInput::new(utxo(0x01, 5000)), None);
-        ft.add_input(PartialInput::new(utxo(0x02, 3000)).with_sequence(Sequence::ZERO), None);
-        ft.add_output(PartialOutput::new(ScriptBuf::new(), 7000));
-        ft.set_locktime(LockTime::from_height(100).unwrap());
+        dt.add_input(PartialInput::new(utxo(0x01, 5000)), None);
+        dt.add_input(PartialInput::new(utxo(0x02, 3000)).with_sequence(Sequence::ZERO), None);
+        dt.add_output(PartialOutput::new(ScriptBuf::new(), 7000));
+        dt.set_locktime(LockTime::from_height(100).unwrap());
 
-        let psbt = ft.extract_psbt();
+        let psbt = dt.extract_psbt();
         let tx = &psbt.unsigned_tx;
 
         assert_eq!(tx.version, Version::TWO);
@@ -120,32 +120,32 @@ mod tests {
 
     #[test]
     fn surplus_is_the_fee_delta_and_balances() {
-        let mut ft = FinalTransaction::new();
+        let mut dt = DraftTransaction::new();
 
-        ft.add_input(PartialInput::new(utxo(0x01, 5000)), None);
-        ft.add_output(PartialOutput::new(ScriptBuf::new(), 4000));
+        dt.add_input(PartialInput::new(utxo(0x01, 5000)), None);
+        dt.add_output(PartialOutput::new(ScriptBuf::new(), 4000));
 
-        assert_eq!(ft.calculate_fee_delta(&BitcoinNetwork::Regtest).unwrap(), 1000);
-        assert_eq!(ft.fee(), Some(1000));
-        assert!(ft.is_balanced().unwrap());
+        assert_eq!(dt.calculate_fee_delta(&BitcoinNetwork::Regtest).unwrap(), 1000);
+        assert_eq!(dt.fee(), Some(1000));
+        assert!(dt.is_balanced().unwrap());
 
-        ft.add_output(PartialOutput::new(ScriptBuf::new(), 2000));
+        dt.add_output(PartialOutput::new(ScriptBuf::new(), 2000));
 
-        assert_eq!(ft.fee(), None);
-        assert!(!ft.is_balanced().unwrap());
+        assert_eq!(dt.fee(), None);
+        assert!(!dt.is_balanced().unwrap());
     }
 
     #[test]
     fn duplicate_input_is_reported_by_index() {
-        let mut ft = FinalTransaction::new();
+        let mut dt = DraftTransaction::new();
 
-        ft.add_input(PartialInput::new(utxo(0x01, 5000)), None);
-        ft.add_input(PartialInput::new(utxo(0x02, 5000)), None);
-        ft.add_input(PartialInput::new(utxo(0x01, 5000)), None);
+        dt.add_input(PartialInput::new(utxo(0x01, 5000)), None);
+        dt.add_input(PartialInput::new(utxo(0x02, 5000)), None);
+        dt.add_input(PartialInput::new(utxo(0x01, 5000)), None);
 
         assert_eq!(
-            ft.check_unique_inputs(),
-            Err(FinalTransactionError::DuplicateInput { input_index: 2 })
+            dt.check_unique_inputs(),
+            Err(DraftTransactionError::DuplicateInput { input_index: 2 })
         );
     }
 }

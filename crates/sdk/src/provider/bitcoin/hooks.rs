@@ -40,7 +40,8 @@ impl ProviderHooks for Bitcoin {
 
     fn confirmation_timeout(network: &BitcoinNetwork) -> Duration {
         match network {
-            BitcoinNetwork::Regtest => Duration::from_secs(9),
+            // Three polls of the indexer, which can miss one on a loaded machine
+            BitcoinNetwork::Regtest => Duration::from_secs(15),
             // A block comes at least every 10 minutes
             BitcoinNetwork::Signet => Duration::from_mins(15),
         }

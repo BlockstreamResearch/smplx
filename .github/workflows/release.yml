@@ -82,42 +82,82 @@ jobs:
           NEXTEST_TARGET: ${{ matrix.nextest_target }}
           SIMFMT_TARGET: ${{ matrix.target }}
         run: |
-          #!/usr/bin/env bash
-          set -eo pipefail
-          
+          set -euo pipefail
+
           ELEMENTSD_FILENAME="elements-${ELEMENTSD_VERSION}-${ELEMENTSD_TARGET}.tar.gz"
           BITCOIND_FILENAME="bitcoin-${BITCOIND_COMMIT}-${BITCOIND_TARGET}.tar.gz"
           ELECTRS_FILENAME="electrs_${ELECTRS_TARGET}_esplora_027e38d3ebc2f85b28ae76f8f3448438ee4fc7b1_liquid.zip"
           ELECTRS_BITCOIN_FILENAME="electrs_${ELECTRS_TARGET}_esplora_a33e97e1a1fc63fa9c20a116bb92579bbf43b254.zip"
           NEXTEST_FILENAME="cargo-nextest-${NEXTEST_VERSION}-${NEXTEST_TARGET}.tar.gz"
           SIMFMT_FILENAME="simfmt-v${SIMFMT_VERSION}-${SIMFMT_TARGET}.tar.gz"
-          
-          curl -fLsS "https://github.com/ElementsProject/elements/releases/download/elements-${ELEMENTSD_VERSION}/${ELEMENTSD_FILENAME}" -o ${ELEMENTSD_FILENAME}
-          tar -xzf ${ELEMENTSD_FILENAME} && rm ${ELEMENTSD_FILENAME}
-          mv elements-${ELEMENTSD_VERSION}/bin/elementsd elementsd
-          rm -rf elements-${ELEMENTSD_VERSION}
-          
-          curl -fLsS "https://github.com/RCasatta/electrsd/releases/download/electrs_releases/${ELECTRS_FILENAME}" -o ${ELECTRS_FILENAME}
-          unzip ${ELECTRS_FILENAME} && rm ${ELECTRS_FILENAME}
+
+          CHECKSUMS="${GITHUB_WORKSPACE}/.github/release-downloads.sha256"
+          WORK_DIR="$(mktemp -d)"
+
+          # Downloads `<file>` from `<url>` into the work directory and checks its SHA-256
+          fetch() {
+            local url="$1" file="$2" line
+
+            line="$(awk -v file="$file" '$2 == file' "$CHECKSUMS")"
+            if [ -z "$line" ]; then
+              echo "No SHA-256 for ${file} in ${CHECKSUMS}" >&2
+              exit 1
+            fi
+
+            curl -fLsS "${url}/${file}" -o "${WORK_DIR}/${file}"
+            (cd "$WORK_DIR" && printf '%s\n' "$line" | shasum -a 256 -c -)
+          }
+
+          fetch "https://github.com/ElementsProject/elements/releases/download/elements-${ELEMENTSD_VERSION}" "$ELEMENTSD_FILENAME"
+          tar -xzf "${WORK_DIR}/${ELEMENTSD_FILENAME}" -C "$WORK_DIR"
+          mv "${WORK_DIR}/elements-${ELEMENTSD_VERSION}/bin/elementsd" elementsd
+
+          fetch "https://github.com/RCasatta/electrsd/releases/download/electrs_releases" "$ELECTRS_FILENAME"
+          unzip -q "${WORK_DIR}/${ELECTRS_FILENAME}" -d "${WORK_DIR}/electrs"
+          mv "${WORK_DIR}/electrs/electrs" electrs
           chmod +x electrs
 
-          curl -fLsS "https://github.com/delta1/bitcoin/releases/download/${BITCOIND_TAG}/${BITCOIND_FILENAME}" -o ${BITCOIND_FILENAME}
-          tar -xzf ${BITCOIND_FILENAME} && rm ${BITCOIND_FILENAME}
-          mv bitcoin-${BITCOIND_COMMIT}/bin/bitcoind bitcoind-simplicity
-          rm -rf bitcoin-${BITCOIND_COMMIT}
+          fetch "https://github.com/delta1/bitcoin/releases/download/${BITCOIND_TAG}" "$BITCOIND_FILENAME"
+          tar -xzf "${WORK_DIR}/${BITCOIND_FILENAME}" -C "$WORK_DIR"
+          mv "${WORK_DIR}/bitcoin-${BITCOIND_COMMIT}/bin/bitcoind" bitcoind-simplicity
 
-          curl -fLsS "https://github.com/RCasatta/electrsd/releases/download/electrs_releases/${ELECTRS_BITCOIN_FILENAME}" -o ${ELECTRS_BITCOIN_FILENAME}
-          unzip ${ELECTRS_BITCOIN_FILENAME} -d electrs-bitcoin-dir && rm ${ELECTRS_BITCOIN_FILENAME}
-          mv electrs-bitcoin-dir/electrs electrs-bitcoin
+          fetch "https://github.com/RCasatta/electrsd/releases/download/electrs_releases" "$ELECTRS_BITCOIN_FILENAME"
+          unzip -q "${WORK_DIR}/${ELECTRS_BITCOIN_FILENAME}" -d "${WORK_DIR}/electrs-bitcoin"
+          mv "${WORK_DIR}/electrs-bitcoin/electrs" electrs-bitcoin
           chmod +x electrs-bitcoin
-          rm -rf electrs-bitcoin-dir
-          
-          curl -fLsS "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-${NEXTEST_VERSION}/${NEXTEST_FILENAME}" -o ${NEXTEST_FILENAME}
-          tar -xzf ${NEXTEST_FILENAME} && rm ${NEXTEST_FILENAME}
-          mv cargo-nextest smplx-nextest
-          
-          curl -fLsS "https://github.com/BlockstreamResearch/simfmt/releases/download/v${SIMFMT_VERSION}/${SIMFMT_FILENAME}" -o "${SIMFMT_FILENAME}"
-          tar -xzf "${SIMFMT_FILENAME}" && rm "${SIMFMT_FILENAME}"
+
+          fetch "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-${NEXTEST_VERSION}" "$NEXTEST_FILENAME"
+          tar -xzf "${WORK_DIR}/${NEXTEST_FILENAME}" -C "$WORK_DIR"
+          mv "${WORK_DIR}/cargo-nextest" smplx-nextest
+
+          fetch "https://github.com/BlockstreamResearch/simfmt/releases/download/v${SIMFMT_VERSION}" "$SIMFMT_FILENAME"
+          tar -xzf "${WORK_DIR}/${SIMFMT_FILENAME}" -C "$WORK_DIR"
+          mv "${WORK_DIR}/simfmt" simfmt
+
+          rm -rf "${WORK_DIR:?}"
+
+      - name: Build waterfalls
+        env:
+          # The commit LWK uses.
+          # Waterfalls publishes no binaries, so unlike the other binaries it's built here.
+          WATERFALLS_REV: "b2b31351f5915eec13441592a66080889bfe0c5c"
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+
+          WORK_DIR="$(mktemp -d)"
+
+          # Regtest doesn't need the default `db` feature.
+          GIT_COMMIT_HASH="$WATERFALLS_REV" cargo install waterfalls \
+            --git https://github.com/blockstream/waterfalls \
+            --rev "$WATERFALLS_REV" \
+            --locked \
+            --no-default-features \
+            --target "$TARGET" \
+            --root "$WORK_DIR"
+
+          mv "${WORK_DIR}/bin/waterfalls" waterfalls
+          rm -rf "${WORK_DIR:?}"
 
       - name: Sign node binaries
         run: |
@@ -136,6 +176,7 @@ jobs:
             electrs
             bitcoind-simplicity
             electrs-bitcoin
+            waterfalls
             smplx-nextest
             simfmt
 
@@ -148,7 +189,7 @@ jobs:
       - name: Archive binaries
         env:
           ARCHIVE: simplex-${{ github.event.inputs.tag || github.ref_name }}-${{ matrix.archive }}
-        run: tar czf ${ARCHIVE} simplex elementsd electrs bitcoind-simplicity electrs-bitcoin smplx-nextest simfmt
+        run: tar czf ${ARCHIVE} simplex elementsd electrs bitcoind-simplicity electrs-bitcoin waterfalls smplx-nextest simfmt
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v6

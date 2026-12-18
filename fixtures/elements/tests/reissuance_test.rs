@@ -1,5 +1,5 @@
 use simplex::elements::{
-    AssetId, FinalTransaction, IssuanceDetails, IssuanceInput, OutPoint, PartialInput, PartialOutput, ProgramInput,
+    AssetId, DraftTransaction, IssuanceDetails, IssuanceInput, OutPoint, PartialInput, PartialOutput, ProgramInput,
     Script, TestContext, TxReceipt, Txid, Utxo, Wallet,
 };
 use simplex::simplicityhl::elements::confidential::AssetBlindingFactor;
@@ -11,14 +11,14 @@ use simplex_fixtures::artifacts::p2pk::P2pkProgram;
 use simplex_fixtures::artifacts::p2pk::derived_p2pk::{P2pkArguments, P2pkWitness};
 
 fn make_confidential_to_bob<'a>(alice: &'a Wallet, bob: &Wallet, asset: AssetId) -> anyhow::Result<TxReceipt<'a>> {
-    let mut ft = FinalTransaction::new();
+    let mut dt = DraftTransaction::new();
 
-    ft.add_output(
+    dt.add_output(
         PartialOutput::new(bob.get_address().script_pubkey(), 1000, asset)
             .with_blinding_key(bob.get_blinding_public_key()),
     );
 
-    let tx_receipt = alice.broadcast(&ft)?;
+    let tx_receipt = alice.broadcast(&dt)?;
     println!("Broadcast: {}", tx_receipt);
 
     Ok(tx_receipt)
@@ -30,20 +30,20 @@ fn issue_explicit_to_alice_with_reissuance<'a>(
 ) -> anyhow::Result<(TxReceipt<'a>, IssuanceDetails)> {
     let utxos = bob.get_utxos()?;
 
-    let mut ft = FinalTransaction::new();
+    let mut dt = DraftTransaction::new();
 
-    let issuance_details = ft.add_issuance_input(
+    let issuance_details = dt.add_issuance_input(
         PartialInput::new(utxos[0].clone()),
         IssuanceInput::new_issuance(1000, 100, [1u8; 32]),
         Some(NativeSignature::Ecdsa),
     );
 
-    ft.add_output(PartialOutput::new(
+    dt.add_output(PartialOutput::new(
         alice.get_address().script_pubkey(),
         1000,
         issuance_details.asset_id,
     ));
-    ft.add_output(
+    dt.add_output(
         PartialOutput::new(
             bob.get_address().script_pubkey(),
             100,
@@ -52,7 +52,7 @@ fn issue_explicit_to_alice_with_reissuance<'a>(
         .with_blinding_key(bob.get_blinding_public_key()),
     );
 
-    let tx_receipt = bob.broadcast(&ft)?;
+    let tx_receipt = bob.broadcast(&dt)?;
     println!("Broadcast: {}", tx_receipt);
 
     Ok((tx_receipt, issuance_details))
@@ -65,9 +65,9 @@ fn reissue_tokens_to_bob<'a>(
 ) -> anyhow::Result<TxReceipt<'a>> {
     let reissuance_token_utxo = bob.get_utxos_asset(issuance_details.inflation_asset_id)?[0].clone();
 
-    let mut ft = FinalTransaction::new();
+    let mut dt = DraftTransaction::new();
 
-    ft.add_output(
+    dt.add_output(
         PartialOutput::new(
             bob.get_address().script_pubkey(),
             reissuance_token_utxo.unblinded_amount(),
@@ -76,19 +76,19 @@ fn reissue_tokens_to_bob<'a>(
         .with_blinding_key(bob.get_blinding_public_key()),
     );
 
-    ft.add_issuance_input(
+    dt.add_issuance_input(
         PartialInput::new(reissuance_token_utxo),
         IssuanceInput::new_reissuance(reissuance_amount, issuance_details.asset_entropy.to_byte_array()),
         Some(NativeSignature::Ecdsa),
     );
 
-    ft.add_output(PartialOutput::new(
+    dt.add_output(PartialOutput::new(
         bob.get_address().script_pubkey(),
         reissuance_amount,
         issuance_details.asset_id,
     ));
 
-    let tx_receipt = bob.broadcast(&ft)?;
+    let tx_receipt = bob.broadcast(&dt)?;
     println!("Broadcast: {}", tx_receipt);
 
     Ok(tx_receipt)
@@ -156,23 +156,23 @@ fn reissue_from_program(
 ) -> anyhow::Result<Txid> {
     let wallet = context.get_default_wallet();
     let script = program.get_script_pubkey(context.get_network());
-    let mut ft = FinalTransaction::new();
+    let mut dt = DraftTransaction::new();
 
-    ft.add_program_issuance_input(
+    dt.add_program_issuance_input(
         PartialInput::new(token),
         ProgramInput::new(Box::new(program.as_ref().clone()), P2pkWitness::default()),
         IssuanceInput::new_reissuance(500, issuance_details.asset_entropy.to_byte_array()),
         Some(ProgramSignature::new("SIGNATURE")),
     );
-    ft.add_output(PartialOutput::new(
+    dt.add_output(PartialOutput::new(
         wallet.get_address().script_pubkey(),
         500,
         issuance_details.asset_id,
     ));
-    ft.add_output(locked_token(wallet, script, issuance_details, next_asset_bf));
+    dt.add_output(locked_token(wallet, script, issuance_details, next_asset_bf));
 
-    let fee = wallet.estimate(&ft)?;
-    let (tx, paid) = wallet.finalize(&ft)?;
+    let fee = wallet.estimate(&dt)?;
+    let (tx, paid) = wallet.finalize(&dt)?;
 
     assert_eq!(paid, fee);
 
@@ -199,26 +199,26 @@ fn reissuance_from_a_token_a_program_holds(context: TestContext) -> anyhow::Resu
     });
 
     // Issue the asset and lock its token to the program, blinded with factor 1
-    let mut ft = FinalTransaction::new();
-    let issuance_details = ft.add_issuance_input(
+    let mut dt = DraftTransaction::new();
+    let issuance_details = dt.add_issuance_input(
         PartialInput::new(wallet.get_utxos()?[0].clone()),
         IssuanceInput::new_issuance(1000, 1, [2u8; 32]),
         Some(NativeSignature::Ecdsa),
     );
 
-    ft.add_output(PartialOutput::new(
+    dt.add_output(PartialOutput::new(
         wallet.get_address().script_pubkey(),
         1000,
         issuance_details.asset_id,
     ));
-    ft.add_output(locked_token(
+    dt.add_output(locked_token(
         wallet,
         p2pk.get_script_pubkey(context.get_network()),
         &issuance_details,
         factor(1),
     ));
 
-    let mut txid = wallet.broadcast(&ft)?.txid();
+    let mut txid = wallet.broadcast(&dt)?.txid();
 
     // Each reissuance spends the token with the factor it was locked with and advances the factor
     for n in 1..=2 {

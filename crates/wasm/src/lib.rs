@@ -8,13 +8,16 @@
 
 /// The classes for Bitcoin.
 pub mod bitcoin;
+mod draft_transaction;
 /// The classes for Elements and Liquid.
 pub mod elements;
+mod external_input;
+mod prepared_transaction;
 mod program;
 mod signed_transaction;
-mod transaction_builder;
 mod version;
 mod wallet;
 
+pub use external_input::ExternalInput;
 pub use signed_transaction::SignedTransaction;
 pub use version::sdk_version;
