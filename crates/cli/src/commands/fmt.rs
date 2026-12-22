@@ -319,7 +319,7 @@ mod tests {
 
         let files = Format::resolve_files(&config, &project_root).expect("fixture files should resolve");
 
-        assert_eq!(files.len(), 22);
+        assert_eq!(files.len(), 24);
         assert!(files.iter().all(|path| path.extension() == Some(OsStr::new("simf"))));
     }
 

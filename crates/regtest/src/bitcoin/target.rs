@@ -29,6 +29,10 @@ impl RegtestTarget for Bitcoin {
         "-minrelaytxfee=0",
         "-blockmintxfee=0",
         "-txindex=1",
+        // Funding mines about 200 blocks in one call, and a disk sync for each can outlast the RPC timeout
+        "-unsafesqlitesync=1",
+        // Creating the wallet generates 1000 keys of each type by default
+        "-keypool=1",
     ];
 
     fn regtest_network() -> BitcoinNetwork {

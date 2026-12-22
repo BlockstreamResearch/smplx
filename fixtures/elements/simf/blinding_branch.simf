@@ -1,0 +1,16 @@
+/*
+ * Runs a heavy branch when the hash of output 0 starts with a set bit. The hash of a blinded output is
+ * random, so the weight of a spend depends on the blinding.
+ */
+
+use crate::heavy::heavy;
+
+fn main() {
+    let (high, _): (u128, u128) = <u256>::into(unwrap(jet::output_hash(0)));
+    let (high, _): (u64, u64) = <u128>::into(high);
+
+    match jet::le_64(high, 0x7fffffffffffffff) {
+        true => {},
+        false => heavy(),
+    }
+}
