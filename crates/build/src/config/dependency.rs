@@ -35,6 +35,34 @@ pub enum Dependency {
     },
 }
 
+impl Dependency {
+    /// `text` with the credentials of every URL replaced by `***`, for printing.
+    #[must_use]
+    pub fn redact_credentials(text: &str) -> String {
+        let mut redacted = String::with_capacity(text.len());
+        let mut rest = text;
+
+        while let Some((before, after)) = rest.split_once("://") {
+            let authority_len = after
+                .find(|c: char| c.is_whitespace() || matches!(c, '/' | '?' | '#' | '"'))
+                .unwrap_or(after.len());
+
+            redacted.push_str(before);
+            redacted.push_str("://");
+            rest = after;
+
+            if let Some(at) = after[..authority_len].rfind('@') {
+                redacted.push_str("***");
+                rest = &after[at..];
+            }
+        }
+
+        redacted.push_str(rest);
+
+        redacted
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum GitRef {
     Rev(String),
@@ -225,6 +253,22 @@ impl<'de> Deserialize<'de> for DependencyConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn url_credentials_are_redacted() {
+        for (text, redacted) in [
+            ("https://user:token@example.com/a.git", "https://***@example.com/a.git"),
+            ("https://token@example.com", "https://***@example.com"),
+            (
+                "{ git = \"https://token@example.com\" } and https://a:b@c.d/e",
+                "{ git = \"https://***@example.com\" } and https://***@c.d/e",
+            ),
+            ("https://example.com/a@b.git", "https://example.com/a@b.git"),
+            ("git@example.com:org/a.git", "git@example.com:org/a.git"),
+        ] {
+            assert_eq!(Dependency::redact_credentials(text), redacted);
+        }
+    }
 
     #[test]
     fn path_and_git_references_are_loaded() {

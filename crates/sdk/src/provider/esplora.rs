@@ -1,10 +1,11 @@
 use std::collections::HashMap;
+use std::net::IpAddr;
 use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
-use ureq::http::{Response, StatusCode};
+use ureq::http::{Response, StatusCode, Uri};
 use ureq::{Agent, Body};
 
 use crate::target::Target;
@@ -21,6 +22,8 @@ use super::error::ProviderError;
 ///
 /// Requests go over pooled keep-alive connections, so consecutive requests to the same Esplora
 /// skip the TCP and TLS handshakes.
+///
+/// Requests use the proxy from `HTTPS_PROXY` and similar variables, unless `url` points to this machine.
 #[derive(Debug)]
 pub struct EsploraProvider<T: Target> {
     /// The base URL of the Esplora REST API, without a trailing slash.
@@ -55,20 +58,22 @@ impl<T: Target> EsploraProvider<T> {
     /// request and confirmation timeouts.
     #[must_use]
     pub fn new(url: String, network: T::Network) -> Self {
+        let mut config = Agent::config_builder()
+            // Esplora's error statuses carry information: 404 while a transaction isn't
+            // indexed yet, and the node's reason with a rejected broadcast.
+            .http_status_as_error(false);
+
+        // A proxy can't reach a local regtest Esplora, and `NO_PROXY` may not list this machine
+        if Self::is_loopback(&url) {
+            config = config.proxy(None);
+        }
+
         Self {
             esplora_url: url,
             network,
             timeout: Duration::from_secs(DEFAULT_ESPLORA_TIMEOUT_SECS),
             confirmation_timeout: T::confirmation_timeout(&network),
-            agent: Agent::config_builder()
-                // Esplora's error statuses carry information: 404 while a transaction isn't
-                // indexed yet, and the node's reason with a rejected broadcast.
-                .http_status_as_error(false)
-                // ureq would otherwise route requests through `HTTP_PROXY` and the like, even to a
-                // local regtest Esplora that `NO_PROXY` doesn't list.
-                .proxy(None)
-                .build()
-                .new_agent(),
+            agent: config.build().new_agent(),
         }
     }
 
@@ -78,6 +83,17 @@ impl<T: Target> EsploraProvider<T> {
             .body_mut()
             .read_json()
             .map_err(|e| ProviderError::Deserialize(e.to_string()))
+    }
+
+    /// Whether the host of `url` is this machine.
+    fn is_loopback(url: &str) -> bool {
+        let Ok(uri) = url.parse::<Uri>() else {
+            return false;
+        };
+        let host = uri.host().unwrap_or_default();
+        let address = host.trim_start_matches('[').trim_end_matches(']').parse::<IpAddr>();
+
+        host.eq_ignore_ascii_case("localhost") || address.is_ok_and(|address| address.is_loopback())
     }
 
     /// Sends a GET to `path` under the Esplora URL, whatever the response status.
@@ -273,5 +289,32 @@ impl<T: Target> ProviderTrait<T> for EsploraProvider<T> {
 
     fn fetch_fee_estimates(&self) -> Result<HashMap<String, f64>, ProviderError> {
         self.get_json("/fee-estimates")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::target::Elements;
+
+    use super::*;
+
+    #[test]
+    fn only_local_urls_are_loopback() {
+        for url in [
+            "http://127.0.0.1:3000",
+            "http://localhost:3000/api",
+            "http://[::1]:3000",
+        ] {
+            assert!(EsploraProvider::<Elements>::is_loopback(url), "{url}");
+        }
+
+        for url in [
+            "https://blockstream.info/liquidtestnet/api",
+            "http://192.168.0.2:3000",
+            "http://localhost.example.com",
+            "http://127.0.0.1@example.com",
+        ] {
+            assert!(!EsploraProvider::<Elements>::is_loopback(url), "{url}");
+        }
     }
 }

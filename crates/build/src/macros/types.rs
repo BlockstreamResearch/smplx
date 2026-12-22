@@ -1,6 +1,6 @@
 use std::fmt::Display;
 
-use quote::{ToTokens, quote};
+use quote::quote;
 
 use simplicityhl::ResolvedType;
 
@@ -60,8 +60,9 @@ impl Display for RustTypeContext {
 impl RustTypeContext {
     fn is_deref_needed(&self) -> bool {
         match self {
-            RustTypeContext::Array | RustTypeContext::Tuple | RustTypeContext::Root => false,
-            RustTypeContext::EitherLeft
+            RustTypeContext::Tuple | RustTypeContext::Root => false,
+            RustTypeContext::Array
+            | RustTypeContext::EitherLeft
             | RustTypeContext::EitherRight
             | RustTypeContext::Option
             | RustTypeContext::List => true,
@@ -306,41 +307,20 @@ impl RustType {
             RustType::U256Array => {
                 quote! { Value::from(UIntValue::U256(U256::from_byte_array(#deref #value_expr))) }
             }
-            RustType::Array(element, size) => {
-                // An owned array can't be moved out of by index, so its elements are destructured
-                let elem_exprs: Vec<_> = match alloc_type {
-                    AllocationType::Copy => (0..*size)
-                        .map(syn::Index::from)
-                        .map(|idx| quote! { #value_expr[#idx] })
-                        .collect(),
-                    AllocationType::Move => (0..*size)
-                        .map(|i| quote::format_ident!("element_{i}").into_token_stream())
-                        .collect(),
-                };
-                let destructuring = match alloc_type {
-                    AllocationType::Copy => quote! {},
-                    AllocationType::Move => quote! { let [#(#elem_exprs),*] = #value_expr; },
-                };
-                let element_conversions: Vec<_> = elem_exprs
-                    .iter()
-                    .map(|elem_expr| {
-                        element.generate_to_simplicity_conversion_inner(
-                            elem_expr,
-                            alloc_type,
-                            Some(RustTypeContext::Array),
-                        )
-                    })
-                    .collect();
-
+            RustType::Array(element, _size) => {
+                let element_conversion = element.generate_to_simplicity_conversion_inner(
+                    &quote! { x },
+                    alloc_type,
+                    Some(RustTypeContext::Array),
+                );
                 let elem_ty_generation = element.generate_simplicity_type_construction();
+                let elements = match alloc_type {
+                    AllocationType::Copy => quote! { #value_expr.iter() },
+                    // Before the 2021 edition, `array.into_iter()` iterates over references
+                    AllocationType::Move => quote! { IntoIterator::into_iter(#value_expr) },
+                };
 
-                quote! {
-                    {
-                        #destructuring
-                        let elements = [#(#element_conversions),*];
-                        Value::array(elements, #elem_ty_generation)
-                    }
-                }
+                quote! { Value::array(#elements.map(|x| #element_conversion), #elem_ty_generation) }
             }
             RustType::Tuple(elements) => {
                 if elements.is_empty() {
@@ -491,11 +471,8 @@ impl RustType {
                 }
             },
             RustType::Array(element, size) => {
-                let elem_extractions: Vec<_> = (0..*size)
-                    .map(|i| {
-                        element.generate_value_extraction_from_expr(&quote! { arr_val[#i] }, RustTypeContext::Array)
-                    })
-                    .collect();
+                let elem_extraction =
+                    element.generate_value_extraction_from_expr(&quote! { element }, RustTypeContext::Array);
 
                 quote! {
                     match #value_expr.inner() {
@@ -504,7 +481,13 @@ impl RustType {
                                 return Err(format!("Wrong array length for {}: expected {}, got {}", #context, #size, arr_val.len()));
                             }
 
-                            [#(#elem_extractions),*]
+                            let mut elements = Vec::with_capacity(#size);
+
+                            for element in arr_val.iter() {
+                                elements.push(#elem_extraction);
+                            }
+
+                            <[_; #size]>::try_from(elements).unwrap_or_else(|_| unreachable!("the length is checked above"))
                         }
                         _ => return Err(format!("Wrong type for {}: expected Array", #context)),
                     }
@@ -616,5 +599,27 @@ impl RustType {
         };
 
         quote::format_ident!("{name}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn array_code_does_not_grow_with_the_length() {
+        let code_len = |size| {
+            let array = RustType::Array(Box::new(RustType::U64), size);
+            let ident = quote::format_ident!("values");
+
+            [
+                array.generate_to_simplicity_conversion_inner(&quote! { value }, AllocationType::Copy, None),
+                array.generate_to_simplicity_conversion_inner(&quote! { value }, AllocationType::Move, None),
+                array.generate_from_value_extraction(&ident, "VALUES", &ident),
+            ]
+            .map(|code| code.to_string().len())
+        };
+
+        assert_eq!(code_len(100), code_len(999));
     }
 }

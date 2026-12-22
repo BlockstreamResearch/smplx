@@ -5,6 +5,7 @@ use std::process::Command;
 use toml_edit::{InlineTable, Value};
 
 use crate::ArtifactsResolver;
+use crate::config::dependency::Dependency;
 use crate::error::TomlEditError;
 
 /// The bare token that resolves to the `SimplicityHL` standard library.
@@ -50,7 +51,7 @@ impl DependencyArg {
 
         let (alias, source_str) = match raw.split_once('=') {
             Some((a, s)) if !a.is_empty() && !s.is_empty() => (Self::check_alias(a)?, s),
-            Some(_) => return Err(TomlEditError::MalformedDep(raw.to_owned())),
+            Some(_) => return Err(TomlEditError::MalformedDep(Dependency::redact_credentials(raw))),
             None => (Self::derive_alias(raw)?, raw),
         };
 
@@ -99,7 +100,8 @@ impl DependencyArg {
         }
     }
 
-    /// Formats a batch of dependencies as a bracketed, one-per-line list.
+    /// Formats a batch of dependencies as a bracketed, one-per-line list, without the credentials
+    /// in their URLs.
     #[must_use]
     pub(super) fn format_batch(args: &[Self]) -> String {
         if args.is_empty() {
@@ -113,7 +115,8 @@ impl DependencyArg {
                 out.push(',');
             }
 
-            let _ = write!(out, "\n    {} = {}", arg.alias, arg.to_inline());
+            let source = Dependency::redact_credentials(&arg.to_inline().to_string());
+            let _ = write!(out, "\n    {} = {source}", arg.alias);
         }
 
         out.push_str("\n]");

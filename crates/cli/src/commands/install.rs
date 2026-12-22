@@ -107,7 +107,7 @@ impl Install {
 
             let hashed_dir =
                 ArtifactsResolver::generate_hashed_repo_path(git_repo_url, reference.as_ref(), package.as_deref())
-                    .ok_or_else(|| InstallError::InvalidUrl(git_repo_url.clone()))?;
+                    .ok_or_else(|| InstallError::InvalidUrl(Dependency::redact_credentials(git_repo_url)))?;
 
             let target_dir = deps_dir.join(hashed_dir);
 
@@ -174,15 +174,17 @@ impl Install {
         staging: &Path,
         target_dir: &Path,
     ) -> Result<bool, InstallError> {
+        let printed_url = Dependency::redact_credentials(url);
+
         for mut command in Self::git_commands(url, reference, package, staging) {
             let output = command
                 .output()
-                .map_err(|err| InstallError::GitExecution(err, url.to_owned()))?;
+                .map_err(|err| InstallError::GitExecution(err, printed_url.clone()))?;
 
             if !output.status.success() {
                 return Err(InstallError::GitFailed(
-                    url.to_owned(),
-                    String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+                    printed_url,
+                    Dependency::redact_credentials(String::from_utf8_lossy(&output.stderr).trim()),
                 ));
             }
         }
@@ -190,14 +192,14 @@ impl Install {
         let checkout = match package {
             // Git succeeds even if `package` doesn't exist at this ref, leaving an empty checkout.
             Some(package) if !staging.join(package).is_dir() => {
-                return Err(InstallError::PackageNotFound(package.to_owned(), url.to_owned()));
+                return Err(InstallError::PackageNotFound(package.to_owned(), printed_url));
             }
             Some(package) => staging.join(package),
             None => staging.to_path_buf(),
         };
 
         if !checkout.join(smplx_build::CONFIG_FILENAME).is_file() {
-            return Err(InstallError::MissingConfig(url.to_owned()));
+            return Err(InstallError::MissingConfig(printed_url));
         }
 
         match fs::rename(&checkout, target_dir) {

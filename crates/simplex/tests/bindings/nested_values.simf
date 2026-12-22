@@ -2,6 +2,8 @@ fn main () {
     let lists: List<List<u8, 4>, 4> = witness::LISTS;
     let array: [List<u8, 4>; 2] = witness::ARRAY;
     let options: [Option<List<u8, 2>>; 2] = witness::OPTIONS;
+    let arrays: [[(u8, bool); 2]; 3] = witness::ARRAYS;
+    let hashes: [Either<u256, u1>; 3] = witness::HASHES;
     let single: (u8,) = witness::SINGLE;
     let bound: List<u4, 4> = witness::BOUND;
     let param_lists: List<List<u8, 2>, 2> = param::LISTS;

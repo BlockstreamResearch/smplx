@@ -113,13 +113,15 @@ impl<T: Target> NodeRpc<T> {
 
     /// A new bech32 address of the node's wallet, as the node prints the address.
     ///
-    /// # Panics
-    /// Panics if the returned JSON value is not a string.
+    /// # Errors
+    /// Returns an `RpcError` if the `getnewaddress` call fails or doesn't return a string.
     pub(super) fn new_address(&self, label: &str) -> Result<String, RpcError> {
         const METHOD: &str = "getnewaddress";
 
-        let addr: Value = self.inner.call(METHOD, &[label.into(), "bech32".to_string().into()])?;
-
-        Ok(addr.as_str().expect("`getnewaddress` returns a string").to_owned())
+        self.inner
+            .call::<Value>(METHOD, &[label.into(), "bech32".into()])?
+            .as_str()
+            .map(ToOwned::to_owned)
+            .ok_or_else(|| RpcError::UnexpectedReturn(METHOD.into()))
     }
 }

@@ -194,7 +194,7 @@ impl ArtifactsResolver {
                 package,
             } => {
                 let hashed = ArtifactsResolver::generate_hashed_repo_path(url, reference.as_ref(), package.as_deref())
-                    .ok_or_else(|| BuildError::InvalidGitUrl(url.clone()))?;
+                    .ok_or_else(|| BuildError::InvalidGitUrl(Dependency::redact_credentials(url)))?;
                 deps_dir.join(hashed)
             }
         };
@@ -210,9 +210,12 @@ impl ArtifactsResolver {
     /// - `Some(PathBuf)` when a repository name can be extracted from the URL.
     /// - `None` when the URL is empty or malformed such that no repository name
     ///   can be determined.
+    ///
+    /// A trailing `/` isn't part of the name.
     pub fn generate_hashed_repo_path(url: &str, reference: Option<&GitRef>, package: Option<&str>) -> Option<PathBuf> {
-        let clean_url = url.strip_suffix(".git").unwrap_or(url);
-        let repo_name = clean_url.split('/').next_back()?;
+        let clean_url = url.trim_end_matches('/');
+        let clean_url = clean_url.strip_suffix(".git").unwrap_or(clean_url);
+        let repo_name = clean_url.split('/').next_back().filter(|name| !name.is_empty())?;
 
         // Only fields that are actually set take part in the key, so adding a new
         // optional field never changes the directory of dependencies that don't set the field.
@@ -303,6 +306,24 @@ mod tests {
 
         for name in ["merkle", "my-lib", "-11111111111", "my-lib-0OIl1111111"] {
             assert!(!ArtifactsResolver::is_hashed_repo_dir(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn trailing_slash_is_not_part_of_the_repo_name() {
+        for url in ["https://github.com/org/my-lib/", "https://github.com/org/my-lib.git//"] {
+            let dir = ArtifactsResolver::generate_hashed_repo_path(url, None, None).unwrap();
+            let dir = dir.to_str().unwrap();
+
+            assert!(dir.starts_with("my-lib-"), "{dir}");
+            assert!(ArtifactsResolver::is_hashed_repo_dir(dir), "{dir}");
+        }
+
+        for url in ["", "/", "https://github.com/org/.git"] {
+            assert!(
+                ArtifactsResolver::generate_hashed_repo_path(url, None, None).is_none(),
+                "{url}"
+            );
         }
     }
 

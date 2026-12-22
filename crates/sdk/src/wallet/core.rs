@@ -25,9 +25,11 @@ use crate::transaction::{NativeSignature, TxReceipt};
 
 use super::error::WalletError;
 
-/// The amount the wallet gives the change and fee outputs while it measures a transaction's
-/// weight.
+/// The amount the wallet gives the change and fee outputs while it measures a transaction's weight.
 pub const PLACEHOLDER_FEE: u64 = 1;
+
+/// The most fee measurements of a transaction with change. A program can take another branch at each fee.
+const MAX_FEE_MEASUREMENTS: usize = 5;
 
 /// A BIP-340 signature.
 const SCHNORR_SIGNATURE_BYTES: usize = 64;
@@ -89,9 +91,10 @@ const SIGHASH_ALL: u8 = 0x01;
 /// has none. The wallet measures the weight with placeholder signatures, sets the fee for that
 /// weight, pays the rest of the policy-asset surplus as change, and signs. Measuring runs every
 /// program input with its signature checks passing, so a placeholder prunes a program as the real
-/// signature does. A program with an [`ExternalWitness`] doesn't run. Its witness stack counts as
-/// `max_stack_bytes`. `finalize_strict_fee` appends only a fee output, which pays the whole
-/// surplus.
+/// signature does. A program can branch on the change and the fee, so the wallet measures again once
+/// they are set, until the fee pays for the branch the program takes. A program with an
+/// [`ExternalWitness`] doesn't run. Its witness stack counts as `max_stack_bytes`.
+/// `finalize_strict_fee` appends only a fee output, which pays the whole surplus.
 ///
 /// Change below [`Target::MIN_FEE`] (blinded) or the dust limit (explicit) is dropped, and the whole
 /// surplus becomes the fee. The dust limit is 22 sats on Elements and the limit of the change script
@@ -694,6 +697,9 @@ impl<T: Target> Wallet<T> {
     }
 
     /// Appends the change and fee outputs to `fee_dt`, priced at `fee_rate`, without signing.
+    ///
+    /// A program can branch on the change and the fee, so the fee is measured again with the final
+    /// amounts until it pays for the branch the program takes.
     fn complete_tx(
         &self,
         mut fee_dt: DraftTransaction<T>,
@@ -706,16 +712,48 @@ impl<T: Target> Wallet<T> {
         fee_dt.add_output(change_output);
         fee_dt.add_fee_output(PLACEHOLDER_FEE, self.get_network());
 
-        let fee = Self::measure_fee(&fee_dt, self.get_network(), fee_rate)?;
         let change_minimum = T::change_minimum(&fee_dt.outputs()[change_index]);
-
-        if available_delta
-            .checked_sub(fee)
-            .is_some_and(|change| change >= change_minimum)
-        {
-            // We have enough funds to cover the change UTXO
+        let covers_change = |fee: u64| {
+            available_delta
+                .checked_sub(fee)
+                .is_some_and(|change| change >= change_minimum)
+        };
+        let set_amounts = |fee_dt: &mut DraftTransaction<T>, fee: u64| {
             *fee_dt.outputs_mut()[change_index].amount_mut() = available_delta - fee;
             fee_dt.set_fee(fee);
+        };
+
+        let mut fee = Self::measure_fee(&fee_dt, self.get_network(), fee_rate)?;
+        // The lowest measured fee that is enough for its own transaction
+        let mut paying_fee: Option<u64> = None;
+
+        for _ in 1..MAX_FEE_MEASUREMENTS {
+            if !covers_change(fee) {
+                break;
+            }
+
+            set_amounts(&mut fee_dt, fee);
+
+            // Only a program that runs can make the weight depend on the amounts
+            let required_fee = if fee_dt.runs_programs() {
+                Self::measure_fee(&fee_dt, self.get_network(), fee_rate)?
+            } else {
+                fee
+            };
+
+            if required_fee <= fee {
+                paying_fee = Some(paying_fee.unwrap_or(fee).min(fee));
+            }
+            if required_fee == fee {
+                break;
+            }
+
+            fee = required_fee;
+        }
+
+        if let Some(fee) = paying_fee {
+            // We have enough funds to cover the change UTXO
+            set_amounts(&mut fee_dt, fee);
 
             if !fee_dt.is_balanced()? {
                 return Err(WalletError::Unbalanced);
@@ -726,12 +764,15 @@ impl<T: Target> Wallet<T> {
             return Ok(Completion::Success(fee_dt, fee));
         }
 
-        if T::change_needed(&fee_dt, change_index) {
+        // If the surplus still covers the change, every measured fee was too small.
+        if covers_change(fee) || T::change_needed(&fee_dt, change_index) {
             return Ok(Completion::Failure(fee.saturating_add(change_minimum)));
         }
 
         // Not enough funds for the change, so estimate without a change output.
         fee_dt.remove_output(change_index);
+        // The whole surplus becomes the fee, so measure with that amount.
+        fee_dt.set_fee(available_delta.max(PLACEHOLDER_FEE));
 
         let fee = Self::measure_fee(&fee_dt, self.get_network(), fee_rate)?;
 
@@ -747,7 +788,6 @@ impl<T: Target> Wallet<T> {
 
         T::check_completed(&fee_dt)?;
 
-        // The whole delta is the fee, without the change
         Ok(Completion::Success(fee_dt, available_delta))
     }
 
