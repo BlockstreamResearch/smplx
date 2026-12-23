@@ -100,13 +100,6 @@ impl<T: Target> GenericDraftTransaction<T> {
     }
 
     pub(crate) fn set_external_witness(&mut self, input_index: usize, max_stack_bytes: usize) -> Result<(), JsError> {
-        if max_stack_bytes > ExternalWitness::MAX_STACK_BYTES {
-            return Err(JsError::new(&format!(
-                "The witness stack bound {max_stack_bytes} is above the {} bytes a standard transaction can hold.",
-                ExternalWitness::MAX_STACK_BYTES
-            )));
-        }
-
         let program_input = self
             .dt
             .inputs_mut()

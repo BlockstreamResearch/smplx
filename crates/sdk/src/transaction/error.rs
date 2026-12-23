@@ -1,5 +1,5 @@
-use simplicityhl::elements::OutPoint;
 use simplicityhl::elements::pset::PsetBlindError;
+use simplicityhl::elements::{AssetId, OutPoint};
 
 use crate::program::ProgramError;
 
@@ -23,6 +23,16 @@ pub enum DraftTransactionError {
     UnblindedReissuanceToken {
         /// The index of the reissuance input in the transaction.
         input_index: usize,
+    },
+    /// A reissuance spends an asset that isn't the reissuance token of its entropy.
+    #[error("Input {input_index} reissues with {asset}, not the reissuance token {token}")]
+    WrongReissuanceToken {
+        /// The index of the reissuance input in the transaction.
+        input_index: usize,
+        /// The asset the input spends.
+        asset: AssetId,
+        /// The reissuance token of the entropy.
+        token: AssetId,
     },
     /// The fee delta of the inputs and outputs overflows `i64`.
     #[error("The input and output amounts overflow the fee delta")]

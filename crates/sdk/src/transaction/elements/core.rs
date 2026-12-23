@@ -83,24 +83,38 @@ impl DraftInput<Elements> {
     }
 
     fn check_issuance(&self, input_index: usize) -> Result<(), DraftTransactionError> {
-        match &self.issuance_input {
-            Some(
-                IssuanceInput::Issuance {
-                    issuance_amount: 0,
-                    inflation_amount: 0,
-                    ..
-                }
-                | IssuanceInput::Reissuance { issuance_amount: 0, .. },
-            ) => Err(DraftTransactionError::EmptyIssuance { input_index }),
-            Some(IssuanceInput::Reissuance { .. })
-                if self
+        let Some(issuance_input) = &self.issuance_input else {
+            return Ok(());
+        };
+
+        match issuance_input {
+            IssuanceInput::Issuance {
+                issuance_amount: 0,
+                inflation_amount: 0,
+                ..
+            }
+            | IssuanceInput::Reissuance { issuance_amount: 0, .. } => {
+                Err(DraftTransactionError::EmptyIssuance { input_index })
+            }
+            IssuanceInput::Issuance { .. } => Ok(()),
+            IssuanceInput::Reissuance { .. } => {
+                let secrets = self
                     .partial_input
                     .secrets
-                    .is_none_or(|secrets| secrets.asset_bf == AssetBlindingFactor::zero()) =>
-            {
-                Err(DraftTransactionError::UnblindedReissuanceToken { input_index })
+                    .filter(|secrets| secrets.asset_bf != AssetBlindingFactor::zero())
+                    .ok_or(DraftTransactionError::UnblindedReissuanceToken { input_index })?;
+                let token = issuance_input.details(&self.partial_input.outpoint).inflation_asset_id;
+
+                if secrets.asset != token {
+                    return Err(DraftTransactionError::WrongReissuanceToken {
+                        input_index,
+                        asset: secrets.asset,
+                        token,
+                    });
+                }
+
+                Ok(())
             }
-            _ => Ok(()),
         }
     }
 }
@@ -228,8 +242,9 @@ impl DraftTransaction<Elements> {
     /// Returns [`DraftTransactionError::MissingInputSecrets`] if an input's asset or
     /// amount is unknown and no unblinding secrets are available.
     ///
-    /// Returns [`DraftTransactionError::EmptyIssuance`] if an issuance input doesn't issue anything, and
-    /// [`DraftTransactionError::UnblindedReissuanceToken`] if a reissuance spends a token that isn't blinded.
+    /// Returns [`DraftTransactionError::EmptyIssuance`] if an issuance input doesn't issue anything,
+    /// [`DraftTransactionError::UnblindedReissuanceToken`] if a reissuance spends a token that isn't blinded, and
+    /// [`DraftTransactionError::WrongReissuanceToken`] if a reissuance spends an asset other than its token.
     pub fn extract_pset(
         &self,
     ) -> Result<(PartiallySignedTransaction, HashMap<usize, TxOutSecrets>), DraftTransactionError> {
@@ -793,23 +808,23 @@ mod tests {
 
     #[test]
     fn extract_pset_with_reissuance_input() {
-        let policy = dummy_asset_id(0xAA);
         let entropy = [0x42u8; 32];
+        let token = AssetId::reissuance_token_from_entropy(AssetEntropy::from_byte_array(entropy), false);
         let issuance_amount = 1_000_000u64;
 
         // A reissuance token needs a non-zero asset blinding factor
         let token_secrets = TxOutSecrets::new(
-            policy,
+            token,
             AssetBlindingFactor::from_slice(&[1; 32]).unwrap(),
             1000,
             ValueBlindingFactor::zero(),
         );
-        let mut conf_utxo = confidential_utxo(0x02, 0, policy, 1000);
+        let mut conf_utxo = confidential_utxo(0x02, 0, token, 1000);
         conf_utxo.secrets = Some(token_secrets);
 
         let partial_input = PartialInput::new(conf_utxo);
         let reissuance_input = IssuanceInput::new_reissuance(issuance_amount, entropy);
-        let partial_output = PartialOutput::new(Script::new(), 1000, policy);
+        let partial_output = PartialOutput::new(Script::new(), 1000, token);
 
         let mut dt = DraftTransaction::new();
         dt.add_issuance_input(partial_input.clone(), reissuance_input.clone(), None);
@@ -1009,6 +1024,35 @@ mod tests {
             dt.extract_pset(),
             Err(DraftTransactionError::UnblindedReissuanceToken { input_index: 0 })
         ));
+    }
+
+    #[test]
+    fn reissuance_with_another_asset_is_rejected() {
+        let entropy = [0x42; 32];
+        let asset = dummy_asset_id(0xAA);
+        let mut utxo = confidential_utxo(1, 0, asset, 1);
+        utxo.secrets = Some(TxOutSecrets::new(
+            asset,
+            AssetBlindingFactor::from_slice(&[1; 32]).unwrap(),
+            1,
+            ValueBlindingFactor::zero(),
+        ));
+
+        let mut dt = DraftTransaction::new();
+        let details = dt.add_issuance_input(
+            PartialInput::new(utxo),
+            IssuanceInput::new_reissuance(5_000, entropy),
+            None,
+        );
+
+        assert_eq!(
+            dt.extract_pset().unwrap_err(),
+            DraftTransactionError::WrongReissuanceToken {
+                input_index: 0,
+                asset,
+                token: details.inflation_asset_id,
+            }
+        );
     }
 
     #[test]

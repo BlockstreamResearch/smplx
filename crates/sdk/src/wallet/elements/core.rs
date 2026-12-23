@@ -106,23 +106,22 @@ mod tests {
 
     use bip39::rand::thread_rng;
 
-    use simplicityhl::WitnessValues;
     use simplicityhl::elements::confidential::{Asset, AssetBlindingFactor, Value, ValueBlindingFactor};
-    use simplicityhl::elements::{Block, OutPoint, Script, Transaction, TxOut, TxOutSecrets, Txid};
+    use simplicityhl::elements::{Address, Block, OutPoint, Script, Transaction, TxOut, TxOutSecrets, Txid};
+    use simplicityhl::simplicity::bit_machine::ExecutionError;
+    use simplicityhl::{Arguments, WitnessValues};
 
     use elements_miniscript::bitcoin::bip32::DerivationPath;
 
     use crate::elements::{
-        ChangeOutput, DraftTransaction, ElementsNetwork, EsploraProvider, PartialInput, PartialOutput, Signer,
+        ChangeOutput, DraftTransaction, ElementsNetwork, EsploraProvider, PartialInput, PartialOutput, Program, Signer,
         TxReceipt, Wallet,
     };
-    use crate::program::ProgramTrait;
+    use crate::program::{ProgramError, ProgramTrait};
     use crate::provider::{ProviderError, ProviderTrait};
     use crate::signer::SignerError;
-    use crate::transaction::{DraftTransactionError, NativeSignature, PartialInputError};
+    use crate::transaction::{DraftTransactionError, NativeSignature, PartialInputError, ProgramInput};
     use crate::utils::{TEST_MNEMONIC, random_mnemonic};
-
-    use simplicityhl::elements::Address;
 
     use super::*;
 
@@ -234,9 +233,6 @@ mod tests {
     }
 
     fn confidential_input(wallet: &Wallet, value: u64) -> PartialInput {
-        use simplicityhl::elements::confidential::{AssetBlindingFactor, ValueBlindingFactor};
-        use simplicityhl::elements::{TxOut, TxOutSecrets};
-
         let asset = wallet.get_network().policy_asset();
         let asset_bf = AssetBlindingFactor::new(&mut thread_rng());
         let value_bf = ValueBlindingFactor::new(&mut thread_rng());
@@ -370,8 +366,6 @@ mod tests {
 
     #[test]
     fn input_without_known_amount_is_an_error() {
-        use simplicityhl::elements::TxOut;
-
         let wallet = create_wallet();
         let outpoint = OutPoint::new(Txid::from_byte_array([0x03; 32]), 1);
 
@@ -393,14 +387,6 @@ mod tests {
 
     #[test]
     fn sign_witnesses_leaves_failing_programs_for_the_caller_to_execute() {
-        use simplicityhl::Arguments;
-
-        use simplicityhl::simplicity::bit_machine::ExecutionError;
-
-        use crate::elements::Program;
-        use crate::program::ProgramError;
-        use crate::transaction::ProgramInput;
-
         let wallet = create_wallet();
         let program = Program::new("fn main() { assert!(false); }", Arguments::default());
 

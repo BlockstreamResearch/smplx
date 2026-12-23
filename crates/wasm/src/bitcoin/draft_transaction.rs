@@ -89,9 +89,11 @@ impl DraftTransaction {
     /// control block and any padding. Fee estimates don't run the program. They count its witness
     /// stack as `max_stack_bytes`.
     ///
+    /// The wallet methods fail if `max_stack_bytes` is above 400,000, the weight of the largest
+    /// standard transaction.
+    ///
     /// # Errors
-    /// Returns an error if input `input_index` isn't a program input, or `max_stack_bytes` is
-    /// above 400,000, the weight of the largest standard transaction.
+    /// Returns an error if input `input_index` isn't a program input.
     #[wasm_bindgen(js_name = setExternalWitness)]
     pub fn set_external_witness(&mut self, input_index: usize, max_stack_bytes: usize) -> Result<(), JsError> {
         self.inner.set_external_witness(input_index, max_stack_bytes)

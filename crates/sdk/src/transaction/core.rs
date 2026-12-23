@@ -325,4 +325,12 @@ impl<T: Target> DraftTransaction<T> {
 
         (vsize as f32 * fee_rate / 1000.0).ceil() as u64
     }
+
+    /// Whether any program input has a witness that isn't external.
+    pub(crate) fn runs_programs(&self) -> bool {
+        self.inputs
+            .iter()
+            .filter_map(|input| input.program_input.as_ref())
+            .any(|program_input| program_input.external_witness.is_none())
+    }
 }

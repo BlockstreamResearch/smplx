@@ -149,6 +149,9 @@ impl RegtestClient {
         let mut conf = Conf::default();
         let mut bin_args: Vec<String> = T::NODE_ARGS.iter().map(ToString::to_string).collect();
 
+        // The node listens for peers on every interface by default
+        bin_args.push("-bind=127.0.0.1".to_string());
+
         if let Some(port) = config.rpc_port {
             // The node library picks the RPC port itself, so a fixed port needs explicit bind settings
             bin_args.push("-rpcbind=127.0.0.1".to_string());
@@ -187,7 +190,7 @@ impl RegtestClient {
         let mut bin_args: Vec<String> = zmq_addr.map(|addr| format!("--zmq-addr={addr}")).into_iter().collect();
 
         if let Some(port) = config.esplora_port {
-            bin_args.push(format!("--http-addr=0.0.0.0:{port}"));
+            bin_args.push(format!("--http-addr=127.0.0.1:{port}"));
         }
 
         conf.args = bin_args.iter().map(std::convert::AsRef::as_ref).collect::<Vec<&str>>();

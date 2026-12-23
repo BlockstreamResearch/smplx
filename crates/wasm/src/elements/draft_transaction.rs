@@ -94,9 +94,11 @@ impl DraftTransaction {
     /// control block. Fee estimates don't run the program. They count its witness stack as
     /// `max_stack_bytes`.
     ///
+    /// The wallet methods fail if `max_stack_bytes` is above 400,000, the weight of the largest
+    /// standard transaction.
+    ///
     /// # Errors
-    /// Returns an error if input `input_index` isn't a program input, or `max_stack_bytes` is
-    /// above 400,000, the weight of the largest standard transaction.
+    /// Returns an error if input `input_index` isn't a program input.
     #[wasm_bindgen(js_name = setExternalWitness)]
     pub fn set_external_witness(&mut self, input_index: usize, max_stack_bytes: usize) -> Result<(), JsError> {
         self.inner.set_external_witness(input_index, max_stack_bytes)
@@ -164,9 +166,11 @@ impl DraftTransaction {
 
     /// Adds a native input that also creates a new asset.
     ///
+    /// The wallet methods fail if both issuance amounts are zero.
+    ///
     /// # Errors
     /// Returns an error if the txid, the encoded output or the issuer contract cannot be parsed,
-    /// if either issuance amount exceeds `i64::MAX`, or if both are zero.
+    /// or if either issuance amount exceeds `i64::MAX`.
     #[wasm_bindgen(js_name = addIssuanceInput)]
     #[allow(clippy::too_many_arguments, clippy::needless_pass_by_value)]
     pub fn add_issuance_input(
@@ -202,20 +206,19 @@ impl DraftTransaction {
     ///
     /// Pass the entropy as `IssuanceDetails.assetEntropy` returns it for the first issuance: hex
     /// with its bytes reversed, the order Elements prints it in.
-    /// Pass the unblinded token details as `blinding_secrets_json`. The method checks
-    /// that the claimed asset ID matches the token derived from the entropy. Write `value` as a
+    /// Pass the unblinded token details as `blinding_secrets_json`. Write `value` as a
     /// decimal string if it exceeds 2^53 - 1.
     ///
     /// The token's asset must be confidential. Elements uses its asset blinding
     /// factor as the reissuance nonce. An explicit asset has a zero nonce, which
-    /// creates a different asset.
+    /// creates a different asset. The wallet methods fail if the output isn't the blinded token
+    /// of the entropy, or if `asset_amount_sats` is zero.
     ///
     /// This method supports tokens from explicit-amount issuances, including
     /// those created by `addIssuanceInput`.
     ///
     /// # Errors
-    /// Returns an error for invalid input data, an amount outside 1..=`i64::MAX`,
-    /// a claimed token asset that does not match the entropy, or a token with a zero asset blinding factor.
+    /// Returns an error for invalid input data or an amount above `i64::MAX`.
     #[wasm_bindgen(js_name = addReissuanceInput)]
     #[allow(clippy::too_many_arguments, clippy::needless_pass_by_value)]
     pub fn add_reissuance_input(
@@ -236,7 +239,7 @@ impl DraftTransaction {
             derivation_path.as_deref(),
         )?;
 
-        let reissuance = Self::reissuance(&input, asset_amount_sats, asset_entropy)?;
+        let reissuance = Self::reissuance(asset_amount_sats, asset_entropy)?;
 
         let details = self
             .inner
@@ -299,8 +302,8 @@ impl DraftTransaction {
     ///
     /// # Errors
     /// Returns an error if the txid, the encoded output, the arguments, the witness, the
-    /// issuer contract, the blinding secrets or the derivation path cannot be parsed, if either
-    /// issuance amount exceeds `i64::MAX`, or if both are zero.
+    /// issuer contract, the blinding secrets or the derivation path cannot be parsed, or if either
+    /// issuance amount exceeds `i64::MAX`.
     #[wasm_bindgen(js_name = addProgramIssuanceInput)]
     #[allow(clippy::too_many_arguments, clippy::needless_pass_by_value)]
     pub fn add_program_issuance_input(
@@ -352,8 +355,7 @@ impl DraftTransaction {
     /// `addReissuanceInput`, including the unblinded token details in `blinding_secrets_json`.
     ///
     /// # Errors
-    /// Returns an error for invalid input data, an amount outside 1..=`i64::MAX`, a claimed token
-    /// asset that does not match the entropy, or a token with a zero asset blinding factor.
+    /// Returns an error for invalid input data or an amount above `i64::MAX`.
     #[wasm_bindgen(js_name = addProgramReissuanceInput)]
     #[allow(clippy::too_many_arguments, clippy::needless_pass_by_value)]
     pub fn add_program_reissuance_input(
@@ -379,7 +381,7 @@ impl DraftTransaction {
             Some(blinding_secrets_json),
             derivation_path.as_deref(),
         )?;
-        let reissuance = Self::reissuance(&input, asset_amount_sats, asset_entropy)?;
+        let reissuance = Self::reissuance(asset_amount_sats, asset_entropy)?;
 
         let details = self.inner.dt.add_program_issuance_input(
             input,
@@ -515,11 +517,6 @@ impl DraftTransaction {
         if i64::try_from(inflation_amount_sats).is_err() {
             return Err(JsError::new("inflation amount must not exceed i64::MAX"));
         }
-        if asset_amount_sats == 0 && inflation_amount_sats == 0 {
-            return Err(JsError::new(
-                "an issuance must create the asset, its reissuance token, or both",
-            ));
-        }
 
         let contract = Self::issuer_contract(issuer_contract_hex)
             .map_err(|e| JsError::new(&format!("Invalid issuer contract: {e}")))?;
@@ -531,31 +528,14 @@ impl DraftTransaction {
         ))
     }
 
-    /// A reissuance of `asset_amount_sats` by `input`, which must hold the blinded reissuance
-    /// token of `asset_entropy`.
-    fn reissuance(input: &PartialInput, asset_amount_sats: u64, asset_entropy: &str) -> Result<IssuanceInput, JsError> {
-        if asset_amount_sats == 0 || i64::try_from(asset_amount_sats).is_err() {
-            return Err(JsError::new("reissuance amount must be between 1 and i64::MAX"));
+    /// A reissuance of `asset_amount_sats` of the asset whose entropy is `asset_entropy`.
+    fn reissuance(asset_amount_sats: u64, asset_entropy: &str) -> Result<IssuanceInput, JsError> {
+        if i64::try_from(asset_amount_sats).is_err() {
+            return Err(JsError::new("reissuance amount must not exceed i64::MAX"));
         }
 
         let entropy = AssetEntropy::from_str(asset_entropy)
             .map_err(|e| JsError::new(&format!("the entropy is not 32 bytes of hex: {e}")))?;
-        let secrets = input
-            .secrets
-            .ok_or_else(|| JsError::new("the token output has no blinding secrets"))?;
-        let token = AssetId::reissuance_token_from_entropy(entropy, false);
-
-        if secrets.asset != token {
-            return Err(JsError::new(&format!(
-                "the output holds {}, not the reissuance token {token}",
-                secrets.asset
-            )));
-        }
-        if secrets.asset_bf == AssetBlindingFactor::zero() {
-            return Err(JsError::new(
-                "the token's asset blinding factor is zero, which Elements reads as a new issuance of another asset",
-            ));
-        }
 
         Ok(IssuanceInput::new_reissuance(
             asset_amount_sats,
@@ -566,7 +546,6 @@ impl DraftTransaction {
     /// The issuer contract hash an issuance commits to, all zeroes when none is given.
     fn issuer_contract(written: Option<&str>) -> Result<[u8; 32], String> {
         match written.map(str::trim).filter(|hex_id| !hex_id.is_empty()) {
-            Some(hex_id) if hex_id.len() != 64 => Err("a contract hash is 64 hex characters".to_string()),
             Some(hex_id) => ContractHash::from_str(hex_id)
                 .map(ContractHash::to_byte_array)
                 .map_err(|e| e.to_string()),

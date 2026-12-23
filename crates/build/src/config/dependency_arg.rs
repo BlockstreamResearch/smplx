@@ -5,6 +5,7 @@ use std::process::Command;
 use toml_edit::{InlineTable, Value};
 
 use crate::ArtifactsResolver;
+use crate::config::dependency::Dependency;
 use crate::error::TomlEditError;
 
 /// The bare token that resolves to the `SimplicityHL` standard library.
@@ -33,13 +34,15 @@ impl DependencyArg {
     ///   with a trailing `.git` stripped, and turned into an identifier (`my-lib` becomes `my_lib`).
     /// - `<alias>=<source>`: Both parts must be non-empty, and the alias must be an identifier.
     ///
+    /// A `=` inside a URL is a part of the source.
+    ///
     /// The source is then classified as [`Source::Git`] or [`Source::Path`] based on
     /// its scheme or `.git` suffix.
     ///
     /// # Errors
-    /// - `TomlEditError::MalformedDep`: If `raw` contains `=` but either side is empty,
-    ///   or if the alias cannot be derived from the source (e.g. the source contains
-    ///   no non-empty path segment).
+    /// - `TomlEditError::MalformedDep`: If either side of `<alias>=<source>` is empty,
+    ///   if the alias cannot be derived from the source (e.g. the source contains
+    ///   no non-empty path segment), or if a git URL has no repository path.
     /// - `TomlEditError::InvalidAlias`: If the given alias isn't an identifier, or is a keyword.
     /// - `TomlEditError::RemoteTags` / `TomlEditError::NoTags`: If `raw` is `std` and
     ///   its latest tag cannot be resolved.
@@ -48,13 +51,19 @@ impl DependencyArg {
             return Self::std();
         }
 
-        let (alias, source_str) = match raw.split_once('=') {
+        let malformed = || TomlEditError::MalformedDep(Dependency::redact_credentials(raw));
+        let explicit = raw.split_once('=').filter(|(alias, _)| !alias.contains("://"));
+        let (alias, source_str) = match explicit {
             Some((a, s)) if !a.is_empty() && !s.is_empty() => (Self::check_alias(a)?, s),
-            Some(_) => return Err(TomlEditError::MalformedDep(raw.to_owned())),
+            Some(_) => return Err(malformed()),
             None => (Self::derive_alias(raw)?, raw),
         };
 
         let source = Self::classify_source(source_str);
+
+        if matches!(&source, Source::Git { url, .. } if ArtifactsResolver::repo_name(url).is_none()) {
+            return Err(malformed());
+        }
 
         Ok(Self { alias, source })
     }
@@ -99,7 +108,8 @@ impl DependencyArg {
         }
     }
 
-    /// Formats a batch of dependencies as a bracketed, one-per-line list.
+    /// Formats a batch of dependencies as a bracketed, one-per-line list, without the credentials
+    /// in their URLs.
     #[must_use]
     pub(super) fn format_batch(args: &[Self]) -> String {
         if args.is_empty() {
@@ -113,7 +123,8 @@ impl DependencyArg {
                 out.push(',');
             }
 
-            let _ = write!(out, "\n    {} = {}", arg.alias, arg.to_inline());
+            let source = Dependency::redact_credentials(&arg.to_inline().to_string());
+            let _ = write!(out, "\n    {} = {source}", arg.alias);
         }
 
         out.push_str("\n]");
@@ -247,6 +258,32 @@ mod tests {
             ("../match", "match_"),
         ] {
             assert_eq!(DependencyArg::parse(source).unwrap().alias, alias);
+        }
+    }
+
+    #[test]
+    fn equals_sign_in_a_url_is_not_a_separator() {
+        let url = "https://user:token=@example.com/a.git";
+
+        for (raw, alias) in [(url.to_owned(), "a"), (format!("lib={url}"), "lib")] {
+            let arg = DependencyArg::parse(&raw).unwrap();
+
+            assert_eq!(arg.alias, alias);
+            assert!(matches!(arg.source, Source::Git { url: parsed, .. } if parsed == url));
+        }
+    }
+
+    #[test]
+    fn git_urls_without_a_repository_path_are_rejected() {
+        for raw in [
+            "https://user:token@example.com",
+            "https://user:token@example.com/",
+            "lib=https://user:token@example.com",
+        ] {
+            let error = DependencyArg::parse(raw).err().unwrap().to_string();
+
+            assert!(error.contains("malformed dependency"), "{error}");
+            assert!(!error.contains("token"), "{error}");
         }
     }
 

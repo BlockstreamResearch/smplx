@@ -194,7 +194,7 @@ impl ArtifactsResolver {
                 package,
             } => {
                 let hashed = ArtifactsResolver::generate_hashed_repo_path(url, reference.as_ref(), package.as_deref())
-                    .ok_or_else(|| BuildError::InvalidGitUrl(url.clone()))?;
+                    .ok_or_else(|| BuildError::InvalidGitUrl(Dependency::redact_credentials(url)))?;
                 deps_dir.join(hashed)
             }
         };
@@ -208,11 +208,12 @@ impl ArtifactsResolver {
     /// # Returns
     ///
     /// - `Some(PathBuf)` when a repository name can be extracted from the URL.
-    /// - `None` when the URL is empty or malformed such that no repository name
-    ///   can be determined.
+    /// - `None` when the URL has no repository path.
+    ///
+    /// A trailing `/` is ignored.
     pub fn generate_hashed_repo_path(url: &str, reference: Option<&GitRef>, package: Option<&str>) -> Option<PathBuf> {
-        let clean_url = url.strip_suffix(".git").unwrap_or(url);
-        let repo_name = clean_url.split('/').next_back()?;
+        let repo_name = Self::repo_name(url)?;
+        let url = url.trim_end_matches('/');
 
         // Only fields that are actually set take part in the key, so adding a new
         // optional field never changes the directory of dependencies that don't set the field.
@@ -245,6 +246,18 @@ impl ArtifactsResolver {
                 && hash.len() == BASE58_U64_LEN
                 && hash.bytes().all(|byte| BASE58_ALPHABET.contains(&byte))
         })
+    }
+
+    /// The last segment of the path in `url`, without `.git`. `None` when the URL has no repository path.
+    pub(crate) fn repo_name(url: &str) -> Option<&str> {
+        let path = match url.split_once("://") {
+            Some((_, rest)) => rest.split_once('/')?.1,
+            None => url,
+        };
+        let path = path.trim_end_matches('/');
+        let path = path.strip_suffix(".git").unwrap_or(path);
+
+        path.split('/').next_back().filter(|name| !name.is_empty())
     }
 
     /// Resolves `.` and `..` without touching the filesystem, as `path` may not exist yet.
@@ -303,6 +316,39 @@ mod tests {
 
         for name in ["merkle", "my-lib", "-11111111111", "my-lib-0OIl1111111"] {
             assert!(!ArtifactsResolver::is_hashed_repo_dir(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn trailing_slash_does_not_change_the_repo_dir() {
+        for url in ["https://github.com/org/my-lib", "https://github.com/org/my-lib.git"] {
+            let dir = ArtifactsResolver::generate_hashed_repo_path(url, None, None).unwrap();
+
+            assert!(dir.to_str().unwrap().starts_with("my-lib-"), "{}", dir.display());
+
+            for slashes in ["/", "//"] {
+                let url = format!("{url}{slashes}");
+
+                assert_eq!(
+                    ArtifactsResolver::generate_hashed_repo_path(&url, None, None).as_ref(),
+                    Some(&dir),
+                    "{url}"
+                );
+            }
+        }
+
+        for url in [
+            "",
+            "/",
+            "https://",
+            "https://github.com",
+            "https://github.com//",
+            "https://github.com/org/.git",
+        ] {
+            assert!(
+                ArtifactsResolver::generate_hashed_repo_path(url, None, None).is_none(),
+                "{url}"
+            );
         }
     }
 

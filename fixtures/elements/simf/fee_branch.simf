@@ -1,0 +1,19 @@
+/*
+ * Runs a heavy branch when the fee is within [HEAVY_FROM, HEAVY_TO], so the weight of a spend
+ * depends on its fee.
+ */
+
+use crate::heavy::heavy;
+
+fn main() {
+    let asset: Asset1 = jet::current_asset();
+    let fee: u64 = jet::total_fee(unwrap_right::<(u1, u256)>(asset));
+
+    match jet::le_64(param::HEAVY_FROM, fee) {
+        true => match jet::le_64(fee, param::HEAVY_TO) {
+            true => heavy(),
+            false => {},
+        },
+        false => {},
+    }
+}
